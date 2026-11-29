@@ -6,6 +6,7 @@
 
 use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/vertex.scad>
+use <../../examples/experiments/vertex_figures/vertex_realization_fixtures.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 
 EPS = 1e-7;
@@ -90,6 +91,48 @@ module test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_vale
     assert(err > 1e-3, str("edge_fraction should preserve non-planar raw cap err=", err, " pts=", pts));
 }
 
+function _count_near(values, target, eps=EPS) =
+    len([for (value = values) if (abs(value - target) <= eps) value]);
+
+module test_vertex_realization_fixture__cuboid_has_three_edge_lengths() {
+    p = ps_fixture_cuboid_4x1x2();
+    verts = poly_verts(p);
+    lengths = [
+        for (e = poly_edges(p))
+            norm(verts[e[0]] - verts[e[1]])
+    ];
+
+    assert_int_eq(len(verts), 8, "4x1x2 cuboid vertex count");
+    assert_int_eq(len(poly_faces(p)), 6, "4x1x2 cuboid face count");
+    assert_int_eq(_count_near(lengths, 1), 4, "4x1x2 cuboid unit edges");
+    assert_int_eq(_count_near(lengths, 2), 4, "4x1x2 cuboid depth edges");
+    assert_int_eq(_count_near(lengths, 4), 4, "4x1x2 cuboid width edges");
+}
+
+module test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices() {
+    p = ps_fixture_cuboid_4x1x2_dual();
+    edges = poly_edges(p);
+    edge_faces = ps_edge_faces_table(poly_faces(p), edges);
+
+    assert_int_eq(len(poly_verts(p)), 6, "dual vertex count");
+    assert_int_eq(len(poly_faces(p)), 8, "dual face count");
+    for (vi = [0:1:len(poly_verts(p))-1]) {
+        fig = ps_vertex_figure(p, vi, edges, edge_faces);
+        assert_int_eq(len(ps_vertex_figure_neighbors_idx(fig)), 4, "dual vertex valence");
+    }
+}
+
+module test_vertex_realization_fixture__dual_polar_vertex_figure_is_planar() {
+    p = ps_fixture_cuboid_4x1x2_dual();
+    errs = [
+        for (vi = [0:1:len(poly_verts(p))-1])
+            let(pts = ps_vertex_figure_points(p, vi, t=0.22, cap_mode="edge_fraction"))
+                _ps_face_planarity_err(pts, _idx_loop(len(pts)))
+    ];
+
+    assert(max(errs) <= EPS, str("dual polar edge-fraction figures should be planar errs=", errs));
+}
+
 module test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays() {
     p = _irregular_valence4_bipyramid();
     verts = poly_verts(p);
@@ -162,6 +205,9 @@ module run_TestVertex() {
     test_ps_vertex_figure_points__edge_fraction_matches_raw_edge_points();
     test_ps_vertex_figure_points__planar_modes_planarize_irregular_valence4();
     test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_valence4();
+    test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
+    test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
+    test_vertex_realization_fixture__dual_polar_vertex_figure_is_planar();
     test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays();
     test_ps_vertex_figure_points__local_matches_neighbor_helper();
     test_ps_vertex_figure_points_from_raw__matches_neighbor_helper_raw_loop();
