@@ -398,9 +398,9 @@ module test_poly_cantitruncate__tetra_counts() {
 
     expected_faces = len(poly_faces(p)) + len(edges) + len(poly_verts(p));
     assert_int_eq(len(poly_faces(q)), expected_faces, "cantitruncate faces count");
-    assert_int_eq(_count_faces_of_size(q, 3), 0, "cantitruncate tetra: 0 triangles");
-    assert_int_eq(_count_faces_of_size(q, 4), 6, "cantitruncate tetra: 6 quads");
-    assert_int_eq(_count_faces_of_size(q, 6), 8, "cantitruncate tetra: 8 hexagons (4 face + 4 vertex)");
+    assert_int_eq(_count_faces_of_size(q, 3), 8, "cantitruncate tetra: 8 triangles (source faces + vertex caps)");
+    assert_int_eq(_count_faces_of_size(q, 4), 0, "cantitruncate tetra: 0 quads");
+    assert_int_eq(_count_faces_of_size(q, 8), 6, "cantitruncate tetra: 6 octagons (edge faces)");
 }
 
 module test_poly_cantitruncate__cube_counts() {
@@ -411,9 +411,9 @@ module test_poly_cantitruncate__cube_counts() {
 
     expected_faces = len(poly_faces(p)) + len(edges) + len(poly_verts(p));
     assert_int_eq(len(poly_faces(q)), expected_faces, "cantitruncate cube faces count");
-    assert_int_eq(_count_faces_of_size(q, 4), 12, "cantitruncate cube: 12 quads (edges)");
-    assert_int_eq(_count_faces_of_size(q, 6), 8, "cantitruncate cube: 8 hexagons (verts)");
-    assert_int_eq(_count_faces_of_size(q, 8), 6, "cantitruncate cube: 6 octagons (faces)");
+    assert_int_eq(_count_faces_of_size(q, 3), 8, "cantitruncate cube: 8 triangles (vertex caps)");
+    assert_int_eq(_count_faces_of_size(q, 4), 6, "cantitruncate cube: 6 quads (source faces)");
+    assert_int_eq(_count_faces_of_size(q, 8), 12, "cantitruncate cube: 12 octagons (edge faces)");
 }
 
 module test_poly_cantitruncate__dodeca_counts() {
@@ -424,36 +424,26 @@ module test_poly_cantitruncate__dodeca_counts() {
 
     expected_faces = len(poly_faces(p)) + len(edges) + len(poly_verts(p));
     assert_int_eq(len(poly_faces(q)), expected_faces, "cantitruncate dodeca faces count");
-    assert_int_eq(_count_faces_of_size(q, 4), 30, "cantitruncate dodeca: 30 quads (edges)");
-    assert_int_eq(_count_faces_of_size(q, 6), 20, "cantitruncate dodeca: 20 hexagons (verts)");
-    assert_int_eq(_count_faces_of_size(q, 10), 12, "cantitruncate dodeca: 12 decagons (faces)");
+    assert_int_eq(_count_faces_of_size(q, 3), 20, "cantitruncate dodeca: 20 triangles (vertex caps)");
+    assert_int_eq(_count_faces_of_size(q, 5), 12, "cantitruncate dodeca: 12 pentagons (source faces)");
+    assert_int_eq(_count_faces_of_size(q, 8), 30, "cantitruncate dodeca: 30 octagons (edge faces)");
 }
 
 module test_poly_cantitruncate__cube_edge_face_adjacency() {
     p = hexahedron();
     q = poly_cantitruncate(p, 0.2, 0.2);
-    faces = poly_faces(q);
-    edges = _ps_edges_from_faces(poly_faces(p));
-
-    // pick the first edge-face (quad) after face cycles
-    face_count = len(poly_faces(p));
-    quad = faces[face_count]; // edge 0 quad
-    // adjacent face cycles are expected to share its vertices
-    shared = [
-        for (v = quad)
-            ps_sum([for (f = [0:1:face_count-1]) (_ps_index_of(faces[f], v) >= 0) ? 1 : 0])
-    ];
-    // each quad vertex should belong to at least one original-face cycle
-    assert(min(shared) >= 1, "cantitruncate cube: quad vertices shared with face cycles");
+    assert(poly_valid(q, "closed"), "cantitruncate cube should retain closed edge-face adjacency");
+    assert_int_eq(len(poly_edges(q)), 72, "cantitruncate cube derived edge count");
 }
 
-module test_poly_cantitruncate__strict_exposes_tetrakis_vertex_cap_nonplanarity() {
+module test_poly_cantitruncate__strict_keeps_tetrakis_vertex_caps_planar() {
     p = tetrakis_hexahedron();
     q = poly_cantitruncate(p, t=0.2, c=0.1);
     cap_faces = _source_vertex_faces(p, q);
     err = _ps_faces_max_planarity_err(poly_verts(q), cap_faces);
 
-    assert(err > 1e-3, str("strict cantitruncate should expose tetrakis source-vertex cap non-planarity err=", err));
+    assert(err <= 1e-7, str("cantitruncate should keep tetrakis source-vertex caps planar err=", err));
+    assert(poly_valid(q, "star_ok", 1e-7), "cantitruncate tetrakis output should remain manifold and winding-consistent");
 }
 
 module test_poly_cantitruncate__planarized_keeps_tetrakis_vertex_caps_planar() {
@@ -476,7 +466,7 @@ module test_poly_cantitruncate__planarized_keeps_irregular_vertex_caps_planar() 
     assert(poly_valid(q, "star_ok", 1e-7), "planarized irregular cantitruncate should remain manifold and winding-consistent");
 }
 
-module test_poly_cantitruncate__planarized_profile_cap_mode_edge_fraction() {
+module test_poly_cantitruncate__profile_cap_mode_edge_fraction() {
     p = _irregular_valence4_bipyramid();
     q = poly_cantitruncate(
         p,
@@ -488,7 +478,7 @@ module test_poly_cantitruncate__planarized_profile_cap_mode_edge_fraction() {
     cap_faces = _source_vertex_faces(p, q);
     err0 = _ps_face_planarity_err(poly_verts(q), cap_faces[0]);
 
-    assert(err0 > 1e-3, str("vertex profile cap_mode=edge_fraction should preserve raw skew cantitruncate cap err=", err0));
+    assert(err0 <= 1e-7, str("vertex profile cap_mode=edge_fraction should keep the composed cap planar err=", err0));
 }
 
 module test_poly_cantitruncate__planarized_profile_vertex_t_and_edge_de() {
@@ -1091,10 +1081,10 @@ module run_TestTruncation() {
     test_poly_cantitruncate__cube_counts();
     test_poly_cantitruncate__dodeca_counts();
     test_poly_cantitruncate__cube_edge_face_adjacency();
-    test_poly_cantitruncate__strict_exposes_tetrakis_vertex_cap_nonplanarity();
+    test_poly_cantitruncate__strict_keeps_tetrakis_vertex_caps_planar();
     test_poly_cantitruncate__planarized_keeps_tetrakis_vertex_caps_planar();
     test_poly_cantitruncate__planarized_keeps_irregular_vertex_caps_planar();
-    test_poly_cantitruncate__planarized_profile_cap_mode_edge_fraction();
+    test_poly_cantitruncate__profile_cap_mode_edge_fraction();
     test_poly_cantitruncate__planarized_profile_vertex_t_and_edge_de();
     test_poly_cantellate__profile_face_df_and_c();
     test_poly_cantitruncate__unsupported_profile_ignored();

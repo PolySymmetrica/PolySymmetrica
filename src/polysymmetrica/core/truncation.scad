@@ -2029,143 +2029,26 @@ function poly_snub(
     )
     ps_finalize_poly(p_snub, cleanup, cleanup_eps);
 
-// --- Cantitruncation operators ---
-//
-
-function _ps_cantitruncate_vertex_face_edge_site_indices(faces0, face_edge_offsets, fan_faces, vi, site_offset=0) =
-    [
-        for (fi = fan_faces)
-            let(
-                f = faces0[fi],
-                n = len(f),
-                pos = _ps_index_of(f, vi),
-                k_prev = (pos - 1 + n) % n,
-                base = site_offset + face_edge_offsets[fi],
-                s_prev = _ps_face_edge_site(base, k_prev, true),
-                s_next = _ps_face_edge_site(base, pos, false)
-            )
-            each [s_prev, s_next]
-    ];
-
-function _ps_cantitruncate_vertex_raw_pts(face_edge_pts3d, faces0, fan_faces, vi) =
-    [
-        for (fi = fan_faces)
-            let(
-                f = faces0[fi],
-                n = len(f),
-                pos = _ps_index_of(f, vi),
-                k_prev = (pos - 1 + n) % n
-            )
-            each [face_edge_pts3d[fi][2 * k_prev + 1], face_edge_pts3d[fi][2 * pos]]
-    ];
-
-function _ps_cantitruncate_vertex_ray_pts(verts0, faces0, face_edge_pts3d, fan_faces, vi, eps) =
-    [
-        for (fi = fan_faces)
-            let(
-                f = faces0[fi],
-                n = len(f),
-                pos = _ps_index_of(f, vi),
-                k_prev = (pos - 1 + n) % n,
-                v_prev = f[k_prev],
-                v_next = f[(pos + 1) % n],
-                p_prev = face_edge_pts3d[fi][2 * k_prev + 1],
-                p_next = face_edge_pts3d[fi][2 * pos]
-            )
-            each [
-                (norm(p_prev - verts0[vi]) <= eps) ? verts0[v_prev] : p_prev,
-                (norm(p_next - verts0[vi]) <= eps) ? verts0[v_next] : p_next
-            ]
-    ];
-
-function _ps_cantitruncate_cap_active_by_vertex(verts0, faces0, face_edge_pts3d, edges, edge_faces, poly0, eps) =
-    [
-        for (vi = [0:1:len(verts0)-1])
-            let(
-                fan_faces = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)),
-                raw_pts = _ps_cantitruncate_vertex_raw_pts(face_edge_pts3d, faces0, fan_faces, vi)
-            )
-            _ps_vertex_incidence_distinct_points_count(raw_pts, eps) >= 3
-    ];
-
-function _ps_cantitruncate_cap_pts_by_vertex(verts0, faces0, face_edge_pts3d, edges, edge_faces, poly0, cap_mode_by_vert, poly_center, eps) =
-    [
-        for (vi = [0:1:len(verts0)-1])
-            let(
-                fan_faces = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)),
-                raw_pts = _ps_cantitruncate_vertex_raw_pts(face_edge_pts3d, faces0, fan_faces, vi),
-                ray_pts = _ps_cantitruncate_vertex_ray_pts(verts0, faces0, face_edge_pts3d, fan_faces, vi, eps),
-                plane_pts = _ps_vertex_incidence_plane_pts(verts0[vi], raw_pts, ray_pts, eps)
-            )
-            _ps_vertex_incidence_raw_pts_at_vertex(verts0[vi], raw_pts, eps)
-                ? raw_pts
-                : (cap_mode_by_vert[vi] == "edge_fraction")
-                    ? raw_pts
-                    : _ps_vertex_figure_points_from_raw_on_rays(verts0[vi], plane_pts, ray_pts, cap_mode_by_vert[vi], poly_center, eps)
-    ];
-
-function _ps_cantitruncate_cap_point_for_face_edge_site(verts0, faces0, edges, edge_faces, poly0, cap_pts_by_vertex, fi, k, near_next) =
-    let(
-        f = faces0[fi],
-        vi = near_next ? f[(k + 1) % len(f)] : f[k],
-        fan_faces = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)),
-        fan_pos = _ps_index_of(fan_faces, fi),
-        local_pos = near_next ? (2 * fan_pos) : (2 * fan_pos + 1)
-    )
-    cap_pts_by_vertex[vi][local_pos];
-
-function _ps_cantitruncate_cap_face_edge_pts3d(verts0, faces0, edges, edge_faces, poly0, cap_pts_by_vertex) =
-    [
-        for (fi = [0:1:len(faces0)-1])
-            let(n = len(faces0[fi]))
-            [
-                for (k = [0:1:n-1])
-                    each [
-                        _ps_cantitruncate_cap_point_for_face_edge_site(verts0, faces0, edges, edge_faces, poly0, cap_pts_by_vertex, fi, k, false),
-                        _ps_cantitruncate_cap_point_for_face_edge_site(verts0, faces0, edges, edge_faces, poly0, cap_pts_by_vertex, fi, k, true)
-                    ]
-            ]
-    ];
-
-function _ps_cantitruncate_vertex_connector_cycles(verts0, faces0, edges, edge_faces, poly0, face_edge_offsets, cap_site_offset, cap_active_by_vertex) =
-    [
-        for (vi = [0:1:len(verts0)-1])
-            let(
-                fan_faces = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)),
-                raw_sites = _ps_cantitruncate_vertex_face_edge_site_indices(faces0, face_edge_offsets, fan_faces, vi),
-                cap_sites = _ps_cantitruncate_vertex_face_edge_site_indices(faces0, face_edge_offsets, fan_faces, vi, cap_site_offset),
-                n = len(raw_sites)
-            )
-            if (cap_active_by_vertex[vi])
-            for (i = [0:1:n-1])
-                [
-                    [1, raw_sites[i]],
-                    [1, raw_sites[(i + 1) % n]],
-                    [1, cap_sites[(i + 1) % n]],
-                    [1, cap_sites[i]]
-                ]
-    ];
-
 // Function: poly_cantitruncate()
 // Usage:
 //   result = poly_cantitruncate(poly, t=undef, c=undef, profile=undef,
 //       cleanup=false, style="strict", cap_mode=undef, eps=1e-8,
 //       len_eps=1e-6, cleanup_eps=1e-8);
 // Description:
-//   Combine truncation and cantellation in one operator. `t` controls the
-//   face-plane shift and `c` controls edge and vertex expansion.
-//   `style="strict"` preserves the historical shared face-edge site topology.
-//   `style="planarized"` keeps face and edge sites shared, then adds separate
-//   source-vertex cap sites plus connector strips so vertex caps can be
-//   planarized without moving the source-face and source-edge output.
+//   Compose a face/edge chamfer with a selective, provenance-guided
+//   truncation. The composition preserves the historical face/edge/vertex
+//   topology but realizes every output face from its actual boundary
+//   intersections, so planarity does not require corrective connector faces.
+//   `style` is retained as a migration spelling; both values now use the
+//   topology-preserving realization.
 // Arguments:
 //   poly = source poly descriptor.
 //   t = truncation-style vertex control; when omitted for supported regular bases, a default is solved with `c`.
-//   c = cantellation-style expansion control; when omitted for supported regular bases, a default is solved with `t`.
-//   profile = optional vertex rows supporting `t`/`c` and, when `style="planarized"`, `cap_mode`; face rows supporting `c`; and edge rows supporting `c`/`de`.
+//   c = cantellation-style face/edge expansion control; when omitted for supported regular bases, a default is solved with `t`.
+//   profile = optional vertex rows supporting `t`/`c`/`cap_mode` and face rows supporting `c`; legacy edge rows are reported as unsupported.
 //   cleanup = whether to run structural cleanup on the result.
-//   style = `"strict"` or `"planarized"` topology.
-//   cap_mode = vertex-cap realization mode for `style="planarized"`; defaults to `"planar_edge_fraction"` there and must be omitted for strict cantitruncation.
+//   style = retained compatibility spelling: `"strict"` and `"planarized"` are equivalent.
+//   cap_mode = vertex-figure realization mode; defaults to `"planar_edge_fraction"`.
 //   eps = geometric tolerance for transform construction.
 //   len_eps = point-merging tolerance for generated vertices.
 //   cleanup_eps = cleanup tolerance used when `cleanup=true`.
@@ -2184,50 +2067,38 @@ function poly_cantitruncate(
     let(
         rows = is_undef(profile) ? [] : profile,
         _style_ok = assert(style == "strict" || style == "planarized", "poly_cantitruncate: style must be \"strict\" or \"planarized\""),
-        _pwarn = _ps_override_warn_unsupported(rows, "poly_cantitruncate", [["face", ["c"]], ["vert", ["t", "c", "cap_mode"]], ["edge", ["c", "de"]]]),
+        _pwarn = _ps_override_warn_unsupported(rows, "poly_cantitruncate", [["face", ["c"]], ["vert", ["t", "c", "cap_mode"]]]),
         sol = (is_undef(t) && is_undef(c) && _ps_is_regular_base(poly)) ? solve_cantitruncate_trig(poly) : [t, c],
         t_base = is_undef(sol[0]) ? _ps_truncate_default_t(poly) : sol[0],
-        c_base = is_undef(sol[1]) ? 0 : sol[1]
-    )
-    let(
+        c_base = is_undef(sol[1]) ? 0 : sol[1],
         base = _ps_poly_base(poly),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
         edge_faces = base[3],
         face_n = base[4],
-        poly0 = base[5],
-        provenance = poly_has_provenance(poly) ? poly_provenance(poly) : undef,
         need_face_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "face")),
         need_vert_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "vert")),
-        need_edge_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "edge")),
-        cls = (need_face_fid || need_vert_fid || need_edge_fid) ? poly_classify(poly, 1, 1e-6, 1, false) : undef,
-        edge_fid = need_edge_fid ? ps_classify_edge_ids(cls, len(edges)) : undef,
+        cls = (need_face_fid || need_vert_fid) ? poly_classify(poly, 1, 1e-6, 1, false) : undef,
         vert_fid = need_vert_fid ? ps_classify_vert_ids(cls, len(verts0)) : undef,
         face_fid = need_face_fid ? ps_classify_face_ids(cls, len(faces0)) : undef,
         params_compiled = (len(rows) == 0) ? undef : ps_profile_compile_specs(rows, [
             ["vert", "t", len(verts0), vert_fid],
             ["vert", "c", len(verts0), vert_fid],
             ["vert", "cap_mode", len(verts0), vert_fid],
-            ["face", "c", len(faces0), face_fid],
-            ["edge", "c", len(edges), edge_fid],
-            ["edge", "de", len(edges), edge_fid]
+            ["face", "c", len(faces0), face_fid]
         ]),
         vert_t_by_idx = is_undef(params_compiled) ? undef : params_compiled[0],
         vert_c_by_idx = is_undef(params_compiled) ? undef : params_compiled[1],
         vert_cap_mode_by_idx = is_undef(params_compiled) ? undef : params_compiled[2],
         face_c_by_idx = is_undef(params_compiled) ? undef : params_compiled[3],
-        edge_c_by_idx = is_undef(params_compiled) ? undef : params_compiled[4],
-        edge_de_by_idx = is_undef(params_compiled) ? undef : params_compiled[5],
-        has_cap_mode_rows = !is_undef(vert_cap_mode_by_idx) && len([for (x = vert_cap_mode_by_idx) if (!is_undef(x)) 1]) > 0,
-        _strict_cap_ok = assert(style == "planarized" || (is_undef(cap_mode) && !has_cap_mode_rows), "poly_cantitruncate: cap_mode requires style=\"planarized\""),
         cap_mode_default = is_undef(cap_mode) ? "planar_edge_fraction" : cap_mode,
         cap_mode_by_vert = [
             for (vi = [0:1:len(verts0)-1])
                 let(mode_ov = ps_compiled_param_get(vert_cap_mode_by_idx, vi))
                 is_undef(mode_ov) ? cap_mode_default : mode_ov
         ],
-        _cap_modes_ok = (style == "planarized") ? _ps_truncate_cap_modes_ok(cap_mode_by_vert) : 0,
+        _cap_modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
         t_by_vert = [
             for (vi = [0:1:len(verts0)-1])
                 let(
@@ -2243,153 +2114,79 @@ function poly_cantitruncate(
                 let(c_ov = ps_compiled_param_get(face_c_by_idx, fi))
                 is_undef(c_ov) ? c_base : c_ov
         ],
-        // scale by inter-radius for consistent parameterization
         ir = min([for (e = edges) norm((verts0[e[0]] + verts0[e[1]]) / 2)]),
-        face_offsets = _ps_face_offsets(faces0),
-        // edge points (truncation-style): two per edge
-        edge_pts = _ps_edge_points_by_vert_t(verts0, edges, t_by_vert),
-        // face-vertex sites: one per (face, vertex)
-        face_sites = [
-            for (fi = [0:1:len(faces0)-1])
-                for (v = faces0[fi])
-                    [fi, v]
-        ],
-        face_pts3d = [
+        face_collapse_by_idx = [
             for (fi = [0:1:len(faces0)-1])
                 let(
                     f = faces0[fi],
                     n = len(f),
-                    n_f = face_n[fi],
                     center = poly_face_center(poly, fi, 1),
                     ex = poly_face_ex(poly, fi, 1),
                     ey = poly_face_ey(poly, fi, 1),
-                    d_f = -c_by_face[fi] * ir,
-                    p0 = center - n_f * d_f,
+                    n_f = face_n[fi],
                     pts2d = [
                         for (k = [0:1:n-1])
                             let(p = verts0[f[k]] - center)
                                 [v_dot(p, ex), v_dot(p, ey)]
-                    ],
-                    d_e_edges = [
-                        for (k = [0:1:n-1])
-                            let(
-                                v0 = f[k],
-                                v1 = f[(k+1)%n],
-                                ei = ps_find_edge_index(edges, v0, v1),
-                                c_edge = ps_compiled_param_get(edge_c_by_idx, ei),
-                                de_edge = ps_compiled_param_get(edge_de_by_idx, ei)
-                            )
-                            !is_undef(de_edge) ? de_edge
-                                : !is_undef(c_edge) ? (c_edge * ir)
-                                : (c_by_face[fi] * ir)
-                    ],
-                    inset2d = _ps_face_inset_bisector_2d(f, fi, d_f, d_e_edges, center, ex, ey, n_f, pts2d, edges, edge_faces, face_n, verts0)
-                )
-                [
-                    for (k = [0:1:n-1])
-                        p0 + ex * inset2d[k][0] + ey * inset2d[k][1]
-                ]
-        ],
-        // face-edge points: project edge points onto shifted face plane
-        face_edge_pts3d = [
-            for (fi = [0:1:len(faces0)-1])
-                let(
-                    f = faces0[fi],
-                    n = len(f),
-                    n_f = face_n[fi],
-                    center = poly_face_center(poly, fi, 1),
-                    d_f = -c_by_face[fi] * ir,
-                    p0 = center - n_f * d_f
-                )
-                [
-                    for (k = [0:1:n-1])
-                        let(
-                            v0 = f[k],
-                            v1 = f[(k+1)%n],
-                            p_pair = _ps_project_edge_pts_for_face_edge(verts0, edges, edge_pts, n_f, p0, v0, v1),
-                            p0o = p_pair[0],
-                            p1o = p_pair[1]
-                        )
-                        each [p0o, p1o]
-                ]
-        ],
-        face_edge_offsets = _ps_face_edge_offsets(faces0),
-        face_pts_flat = [ for (fi = [0:1:len(faces0)-1]) for (p = face_pts3d[fi]) p ],
-        face_edge_pts_flat = [ for (fi = [0:1:len(faces0)-1]) for (p = face_edge_pts3d[fi]) p ],
-        edge_site_offset = 0,
-        face_site_offset = len(face_edge_pts_flat),
-        cap_site_offset = face_site_offset + len(face_pts_flat),
-        cap_active_by_vertex = (style == "planarized")
-            ? _ps_cantitruncate_cap_active_by_vertex(verts0, faces0, face_edge_pts3d, edges, edge_faces, poly0, eps)
-            : undef,
-        cap_pts_by_vertex = (style == "planarized")
-            ? _ps_cantitruncate_cap_pts_by_vertex(verts0, faces0, face_edge_pts3d, edges, edge_faces, poly0, cap_mode_by_vert, v_sum(verts0) / len(verts0), eps)
-            : undef,
-        cap_face_edge_pts3d = (style == "planarized")
-            ? _ps_cantitruncate_cap_face_edge_pts3d(verts0, faces0, edges, edge_faces, poly0, cap_pts_by_vertex)
-            : undef,
-        cap_face_edge_pts_flat = (style == "planarized")
-            ? [ for (fi = [0:1:len(faces0)-1]) for (p = cap_face_edge_pts3d[fi]) p ]
-            : [],
-        edge_site_records = [
-            for (fi = [0:1:len(faces0)-1])
-                let(f = faces0[fi], n = len(f))
-                for (k = [0:1:n-1])
-                    each [
-                        ["cantitruncate_edge", fi, f[k], f[(k+1)%n]],
-                        ["cantitruncate_edge", fi, f[(k+1)%n], f[k]]
                     ]
+                )
+                _ps_face_bisector_collapse_d(f, fi, center, ex, ey, n_f, pts2d, edges, edge_faces, face_n, verts0)
         ],
-        face_site_records = [
+        face_t_by_idx = [
             for (fi = [0:1:len(faces0)-1])
-                for (v = faces0[fi]) ["cantitruncate_face", fi, v]
+                let(collapse = face_collapse_by_idx[fi])
+                (abs(collapse) <= eps) ? 0 : c_by_face[fi] * ir / collapse
         ],
-        cap_site_records = [
+        face_chamfer_profile = [
             for (fi = [0:1:len(faces0)-1])
-                let(f = faces0[fi], n = len(f))
-                for (k = [0:1:n-1])
-                    each [
-                        ["cantitruncate_cap", fi, f[k], f[(k+1)%n]],
-                        ["cantitruncate_cap", fi, f[(k+1)%n], f[k]]
-                    ]
+                ["face", "id", fi, ["t", face_t_by_idx[fi]]]
         ],
-        sites = concat(
-            edge_site_records,
-            face_site_records,
-            (style == "planarized")
-                ? cap_site_records
-                : []
+        chamfered = poly_chamfer(
+            poly,
+            eps=eps,
+            len_eps=len_eps,
+            profile=face_chamfer_profile
         ),
-        site_points = concat(face_edge_pts_flat, face_pts_flat, cap_face_edge_pts_flat),
-        face_cycles = _ps_face_cycles_from_face_edge_sites(faces0, [for (x = face_edge_offsets) edge_site_offset + x]),
-        edge_cycles = _ps_edge_cycles_from_face_edge_sites(faces0, edges, edge_faces, [for (x = face_edge_offsets) edge_site_offset + x]),
-        vert_cycles = (style == "planarized")
-            ? [
-                for (vi = [0:1:len(verts0)-1])
-                    let(
-                        fan_faces = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)),
-                        cap_sites = _ps_cantitruncate_vertex_face_edge_site_indices(faces0, face_edge_offsets, fan_faces, vi, cap_site_offset)
-                    )
-                    cap_active_by_vertex[vi] ? [for (s = cap_sites) [1, s]] : []
-            ]
-            : _ps_vert_cycles_from_face_edge_sites(verts0, faces0, edges, edge_faces, [for (x = face_edge_offsets) edge_site_offset + x], poly0),
-        connector_cycles = (style == "planarized")
-            ? _ps_cantitruncate_vertex_connector_cycles(verts0, faces0, edges, edge_faces, poly0, [for (x = face_edge_offsets) edge_site_offset + x], cap_site_offset, cap_active_by_vertex)
-            : [],
-        cycles_all = concat(face_cycles, edge_cycles, connector_cycles, vert_cycles)
+        source_vertices = poly_source_vertex_indices(chamfered),
+        source_vertex_rows = [
+            for (vi = [0:1:len(verts0)-1])
+                for (current_vi = poly_source_vertex_indices(chamfered, vi))
+                    [
+                        "vert",
+                        "id",
+                        current_vi,
+                        ["t", t_by_vert[vi], "cap_mode", cap_mode_by_vert[vi]]
+                    ]
+        ],
+        truncated = poly_truncate(
+            chamfered,
+            t=0,
+            eps=eps,
+            profile=source_vertex_rows,
+            cap_mode=cap_mode_default,
+            cleanup=false,
+            selected_vertices=source_vertices
+        ),
+        q = ps_finalize_poly(truncated, cleanup, cleanup_eps),
+        source_provenance = poly_with_provenance(poly)[3],
+        q_provenance = poly_provenance(q),
+        semantic_provenance = [
+            q_provenance[0],
+            q_provenance[1],
+            q_provenance[2],
+            concat(_ps_prov_history(source_provenance), [["cantitruncate"]])
+        ]
     )
-    let(q = ps_poly_transform_from_sites(
-        verts0,
-        sites,
-        site_points,
-        cycles_all,
-        eps,
-        len_eps,
-        "global",
-        provenance,
-        "cantitruncate"
-    ))
-    ps_finalize_poly(q, cleanup, cleanup_eps);
+    let(
+        _source_ok = assert(len(source_vertices) == len(verts0), "poly_cantitruncate: chamfer did not retain one source vertex per input vertex"),
+        result = poly_make(
+            poly_verts(q),
+            poly_faces(q),
+            poly_e_over_ir(q),
+            poly_has_provenance(poly) ? semantic_provenance : undef
+        )
+    )
+    result;
 
 // Truncation default estimators are implemented in solvers.scad.
 // Keep private wrappers here for local call-site stability.

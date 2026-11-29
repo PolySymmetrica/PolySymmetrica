@@ -58,6 +58,15 @@ function _ps_unique_keys(keys) =
                 keys[i]
     ];
 
+function _ps_insert_sorted_key_string(xs, x, i=0) =
+    (i >= len(xs)) ? concat(xs, [x])
+    : (x < xs[i]) ? concat([x], xs)
+    : _ps_insert_sorted_key_string(xs, x, i + 1);
+
+function _ps_sort_key_strings(xs, acc=[], i=0) =
+    (i >= len(xs)) ? acc
+    : _ps_sort_key_strings(xs, _ps_insert_sorted_key_string(acc, xs[i]), i + 1);
+
 // Function: _ps_key_str()
 // Usage:
 //   result = _ps_key_str(k);
@@ -83,7 +92,10 @@ function _ps_key_str(k) = str(k);
 function _ps_group_by_key(keys) =
     let(
         key_strs = [for (k = keys) _ps_key_str(k)],
-        uniq_strs = _ps_unique_keys(key_strs)
+        // Family ids are an API-visible lookup coordinate. Sort the canonical
+        // key strings so reordering cyclic face starts or derived edge scans
+        // cannot renumber otherwise identical families.
+        uniq_strs = _ps_sort_key_strings(_ps_unique_keys(key_strs))
     )
     [
         for (ks = uniq_strs)

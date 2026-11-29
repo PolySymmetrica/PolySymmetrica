@@ -8,7 +8,15 @@ use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/cleanup.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/transform.scad>
+use <../../polysymmetrica/core/validate.scad>
+use <../../examples/experiments/vertex_figures/vertex_realization_fixtures.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
+
+function _test_max_face_planarity(poly) =
+    max([
+        for (f = poly_faces(poly))
+            _ps_face_planarity_err(poly_verts(poly), f)
+    ]);
 
 module test_provenance__raw_descriptors_are_lazy() {
     p = hexahedron();
@@ -95,12 +103,34 @@ module test_provenance__selective_truncation_targets_only_source_vertices() {
     assert(len(poly_verts(r)) < len(poly_verts(all_cut)), "selective cut does not cut generated sites");
 }
 
+module test_provenance__chamfer_selected_truncation_is_planar_candidate() {
+    p = ps_fixture_cuboid_4x1x2();
+    chamfered = poly_chamfer(p, t=0.08);
+    selected = poly_source_vertex_indices(chamfered);
+    composed = poly_truncate(
+        chamfered,
+        t=0.14,
+        cap_mode="planar_edge_fraction",
+        selected_vertices=selected
+    );
+
+    assert(poly_has_provenance(composed), "composed candidate keeps private provenance");
+    assert(poly_provenance_history(composed) == [["chamfer"], ["truncate"]], "composed candidate history");
+    assert(len(poly_verts(composed)) == 48, "composed candidate vertex count");
+    assert(len(poly_faces(composed)) == 26, "composed candidate face count");
+    assert(len(poly_edges(composed)) == 72, "composed candidate edge count");
+    assert(_test_max_face_planarity(composed) <= 1e-7, "composed candidate faces are planar");
+    assert(poly_valid(composed, "closed"), "composed candidate is closed-valid");
+}
+
 module test_provenance__cantitruncate_records_one_semantic_operation() {
     p = poly_with_provenance(hexahedron());
     q = poly_cantitruncate(p, t=0.08, c=0.08);
     assert(poly_has_provenance(q), "cantitruncate provenance");
     assert(poly_provenance_history(q) == [["cantitruncate"]], "compound operation history");
     assert(len(poly_faces(q)) > len(poly_faces(p)), "cantitruncate topology");
+    assert(_test_max_face_planarity(q) <= 1e-7, "cantitruncate composition keeps faces planar");
+    assert(poly_valid(q, "closed"), "cantitruncate composition remains closed-valid");
 }
 
 module test_provenance__strict_rectify_preserves_site_lineage() {
@@ -268,6 +298,7 @@ module run_TestProvenance() {
     test_provenance__edge_queries_are_undirected();
     test_provenance__edge_queries_require_source_adjacency();
     test_provenance__selective_truncation_targets_only_source_vertices();
+    test_provenance__chamfer_selected_truncation_is_planar_candidate();
     test_provenance__cantitruncate_records_one_semantic_operation();
     test_provenance__strict_rectify_preserves_site_lineage();
     test_provenance__planarized_rectify_has_rectify_history();
