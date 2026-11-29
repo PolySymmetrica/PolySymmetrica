@@ -60,7 +60,12 @@ function _ps_unique_keys(keys) =
 
 function _ps_insert_sorted_key_string(xs, x, i=0) =
     (i >= len(xs)) ? concat(xs, [x])
-    : (x < xs[i]) ? concat([x], xs)
+    : (x < xs[i])
+        ? let(
+            prefix = (i == 0) ? [] : [for (j = [0:1:i-1]) xs[j]],
+            suffix = [for (j = [i:1:len(xs)-1]) xs[j]]
+        )
+            concat(prefix, [x], suffix)
     : _ps_insert_sorted_key_string(xs, x, i + 1);
 
 function _ps_sort_key_strings(xs, acc=[], i=0) =

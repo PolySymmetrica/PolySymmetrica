@@ -645,6 +645,15 @@ module test_poly_cantitruncate_dominant_edges__planarity() {
 module test_great_rhombi__cube_square_faces() {
     p = great_rhombicuboctahedron();
     assert_poly_valid(p);
+    assert_int_eq(_count_faces_of_size(p, 4), 12, "great rhombicubocta: 12 squares");
+    assert_int_eq(_count_faces_of_size(p, 6), 8, "great rhombicubocta: 8 hexagons");
+    assert_int_eq(_count_faces_of_size(p, 8), 6, "great rhombicubocta: 6 octagons");
+
+    q = great_rhombicosidodecahedron();
+    assert_poly_valid(q);
+    assert_int_eq(_count_faces_of_size(q, 4), 30, "great rhombicosidodeca: 30 squares");
+    assert_int_eq(_count_faces_of_size(q, 6), 20, "great rhombicosidodeca: 20 hexagons");
+    assert_int_eq(_count_faces_of_size(q, 10), 12, "great rhombicosidodeca: 12 decagons");
 }
 module test_truncate__validity() {
     p = poly_truncate(tetrahedron(), 1/3);

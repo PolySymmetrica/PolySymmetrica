@@ -148,6 +148,18 @@ module test_classify__group_by_key_composite() {
     assert_int_eq(len(fams[0][1]) + len(fams[1][1]), 5, "group_by_key: total count");
 }
 
+module test_classify__group_by_key_sorts_all_distinct_keys() {
+    keys = [[1], [3], [2]];
+    fams = _ps_group_by_key(keys);
+
+    assert(fams[0][0] == [1], "group_by_key: first key sorted");
+    assert(fams[1][0] == [2], "group_by_key: middle key inserted at position");
+    assert(fams[2][0] == [3], "group_by_key: last key sorted");
+    assert(fams[0][1] == [0], "group_by_key: first key index");
+    assert(fams[1][1] == [2], "group_by_key: middle key index");
+    assert(fams[2][1] == [1], "group_by_key: last key index");
+}
+
 module test_ps_classification_describe_str__summary() {
     cls = poly_classify(hexahedron(), 0);
     s = ps_classification_describe_str(cls, 0);
@@ -176,6 +188,7 @@ module run_TestClassify() {
     test_classify__detail_refines_faces();
     test_classify__cyclic_face_starts_do_not_change_families();
     test_classify__group_by_key_composite();
+    test_classify__group_by_key_sorts_all_distinct_keys();
     test_ps_classification_describe_str__summary();
     test_ps_classification_describe_str__formatter_override();
 }

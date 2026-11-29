@@ -100,7 +100,7 @@ function great_rhombicuboctahedron() =
         base = hexahedron(),
         sol = solve_cantitruncate_trig(base)
     )
-    poly_cantitruncate(base, sol[0], sol[1]);
+    poly_truncate(cuboctahedron(), sol[0]);
 
 // Function: great_rhombicosidodecahedron()
 // Usage:
@@ -112,7 +112,7 @@ function great_rhombicosidodecahedron() =
         base = dodecahedron(),
         sol = solve_cantitruncate_trig(base)
     )
-    poly_cantitruncate(base, sol[0], sol[1]);
+    poly_truncate(icosidodecahedron(), sol[0]);
 
 // ---- Snubs ----
 

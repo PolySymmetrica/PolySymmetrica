@@ -69,6 +69,63 @@ function _ps_override_warn_unsupported(rows, op_name, allowed_specs) =
     )
     0;
 
+function _ps_prov_current_vertex_event(e, current_vertex_idx=undef) =
+    is_list(e) && len(e) >= 2 && e[0] == "current_vertex" &&
+    (is_undef(current_vertex_idx) || e[1] == current_vertex_idx);
+
+function _ps_mark_current_vertices_provenance(poly) =
+    let(
+        p = poly_with_provenance(poly),
+        prov = poly_provenance(p)
+    )
+    [
+        prov[0],
+        [
+            for (i = [0:1:len(prov[1])-1])
+                let(r = prov[1][i])
+                    _ps_prov_record(
+                        r[0],
+                        r[1],
+                        concat(r[2], [["current_vertex", i]])
+                    )
+        ],
+        prov[2],
+        prov[3]
+    ];
+
+function _ps_mark_current_vertices_poly(poly) =
+    let(
+        p = poly_with_provenance(poly),
+        marked_provenance = _ps_mark_current_vertices_provenance(p)
+    )
+    poly_make(poly_verts(p), poly_faces(p), poly_e_over_ir(p), marked_provenance);
+
+function _ps_current_vertex_indices(poly, current_vertex_idx=undef) =
+    [
+        for (i = [0:1:len(poly_verts(poly))-1])
+            let(events = poly_vertex_provenance(poly, i)[2])
+                if (len([
+                    for (e = events)
+                        if (_ps_prov_current_vertex_event(e, current_vertex_idx)) 1
+                ]) > 0)
+                    i
+    ];
+
+function _ps_strip_current_vertex_marks(prov) =
+    [
+        prov[0],
+        [
+            for (r = prov[1])
+                _ps_prov_record(
+                    r[0],
+                    r[1],
+                    [for (e = r[2]) if (!_ps_prov_current_vertex_event(e)) e]
+                )
+        ],
+        prov[2],
+        prov[3]
+    ];
+
 // True if poly has a single face size and single edge length (within eps).
 function _ps_is_regular_base(poly, eps=1e-6) =
     let(
@@ -2141,16 +2198,21 @@ function poly_cantitruncate(
             for (fi = [0:1:len(faces0)-1])
                 ["face", "id", fi, ["t", face_t_by_idx[fi]]]
         ],
+        marked_poly = _ps_mark_current_vertices_poly(poly),
         chamfered = poly_chamfer(
-            poly,
+            marked_poly,
             eps=eps,
             len_eps=len_eps,
             profile=face_chamfer_profile
         ),
-        source_vertices = poly_source_vertex_indices(chamfered),
+        source_vertices = [
+            for (vi = [0:1:len(verts0)-1])
+                for (current_vi = _ps_current_vertex_indices(chamfered, vi))
+                    current_vi
+        ],
         source_vertex_rows = [
             for (vi = [0:1:len(verts0)-1])
-                for (current_vi = poly_source_vertex_indices(chamfered, vi))
+                for (current_vi = _ps_current_vertex_indices(chamfered, vi))
                     [
                         "vert",
                         "id",
@@ -2170,10 +2232,11 @@ function poly_cantitruncate(
         q = ps_finalize_poly(truncated, cleanup, cleanup_eps),
         source_provenance = poly_with_provenance(poly)[3],
         q_provenance = poly_provenance(q),
+        clean_q_provenance = _ps_strip_current_vertex_marks(q_provenance),
         semantic_provenance = [
-            q_provenance[0],
-            q_provenance[1],
-            q_provenance[2],
+            clean_q_provenance[0],
+            clean_q_provenance[1],
+            clean_q_provenance[2],
             concat(_ps_prov_history(source_provenance), [["cantitruncate"]])
         ]
     )

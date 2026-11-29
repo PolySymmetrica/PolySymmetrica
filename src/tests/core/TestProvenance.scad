@@ -133,6 +133,29 @@ module test_provenance__cantitruncate_records_one_semantic_operation() {
     assert(poly_valid(q, "closed"), "cantitruncate composition remains closed-valid");
 }
 
+module test_provenance__cantitruncate_uses_current_input_vertices() {
+    chamfered = poly_chamfer(hexahedron(), t=0.08);
+    q = poly_cantitruncate(chamfered, t=0.02, c=0.01);
+
+    assert(poly_has_provenance(q), "provenance-bearing input remains provenance-bearing");
+    assert(poly_provenance_history(q) == [["chamfer"], ["cantitruncate"]], "current-input composition history");
+    assert(poly_valid(q, "closed"), "current-input composition remains closed-valid");
+    assert(len(poly_verts(q)) == 192, "current-input composition truncates all 32 current vertices");
+    assert(len(poly_faces(q)) == 98, "current-input composition face count");
+    assert(len(poly_source_vertex_indices(q)) == 0, "current-input composition has no uncut source vertices");
+}
+
+module test_provenance__cantitruncate_after_provenance_truncation() {
+    truncated = poly_truncate(poly_with_provenance(hexahedron()), t=0.08);
+    q = poly_cantitruncate(truncated, t=0.01, c=0.005);
+
+    assert(poly_has_provenance(q), "truncation composition remains provenance-bearing");
+    assert(poly_provenance_history(q) == [["truncate"], ["cantitruncate"]], "truncation composition history");
+    assert(poly_valid(q, "closed"), "truncation composition remains closed-valid");
+    assert(len(poly_verts(q)) == 144, "truncation composition truncates all 24 current vertices");
+    assert(len(poly_faces(q)) == 74, "truncation composition face count");
+}
+
 module test_provenance__strict_rectify_preserves_site_lineage() {
     p = poly_with_provenance(hexahedron());
     q = poly_rectify(p, style="strict");
@@ -300,6 +323,8 @@ module run_TestProvenance() {
     test_provenance__selective_truncation_targets_only_source_vertices();
     test_provenance__chamfer_selected_truncation_is_planar_candidate();
     test_provenance__cantitruncate_records_one_semantic_operation();
+    test_provenance__cantitruncate_uses_current_input_vertices();
+    test_provenance__cantitruncate_after_provenance_truncation();
     test_provenance__strict_rectify_preserves_site_lineage();
     test_provenance__planarized_rectify_has_rectify_history();
     test_provenance__truncation_preserves_source_face_lineage();
