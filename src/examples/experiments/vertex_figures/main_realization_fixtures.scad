@@ -15,11 +15,10 @@ use <vertex_realization_fixtures.scad>
 IR = 18;
 CAP_T = 0.30;
 
-module _cap(mode, color_name, z) {
+module _cap(color_name) {
     color(color_name)
-        translate([0, 0, z])
-            linear_extrude(height = CAP_T, center = true)
-                polygon(points = ps_current_vertex_figure_points2d(t = 0.28, cap_mode = mode));
+        linear_extrude(height = CAP_T, center = true)
+            polygon(points = ps_xy(ps_current_vertex_figure_points(t = 0.28, cap_mode = "edge_fraction")));
 }
 
 module _fixture_panel(poly, x, label) {
@@ -30,13 +29,10 @@ module _fixture_panel(poly, x, label) {
         // Keep the panel focused on one vertex so the realization differences
         // remain legible. The selected vertex is part of the fixture contract.
         place_on_vertices(poly, IR, indices = 0) {
-            _cap("edge_fraction", "tomato", 0.0);
-            _cap("planar_edge_fraction", "gold", 0.7);
-            _cap("centric", "deepskyblue", 1.4);
-            _cap("poly_centroidal", "mediumseagreen", 2.1);
+            _cap("tomato");
         }
 
-        echo(str(label, " vertex=0 modes: red=edge_fraction, yellow=planar_edge_fraction, blue=centric, green=poly_centroidal"));
+        echo(str(label, " vertex=0: raw edge-dependent fractional figure"));
     }
 }
 

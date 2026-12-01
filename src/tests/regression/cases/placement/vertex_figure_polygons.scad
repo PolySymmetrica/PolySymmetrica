@@ -46,11 +46,10 @@ assert(T >= 0 && T < T_MAX, str("T out of range: ", T));
 P = TESTS[T][1];
 IR = 28;
 
-module _vertex_polygon(mode, z, color_name) {
+module _vertex_polygon(color_name = "tomato") {
     color(color_name)
-        translate([0, 0, z])
-            linear_extrude(height = 0.24, center = true)
-                polygon(points = ps_current_vertex_figure_points2d(t = 0.34, cap_mode = mode));
+        linear_extrude(height = 0.24, center = true)
+            polygon(points = ps_xy(ps_current_vertex_figure_points(t = 0.34, cap_mode = "edge_fraction")));
 }
 
 module render_scene(poly) {
@@ -59,8 +58,7 @@ module render_scene(poly) {
             cube([$ps_edge_len, 0.35, 0.35], center = true);
 
     place_on_vertices(poly, IR) {
-        _vertex_polygon("edge_fraction", 0.00, "tomato");
-        _vertex_polygon("planar_edge_fraction", 0.34, "gold");
+        _vertex_polygon();
 
         translate([0, 0, 0.78])
             reg_text_label($ps_vertex_idx, size = 2.1, h = 0.08);

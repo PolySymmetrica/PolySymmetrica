@@ -339,8 +339,8 @@ source edges incident to the placement vertex, its sides are the incident source
 faces, and its neighbour list records the adjacent source vertices in the same
 cyclic order. It is not a metric cross-section through the vertex.
 
-To draw the current vertex figure inside `place_on_vertices(...)`, use
-`ps_current_vertex_figure_points2d(...)` from `core/vertex.scad`:
+To draw the current raw vertex figure inside `place_on_vertices(...)`, obtain
+3D points and project them explicitly for a 2D polygon:
 
 ```scad
 use <polysymmetrica/core/placement.scad>
@@ -348,16 +348,16 @@ use <polysymmetrica/core/vertex.scad>
 
 place_on_vertices(poly, inter_radius = 30)
     linear_extrude(height = 0.4)
-        polygon(points = ps_current_vertex_figure_points2d(
+        polygon(points = ps_xy(ps_current_vertex_figure_points(
             t = 0.3,
-            cap_mode = "planar_edge_fraction"
-        ));
+            cap_mode = "edge_fraction"
+        )));
 ```
 
-The helper asserts if the current vertex has no closed simple
+The 3D helper asserts if the current vertex has no closed simple
 `$ps_vertex_figure`, so boundary and singular fallback vertices do not silently
-produce edge-scan polygons. It relies on current OpenSCAD development-snapshot
-placement special-variable semantics.
+produce edge-scan polygons. The projection is a display operation; it is not a
+planarity realization rule.
 
 Describe example:
 
@@ -441,8 +441,7 @@ When `coords="element"` and the selected child is a foreign vertex child, the
 same abstract vertex figure is also mirrored into the normal vertex placement
 variables: `$ps_vertex_figure`, `$ps_vertex_figure_faces_idx`,
 `$ps_vertex_figure_edges_idx`, and `$ps_vertex_figure_neighbors_idx`, so
-`ps_current_vertex_figure_points(...)` and
-`ps_current_vertex_figure_points2d(...)` work there too.
+`ps_current_vertex_figure_points(...)` can realize the raw figure there too.
 
 When proxy replay runs in parent coordinates, the normal `$ps_vertex_*`
 placement variables are not rebound. Use the lower-level

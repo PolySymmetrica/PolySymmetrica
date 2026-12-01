@@ -49,20 +49,16 @@ that class of output rather than convex/closed validation.
 
 For vertices with valence greater than 3, raw same-fraction edge cuts can make
 non-planar vertex caps when the incident edge lengths or directions vary.
-`poly_truncate(...)` therefore uses `cap_mode="planar_edge_fraction"` by
-default: it derives the implicit cap plane from the requested edge-fraction
-cut, then intersects that plane with the incident edges. `cap_mode="centric"`
-uses the local edge-fraction cap centroid to orient the slice, and
-`cap_mode="poly_centroidal"` uses the source poly's vertex centroid. Use
-`cap_mode="edge_fraction"` only when you specifically want the raw legacy
-construction. `cap_mode` can also be overridden per vertex through `profile`.
+`poly_truncate(...)` deliberately retains those raw 3D points: a realization
+rule does not add faces merely to make the cap planar. Its current
+`cap_mode="edge_fraction"` is a project-specific edge-dependent fractional
+rule; `t=0.5` reaches half-edge points and `t=1` reaches whole-edge endpoints.
+It can be overridden per vertex through `profile`.
 
-`poly_rectify(...)` has two styles. The default `style="strict"` is classic
-shared-midpoint rectification, equivalent to edge-fraction truncation at
-`t=0.5`; on irregular valence-greater-than-3 sources those midpoint caps can be
-non-planar. `style="planarized"` keeps split edge sites and chooses a
-per-vertex depth so the farthest realized cap point reaches an incident
-midpoint without the others passing theirs.
+`poly_rectify(...)` is classical shared-midpoint rectification, equivalent to
+edge-fraction truncation at `t=0.5`. On irregular valence-greater-than-3
+sources its vertex caps may be non-planar; no alternate topology-changing
+style is exposed.
 
 ## API Catalogue
 
