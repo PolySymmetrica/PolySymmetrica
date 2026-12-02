@@ -40,8 +40,28 @@ edge-intrinsic/unit-edge rule and may be skew.
 
 `t=0` is the source vertex. Other values describe signed movement along the
 chosen realization, including anti- and hyper-truncation where meaningful.
-The eventual realization record will state the normal, signed `t=1` reference
-plane, edge correspondence, actual 3D points, and failure/skew status.
+
+## Realization contract (#304)
+
+`ps_vertex_figure(...)` returns only the abstract cyclic correspondence. The
+metric layer is `ps_vertex_figure_realize(...)` in
+`core/vertex_realization.scad`. It returns a named-accessor record containing:
+
+- the rule identity and original abstract figure, including ordered source-edge
+  and neighbor correspondence;
+- the source point, ordered neighbor points, signed requested `t`, and actual
+  3D realization points;
+- the exact reference points at `t=1`;
+- a `t=1` plane `[normal, d]` when those reference points are planar, together
+  with the normal and `"planar"` status; otherwise it reports `"skew"` and
+  leaves the normal and plane undefined.
+
+The initial implementation supports only the raw `edge_fraction` rule. It
+does not infer a best-fit plane for skew points, project points onto a plane,
+or change topology. In particular, status is evaluated from the `t=1`
+reference loop, so `t=0` correctly produces coincident source points without
+losing the figure's geometric classification. Negative `t` is retained as a
+signed extension of the same rule.
 
 The current cleanup exposes only raw `edge_fraction` realization. Centric,
 radial, edge-intrinsic, and polar rules will return only after their definitions

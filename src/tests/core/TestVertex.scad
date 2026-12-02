@@ -6,6 +6,7 @@
 
 use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/vertex.scad>
+use <../../polysymmetrica/core/vertex_realization.scad>
 use <../../examples/experiments/vertex_figures/vertex_realization_fixtures.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 
@@ -111,7 +112,7 @@ module test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices
     }
 }
 
-module test_vertex_realization_fixture__dual_polar_vertex_figure_is_planar() {
+module test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar() {
     p = ps_fixture_cuboid_4x1x2_dual();
     errs = [
         for (vi = [0:1:len(poly_verts(p))-1])
@@ -119,7 +120,50 @@ module test_vertex_realization_fixture__dual_polar_vertex_figure_is_planar() {
                 _ps_face_planarity_err(pts, _idx_loop(len(pts)))
     ];
 
-    assert(max(errs) <= EPS, str("dual polar edge-fraction figures should be planar errs=", errs));
+    assert(max(errs) <= EPS, str("dual raw edge-fraction figures should be planar errs=", errs));
+}
+
+module test_ps_vertex_figure_realize__records_raw_edge_fraction_contract() {
+    p = tetrahedron();
+    verts = poly_verts(p);
+    vi = 0;
+    fig = ps_vertex_figure(p, vi);
+    neighbors_idx = ps_vertex_figure_neighbors_idx(fig);
+    neighbors = [for (ni = neighbors_idx) verts[ni]];
+    t = 0.4;
+    realization = ps_vertex_figure_realize(fig, verts[vi], neighbors, t);
+    expected = [for (neighbor = neighbors) verts[vi] + t * (neighbor - verts[vi])];
+    plane = ps_vertex_realization_t1_plane(realization);
+
+    assert(ps_vertex_realization_is_valid(realization), "realization record tag should be valid");
+    assert(ps_vertex_realization_rule(realization) == "edge_fraction", "rule identity should be retained");
+    assert_int_eq(ps_vertex_realization_vertex_idx(realization), vi, "realization source vertex");
+    assert(ps_vertex_realization_edges_idx(realization) == ps_vertex_figure_edges_idx(fig), "edge correspondence should be retained");
+    assert(ps_vertex_realization_neighbors_idx(realization) == neighbors_idx, "neighbor correspondence should be retained");
+    assert(ps_vertex_realization_t(realization) == t, "signed t should be retained");
+    assert(_points_max_diff(ps_vertex_realization_points(realization), expected) <= EPS, "actual points should use raw edge fractions");
+    assert(_points_max_diff(ps_vertex_realization_t1_points(realization), neighbors) <= EPS, "t=1 should mean whole-edge endpoints");
+    assert(ps_vertex_realization_status(realization) == "planar", "trivalent reference figure should be planar");
+    assert(!is_undef(ps_vertex_realization_normal(realization)), "planar reference figure should provide a normal");
+    assert(!is_undef(plane), "planar reference figure should provide a t=1 plane");
+    assert(max([for (point = neighbors) abs(v_dot(plane[0], point) - plane[1])]) <= EPS, "neighbors should lie on the reported t=1 plane");
+}
+
+module test_ps_vertex_figure_realize__t_zero_and_signed_t_use_same_reference() {
+    p = _irregular_valence4_bipyramid();
+    verts = poly_verts(p);
+    vi = 0;
+    fig = ps_vertex_figure(p, vi);
+    neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
+    at_zero = ps_vertex_figure_realize(fig, verts[vi], neighbors, 0);
+    anti = ps_vertex_figure_realize(fig, verts[vi], neighbors, -0.3);
+
+    assert(ps_vertex_realization_status(at_zero) == "skew", "skew status should be based on t=1, not collapsed t=0 points");
+    assert(is_undef(ps_vertex_realization_normal(at_zero)), "skew reference should have no normal");
+    assert(is_undef(ps_vertex_realization_t1_plane(at_zero)), "skew reference should have no t=1 plane");
+    assert(_points_max_diff(ps_vertex_realization_points(at_zero), [for (i = [0:1:len(neighbors)-1]) verts[vi]]) <= EPS, "t=0 should place every point at the source vertex");
+    assert(_points_max_diff(ps_vertex_realization_t1_points(anti), neighbors) <= EPS, "signed t must not alter the t=1 reference");
+    assert(ps_vertex_realization_t(anti) == -0.3, "negative t should be retained");
 }
 
 module test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays() {
@@ -190,7 +234,9 @@ module run_TestVertex() {
     test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_valence4();
     test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
     test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
-    test_vertex_realization_fixture__dual_polar_vertex_figure_is_planar();
+    test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar();
+    test_ps_vertex_figure_realize__records_raw_edge_fraction_contract();
+    test_ps_vertex_figure_realize__t_zero_and_signed_t_use_same_reference();
     test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays();
     test_ps_vertex_figure_points__local_matches_neighbor_helper();
     test_ps_vertex_figure_points_from_raw__matches_neighbor_helper_raw_loop();

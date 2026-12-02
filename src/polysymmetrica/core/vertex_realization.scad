@@ -1,0 +1,242 @@
+/*
+ * This file is part of PolySymmetrica, a Polyhedral Geometry Modelling System.
+ * Copyright 2025-2026 Susan Witts
+ * SPDX-License-Identifier: MIT
+ */
+
+// LibFile: polysymmetrica/core/vertex_realization.scad
+//
+// Metric realization of an abstract vertex figure.  This is intentionally a
+// separate layer from vertex.scad: the latter describes incidence, while this
+// file describes where the corresponding points are in 3D.
+
+use <funcs.scad>
+use <vertex.scad>
+
+_PS_VERTEX_REALIZATION_TAG = "ps_vertex_realization_v1";
+
+function _ps_vertex_realization_rule_ok(rule) =
+    assert(rule == "edge_fraction", str("unsupported vertex realization rule: ", rule))
+    0;
+
+function _ps_vertex_realization_point_ok(point, label) =
+    assert(len(point) == 3, str(label, " must be a 3D point"))
+    0;
+
+function _ps_vertex_realization_points_ok(points, label) =
+    assert(
+        len([for (point = points) if (len(point) != 3) point]) == 0,
+        str(label, " must contain only 3D points")
+    )
+    0;
+
+function _ps_vertex_realization_t1_plane(points, eps) =
+    (len(points) < 3)
+        ? undef
+        : let(
+            face = [for (i = [0:1:len(points)-1]) i],
+            normal = ps_face_frame_normal(points, face, eps),
+            planarity_err = _ps_face_planarity_err(points, face, eps)
+        )
+        (norm(normal) > eps && planarity_err <= eps)
+            ? [normal, v_dot(normal, points[0])]
+            : undef;
+
+// Function: ps_vertex_figure_realize()
+// Usage:
+//   result = ps_vertex_figure_realize(vertex_figure, vertex_pt,
+//       neighbor_pts, t, rule, eps);
+// Description:
+//   Realize an abstract vertex figure as ordered 3D points.  The abstract
+//   figure supplies the cyclic edge/neighbor correspondence; this function
+//   supplies the metric realization record.  The raw `edge_fraction` rule
+//   places each point at `vertex_pt + t * (neighbor - vertex_pt)`.
+//
+//   `t=0` is the source vertex.  The record's reference points are always the
+//   points at `t=1`, and its reference plane is derived from those points when
+//   they are planar.  A skew reference loop is reported as skew; it is never
+//   projected or repaired by adding topology.
+//   .
+//   - Returns: private-layout realization record; use the accessors below
+// Arguments:
+//   vertex_figure = abstract figure from `ps_vertex_figure(...)`
+//   vertex_pt = source vertex point
+//   neighbor_pts = ordered points corresponding to the figure's neighbours
+//   t = signed distance fraction from the source vertex; `t=1` is the
+//       whole-edge reference
+//   rule = realization rule; currently only `"edge_fraction"`
+//   eps = positive tolerance used to classify the `t=1` loop
+function ps_vertex_figure_realize(
+    vertex_figure,
+    vertex_pt,
+    neighbor_pts,
+    t=0,
+    rule="edge_fraction",
+    eps=1e-8
+) =
+    let(
+        _tag_ok = assert(!is_undef(vertex_figure), "vertex_figure is required"),
+        _rule_ok = _ps_vertex_realization_rule_ok(rule),
+        _vertex_ok = _ps_vertex_realization_point_ok(vertex_pt, "vertex_pt"),
+        _neighbors_ok = _ps_vertex_realization_points_ok(neighbor_pts, "neighbor_pts"),
+        _t_ok = assert(is_num(t), "t must be numeric"),
+        _eps_ok = assert(eps > 0, "eps must be positive"),
+        neighbors_idx = ps_vertex_figure_neighbors_idx(vertex_figure),
+        _correspondence_ok = assert(
+            len(neighbors_idx) == len(neighbor_pts),
+            str("neighbor_pts length must match vertex figure valence: ", len(neighbors_idx), " != ", len(neighbor_pts))
+        ),
+        reference_points = neighbor_pts,
+        points = [for (neighbor_pt = neighbor_pts) vertex_pt + t * (neighbor_pt - vertex_pt)],
+        t1_plane = _ps_vertex_realization_t1_plane(reference_points, eps),
+        status = is_undef(t1_plane) ? "skew" : "planar",
+        normal = is_undef(t1_plane) ? undef : t1_plane[0]
+    )
+    [
+        _PS_VERTEX_REALIZATION_TAG,
+        rule,
+        vertex_figure,
+        vertex_pt,
+        neighbor_pts,
+        t,
+        reference_points,
+        points,
+        status,
+        normal,
+        t1_plane
+    ];
+
+// Function: ps_vertex_realization_is_valid()
+// Usage:
+//   result = ps_vertex_realization_is_valid(realization);
+// Description:
+//   Test whether a value has the realization-record tag produced by
+//   `ps_vertex_figure_realize(...)`.
+// Arguments:
+//   realization = candidate realization record
+function ps_vertex_realization_is_valid(realization) =
+    is_list(realization)
+        && len(realization) == 11
+        && realization[0] == _PS_VERTEX_REALIZATION_TAG;
+
+// Function: ps_vertex_realization_rule()
+// Usage:
+//   result = ps_vertex_realization_rule(realization);
+// Description:
+//   Return the realization rule identity.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_rule(realization) = realization[1];
+
+// Function: ps_vertex_realization_figure()
+// Usage:
+//   result = ps_vertex_realization_figure(realization);
+// Description:
+//   Return the abstract vertex figure used for correspondence.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_figure(realization) = realization[2];
+
+// Function: ps_vertex_realization_vertex_idx()
+// Usage:
+//   result = ps_vertex_realization_vertex_idx(realization);
+// Description:
+//   Return the source vertex index from the abstract figure.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_vertex_idx(realization) =
+    ps_vertex_figure_idx(ps_vertex_realization_figure(realization));
+
+// Function: ps_vertex_realization_edges_idx()
+// Usage:
+//   result = ps_vertex_realization_edges_idx(realization);
+// Description:
+//   Return ordered source-edge indices corresponding to realization points.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_edges_idx(realization) =
+    ps_vertex_figure_edges_idx(ps_vertex_realization_figure(realization));
+
+// Function: ps_vertex_realization_neighbors_idx()
+// Usage:
+//   result = ps_vertex_realization_neighbors_idx(realization);
+// Description:
+//   Return ordered source-neighbor indices corresponding to realization points.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_neighbors_idx(realization) =
+    ps_vertex_figure_neighbors_idx(ps_vertex_realization_figure(realization));
+
+// Function: ps_vertex_realization_vertex_pt()
+// Usage:
+//   result = ps_vertex_realization_vertex_pt(realization);
+// Description:
+//   Return the source vertex point.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_vertex_pt(realization) = realization[3];
+
+// Function: ps_vertex_realization_neighbor_pts()
+// Usage:
+//   result = ps_vertex_realization_neighbor_pts(realization);
+// Description:
+//   Return ordered neighbor points used by the rule.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_neighbor_pts(realization) = realization[4];
+
+// Function: ps_vertex_realization_t()
+// Usage:
+//   result = ps_vertex_realization_t(realization);
+// Description:
+//   Return the signed fraction used for the actual points.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_t(realization) = realization[5];
+
+// Function: ps_vertex_realization_t1_points()
+// Usage:
+//   result = ps_vertex_realization_t1_points(realization);
+// Description:
+//   Return the rule's exact reference points at `t=1`.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_t1_points(realization) = realization[6];
+
+// Function: ps_vertex_realization_points()
+// Usage:
+//   result = ps_vertex_realization_points(realization);
+// Description:
+//   Return the actual ordered 3D points at the requested signed `t`.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_points(realization) = realization[7];
+
+// Function: ps_vertex_realization_status()
+// Usage:
+//   result = ps_vertex_realization_status(realization);
+// Description:
+//   Return `"planar"` or `"skew"` for the `t=1` reference loop.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_status(realization) = realization[8];
+
+// Function: ps_vertex_realization_normal()
+// Usage:
+//   result = ps_vertex_realization_normal(realization);
+// Description:
+//   Return the reference-plane normal, or `undef` when the `t=1` loop is skew.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_normal(realization) = realization[9];
+
+// Function: ps_vertex_realization_t1_plane()
+// Usage:
+//   result = ps_vertex_realization_t1_plane(realization);
+// Description:
+//   Return the signed plane equation `[normal, d]` for `normal . p = d` at
+//   `t=1`, or `undef` when the reference loop is skew.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_t1_plane(realization) = realization[10];
+
