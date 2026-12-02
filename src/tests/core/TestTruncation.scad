@@ -443,6 +443,44 @@ module test_poly_cantitruncate__strict_exposes_tetrakis_vertex_cap_nonplanarity(
     assert(err > 1e-3, str("strict cantitruncate should expose tetrakis source-vertex cap non-planarity err=", err));
 }
 
+module test_poly_cantitruncate__off_center_dual_preserves_direct_incidence() {
+    p = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
+    q = poly_cantitruncate(p, t=0.2, c=0.1);
+    source_faces = len(poly_faces(p));
+    source_edges = len(poly_edges(p));
+    source_verts = len(poly_verts(p));
+
+    // Direct cantitruncation has exactly one generated cycle per source
+    // element. In particular, there is no planarization/infill family.
+    assert_int_eq(
+        len(poly_faces(q)),
+        source_faces + source_edges + source_verts,
+        "cantitruncate off-centre dual: direct source-incidence face count"
+    );
+    assert_int_eq(
+        _count_faces_of_size(q, 4),
+        source_edges,
+        "cantitruncate off-centre dual: one quad per source edge"
+    );
+    assert_int_eq(
+        _count_faces_of_size(q, 6),
+        8,
+        "cantitruncate off-centre dual: eight trivalent source-vertex cycles"
+    );
+    assert_int_eq(
+        _count_faces_of_size(q, 8),
+        source_faces + 6,
+        "cantitruncate off-centre dual: source-face and valence-four cycles"
+    );
+
+    valence4 = _first_vertex_of_valence(p, 4);
+    cap_faces = _source_vertex_faces(p, q);
+    assert(
+        _ps_face_planarity_err(poly_verts(q), cap_faces[valence4]) > 1e-3,
+        "cantitruncate off-centre dual should retain the skew valence-four source-vertex cycle"
+    );
+}
+
 module test_poly_cantitruncate__profile_vertex_t_and_edge_de() {
     p = hexahedron();
     q_profile = poly_cantitruncate(
@@ -992,6 +1030,7 @@ module run_TestTruncation() {
     test_poly_cantitruncate__dodeca_counts();
     test_poly_cantitruncate__cube_edge_face_adjacency();
     test_poly_cantitruncate__strict_exposes_tetrakis_vertex_cap_nonplanarity();
+    test_poly_cantitruncate__off_center_dual_preserves_direct_incidence();
     test_poly_cantitruncate__profile_vertex_t_and_edge_de();
     test_poly_cantellate__profile_face_df_and_c();
     test_poly_cantitruncate__unsupported_profile_ignored();

@@ -399,8 +399,9 @@ Stage B should map all currently guarded or partially supported operations:
 
 - `poly_cantellate` and `poly_snub`: face offsets, edge sites, and direct
   source-vertex incidence;
-- `poly_cantitruncate`: explicit internal chamfer/truncation or equivalent
-  operation mapping, with one public semantic history entry;
+- `poly_cantitruncate`: direct source-face, source-edge, and source-vertex
+  incidence mapping, with one public semantic history entry. Its internal
+  site records are not a chamfer-then-truncate composition;
 - `poly_cap_loops` and `poly_delete_faces`: retained faces, removed faces,
   cap faces, and boundary-edge lineage;
 - `poly_slice`: surviving source faces, split faces, intersection vertices,
