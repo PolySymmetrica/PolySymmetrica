@@ -439,6 +439,13 @@ function _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t) =
 // Description:
 //   Retain already-positioned raw points on the incident edge lines. No
 //   projection or planarization is performed.
+//   .
+//   - Returns: the supplied points in their original cyclic order
+// Arguments:
+//   vertex_pt = source vertex point; used for input validation
+//   raw_pts = ordered, caller-supplied metric vertex-figure points
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   eps = positive validation tolerance; no geometric projection uses it
 function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fraction", eps=1e-8) =
     let(
         _vertex_pt_ok = assert(len(vertex_pt) == 3, "vertex_pt must be a 3D point"),
@@ -455,6 +462,14 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 //   Return the raw edge-dependent fractional realization of a vertex figure.
 //   The same fraction is used along each incident finite edge, so the result
 //   may be skew for an irregular vertex.
+//   .
+//   - Returns: ordered 3D points at fraction `t` along the incident edges
+// Arguments:
+//   vertex_pt = source vertex point
+//   neighbor_pts = cyclic adjacent vertex points
+//   t = signed edge fraction measured from `vertex_pt` towards each neighbor
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   eps = positive validation tolerance
 function ps_vertex_figure_points_from_neighbors(
     vertex_pt,
     neighbor_pts,
@@ -475,6 +490,14 @@ function ps_vertex_figure_points_from_neighbors(
 //       cap_mode="edge_fraction", eps=1e-8);
 // Description:
 //   Return a raw edge-dependent fractional realization in vertex-local space.
+//   The local source vertex is `[0, 0, 0]`.
+//   .
+//   - Returns: ordered local 3D points at fraction `t`
+// Arguments:
+//   neighbor_pts_local = cyclic adjacent points in vertex-local coordinates
+//   t = signed edge fraction measured from the local origin
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   eps = positive validation tolerance
 function ps_vertex_figure_points_local(
     neighbor_pts_local,
     t=undef,
@@ -489,6 +512,16 @@ function ps_vertex_figure_points_local(
 //       neighbor_pts_local);
 // Description:
 //   Return the current placed vertex figure as raw local 3D points.
+//   The helper reads the current `$ps_*` vertex-placement metadata and asserts
+//   that the selected vertex exposes a closed simple vertex figure.
+//   .
+//   - Returns: ordered local 3D points at fraction `t`
+// Arguments:
+//   t = signed edge fraction measured from the current vertex
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   eps = positive validation tolerance
+//   vertex_figure = current abstract vertex figure; defaults to `$ps_vertex_figure`
+//   neighbor_pts_local = current neighbor points; defaults to `$ps_vertex_neighbor_pts_local`
 function ps_current_vertex_figure_points(
     t=undef,
     cap_mode="edge_fraction",
@@ -509,6 +542,16 @@ function ps_current_vertex_figure_points(
 // Description:
 //   Return one source vertex's raw edge-dependent fractional realization in
 //   source-poly coordinates.
+//   .
+//   - Returns: ordered 3D points at fraction `t` along the incident edges
+// Arguments:
+//   poly = source poly descriptor
+//   vertex_idx = source vertex index
+//   t = signed edge fraction measured from the source vertex
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   edges = optional precomputed edge list
+//   edge_faces = optional precomputed edge-face table; retained for vertex-figure lookup
+//   eps = positive validation tolerance
 function ps_vertex_figure_points(
     poly,
     vertex_idx,

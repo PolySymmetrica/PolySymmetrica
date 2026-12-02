@@ -46,6 +46,8 @@ function poly_e_over_ir(poly)  = poly[2];
 // Description:
 //   Return the optional provenance record, or `undef` for a raw descriptor.
 //   The record layout is private; use the named query functions below.
+// Arguments:
+//   poly = poly descriptor, with or without the optional provenance slot
 function poly_provenance(poly) = (len(poly) > 3) ? poly[3] : undef;
 
 // Function: poly_has_provenance()
@@ -53,6 +55,8 @@ function poly_provenance(poly) = (len(poly) > 3) ? poly[3] : undef;
 //   result = poly_has_provenance(poly);
 // Description:
 //   Test whether a descriptor carries provenance metadata.
+// Arguments:
+//   poly = poly descriptor
 function poly_has_provenance(poly) = !is_undef(poly_provenance(poly));
 
 function _ps_prov_has_item(xs, value, i=0) =
@@ -92,12 +96,20 @@ function _ps_prov_init_record(poly) =
 // Description:
 //   Lazily initialize source lineage on a raw descriptor. Existing metadata is
 //   returned unchanged.
+// Arguments:
+//   poly = raw or provenance-bearing poly descriptor
 function poly_with_provenance(poly) =
     poly_has_provenance(poly)
         ? poly
         : [poly_verts(poly), poly_faces(poly), poly_e_over_ir(poly), _ps_prov_init_record(poly)];
 
-// Compatibility spelling for callers that prefer an explicit initializer.
+// Function: poly_provenance_init()
+// Usage:
+//   result = poly_provenance_init(poly);
+// Description:
+//   Compatibility spelling for callers that prefer an explicit initializer.
+// Arguments:
+//   poly = raw or provenance-bearing poly descriptor
 function poly_provenance_init(poly) = poly_with_provenance(poly);
 
 function _ps_prov_vertices(prov) = prov[1];
@@ -109,6 +121,9 @@ function _ps_prov_history(prov) = prov[3];
 //   result = poly_vertex_provenance(poly, vertex_idx);
 // Description:
 //   Return the private lineage record for one current vertex.
+// Arguments:
+//   poly = provenance-bearing poly descriptor
+//   vertex_idx = current vertex index
 function poly_vertex_provenance(poly, vertex_idx) =
     assert(poly_has_provenance(poly), "poly_vertex_provenance: poly has no provenance")
     assert(
@@ -125,6 +140,9 @@ function poly_vertex_provenance(poly, vertex_idx) =
 //   result = poly_face_provenance(poly, face_idx);
 // Description:
 //   Return the private lineage record for one current face.
+// Arguments:
+//   poly = provenance-bearing poly descriptor
+//   face_idx = current face index
 function poly_face_provenance(poly, face_idx) =
     assert(poly_has_provenance(poly), "poly_face_provenance: poly has no provenance")
     assert(
@@ -141,6 +159,8 @@ function poly_face_provenance(poly, face_idx) =
 //   result = poly_provenance_history(poly);
 // Description:
 //   Return semantic public operations recorded on a provenance-bearing poly.
+// Arguments:
+//   poly = provenance-bearing poly descriptor
 function poly_provenance_history(poly) =
     assert(poly_has_provenance(poly), "poly_provenance_history: poly has no provenance")
     _ps_prov_history(poly_provenance(poly));
@@ -153,6 +173,10 @@ function _ps_prov_record_has_event(record, tag) =
 //   result = poly_vertex_descends_from(poly, vertex_idx, source_vertex_idx);
 // Description:
 //   Test whether a current vertex has lineage rooted at a source vertex.
+// Arguments:
+//   poly = provenance-bearing poly descriptor
+//   vertex_idx = current vertex index
+//   source_vertex_idx = source vertex index to test
 function poly_vertex_descends_from(poly, vertex_idx, source_vertex_idx) =
     let(r = poly_vertex_provenance(poly, vertex_idx))
     _ps_prov_has_item(r[0], ["vertex", source_vertex_idx]);
@@ -163,6 +187,9 @@ function poly_vertex_descends_from(poly, vertex_idx, source_vertex_idx) =
 // Description:
 //   Return current vertices that are retained source vertices, optionally
 //   restricted to one source vertex identity.
+// Arguments:
+//   poly = provenance-bearing poly descriptor
+//   source_vertex_idx = optional source vertex index filter
 function poly_source_vertex_indices(poly, source_vertex_idx=undef) =
     assert(poly_has_provenance(poly), "poly_source_vertex_indices: poly has no provenance")
     [
@@ -235,6 +262,9 @@ function _ps_prov_replace_last_operation(prov, operation) =
 // Description:
 //   Derive one edge's lineage from its endpoints and incident face cycles.
 //   Edges are intentionally not stored in the descriptor.
+// Arguments:
+//   poly = provenance-bearing poly descriptor
+//   edge = current edge index or endpoint pair `[a, b]`
 function poly_edge_provenance(poly, edge) =
     let(
         edges = _ps_edges_from_faces(poly_faces(poly)),
@@ -281,6 +311,9 @@ function poly_edge_provenance(poly, edge) =
 //   result = poly_edge_source_ids(poly, edge);
 // Description:
 //   Return source-edge identities derived from current face topology.
+// Arguments:
+//   poly = provenance-bearing poly descriptor
+//   edge = current edge index or endpoint pair `[a, b]`
 function poly_edge_source_ids(poly, edge) = poly_edge_provenance(poly, edge)[0];
 
 // Function: ps_assert_no_provenance()
@@ -288,6 +321,9 @@ function poly_edge_source_ids(poly, edge) = poly_edge_provenance(poly, edge)[0];
 //   result = ps_assert_no_provenance(poly, operator_name);
 // Description:
 //   Guard Stage-B operators while their lineage mappings are not implemented.
+// Arguments:
+//   poly = input poly descriptor
+//   operator_name = operation name used in the assertion message
 function ps_assert_no_provenance(poly, operator_name) =
     assert(!poly_has_provenance(poly), str(operator_name, ": provenance-bearing input is not supported yet"))
     0;

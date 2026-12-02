@@ -396,6 +396,8 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 //   cap_mode = vertex-figure realization rule; only `"edge_fraction"` is currently supported.
 //   cleanup = whether to run structural cleanup on the result.
 //   cleanup_eps = cleanup tolerance used when `cleanup=true`.
+//   selected_vertices = internal selective-operation vertex indices; omitted
+//       for ordinary whole-poly truncation.
 function poly_truncate(
     poly,
     t=undef,
