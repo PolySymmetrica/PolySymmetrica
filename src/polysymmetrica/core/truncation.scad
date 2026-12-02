@@ -7,6 +7,7 @@
 // LibFile: polysymmetrica/core/truncation.scad
 use <funcs.scad>
 use <vertex.scad>
+use <vertex_realization.scad>
 use <classify.scad>
 use <transform.scad>
 use <transform_util.scad>
@@ -249,9 +250,20 @@ function _ps_truncate_cap_modes_ok(cap_modes) =
 
 function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps) =
     let(
+        verts = poly_verts(poly0),
         fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
-        cap_edges = ps_vertex_figure_edges_idx(fig),
-        cap_points = ps_vertex_figure_points(poly0, vi, t_by_vert[vi], cap_mode_by_vert[vi], edges, edge_faces, eps)
+        neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
+        neighbor_pts = [for (ni = neighbors_idx) verts[ni]],
+        realization = ps_vertex_figure_realize(
+            fig,
+            verts[vi],
+            neighbor_pts,
+            t=t_by_vert[vi],
+            rule=cap_mode_by_vert[vi],
+            eps=eps
+        ),
+        cap_edges = ps_vertex_realization_edges_idx(realization),
+        cap_points = ps_vertex_realization_points(realization)
     )
     [cap_edges, cap_points];
 
@@ -320,6 +332,46 @@ function _ps_vertex_figure_edge_fraction(vertex_pt, neighbor_pt, point, eps) =
     )
     v_dot(point - vertex_pt, dir) / denom;
 
+function _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps) =
+    [
+        for (vi = [0:1:len(verts)-1])
+            let(
+                fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
+                neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
+                neighbor_pts = [for (ni = neighbors_idx) verts[ni]]
+            )
+            ps_vertex_figure_realize(
+                fig,
+                verts[vi],
+                neighbor_pts,
+                t=0.5,
+                rule="edge_fraction",
+                eps=eps
+            )
+    ];
+
+function _ps_rectify_realization_point_for_edge(realization, edge_idx) =
+    let(
+        idx = _ps_index_of(ps_vertex_realization_edges_idx(realization), edge_idx),
+        _idx_ok = assert(idx >= 0, str("poly_rectify: realization has no edge ", edge_idx))
+    )
+    ps_vertex_realization_points(realization)[idx];
+
+function _ps_rectify_shared_edge_midpoints(realizations, edges, eps) =
+    [
+        for (ei = [0:1:len(edges)-1])
+            let(
+                edge = edges[ei],
+                point_a = _ps_rectify_realization_point_for_edge(realizations[edge[0]], ei),
+                point_b = _ps_rectify_realization_point_for_edge(realizations[edge[1]], ei),
+                _shared_ok = assert(
+                    norm(point_a - point_b) <= eps,
+                    str("poly_rectify: edge ", ei, " has inconsistent shared midpoint realizations")
+                )
+            )
+            point_a
+    ];
+
 function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
     let(
         base = _ps_poly_base(poly),
@@ -329,10 +381,8 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
         edge_faces = base[3],
         poly0 = base[5],
         provenance = poly_has_provenance(poly) ? poly_provenance(poly) : undef,
-        edge_mid = [
-            for (e = edges)
-                (verts[e[0]] + verts[e[1]]) / 2
-        ],
+        vertex_realizations = _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps),
+        edge_mid = _ps_rectify_shared_edge_midpoints(vertex_realizations, edges, eps),
         face_faces = [
             for (f = faces0)
                 let(n = len(f))
@@ -348,14 +398,7 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
         ],
         vert_faces = [
             for (vi = [0:1:len(verts)-1])
-                let(
-                    fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
-                    cap_edges = ps_vertex_figure_edges_idx(fig)
-                )
-                [
-                    for (ei = cap_edges)
-                        ei
-                ]
+                ps_vertex_realization_edges_idx(vertex_realizations[vi])
         ],
         faces_idx = concat(face_faces, vert_faces),
         cycles_all = [
