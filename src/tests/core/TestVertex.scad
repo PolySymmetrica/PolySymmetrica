@@ -49,6 +49,19 @@ function _ray_lambda(vertex_pt, neighbor_pt, p) =
     let(dir = neighbor_pt - vertex_pt)
     v_dot(p - vertex_pt, dir) / v_dot(dir, dir);
 
+function _first_vertex_figure_of_valence(poly, valence) =
+    let(
+        verts = poly_verts(poly),
+        edges = poly_edges(poly),
+        edge_faces = ps_edge_faces_table(poly_faces(poly), edges),
+        matches = [
+            for (vi = [0:1:len(verts)-1])
+                let(fig = ps_vertex_figure(poly, vi, edges, edge_faces))
+                if (len(ps_vertex_figure_neighbors_idx(fig)) == valence) vi
+        ]
+    )
+    assert(len(matches) > 0, str("no vertex of valence ", valence)) matches[0];
+
 module test_ps_vertex_figure_cap_modes__recognizes_supported_modes() {
     modes = ps_vertex_figure_cap_modes();
 
@@ -121,6 +134,29 @@ module test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar(
     ];
 
     assert(max(errs) <= EPS, str("dual raw edge-fraction figures should be planar errs=", errs));
+}
+
+module test_vertex_realization_fixture__off_center_dual_exposes_skew_valence4() {
+    midpoint_dual = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/2);
+    off_center_dual = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
+    midpoint_vi = _first_vertex_figure_of_valence(midpoint_dual, 4);
+    off_center_vi = _first_vertex_figure_of_valence(off_center_dual, 4);
+    midpoint_verts = poly_verts(midpoint_dual);
+    off_center_verts = poly_verts(off_center_dual);
+    midpoint_fig = ps_vertex_figure(midpoint_dual, midpoint_vi);
+    off_center_fig = ps_vertex_figure(off_center_dual, off_center_vi);
+    midpoint_neighbors = [for (ni = ps_vertex_figure_neighbors_idx(midpoint_fig)) midpoint_verts[ni]];
+    off_center_neighbors = [for (ni = ps_vertex_figure_neighbors_idx(off_center_fig)) off_center_verts[ni]];
+    midpoint_realization = ps_vertex_figure_realize(midpoint_fig, midpoint_verts[midpoint_vi], midpoint_neighbors, 0.4);
+    off_center_realization = ps_vertex_figure_realize(off_center_fig, off_center_verts[off_center_vi], off_center_neighbors, 0.4);
+
+    assert_int_eq(len(poly_verts(off_center_dual)), 14, "off-centre dual vertex count");
+    assert_int_eq(len(poly_faces(off_center_dual)), 12, "off-centre dual face count");
+    face_sizes = [for (face = poly_faces(off_center_dual)) len(face)];
+    assert(min(face_sizes) == 4 && max(face_sizes) == 4, "off-centre dual should have quadrilateral faces");
+    assert(ps_vertex_realization_status(midpoint_realization) == "planar", "midpoint dual should provide a planar valence-four baseline");
+    assert(ps_vertex_realization_status(off_center_realization) == "skew", "off-centre dual should expose a skew valence-four figure");
+    assert(is_undef(ps_vertex_realization_t1_plane(off_center_realization)), "off-centre skew figure should have no intrinsic t=1 plane");
 }
 
 module test_ps_vertex_figure_realize__records_raw_edge_fraction_contract() {
@@ -235,6 +271,7 @@ module run_TestVertex() {
     test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
     test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
     test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar();
+    test_vertex_realization_fixture__off_center_dual_exposes_skew_valence4();
     test_ps_vertex_figure_realize__records_raw_edge_fraction_contract();
     test_ps_vertex_figure_realize__t_zero_and_signed_t_use_same_reference();
     test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays();

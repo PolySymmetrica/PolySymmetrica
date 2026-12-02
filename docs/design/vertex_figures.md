@@ -69,10 +69,28 @@ and reference planes are explicit.
 
 ## Test fixtures
 
-The 4x1x2 cuboid exposes unequal finite edge lengths. Its centered dual has
-octahedral topology and valence-4 vertices. Use the cuboid for edge-dependent
-geometry and the dual for valence-4 topology/planarity checks. Add a deliberately
-skew valence-4 fixture when those two shapes cannot distinguish rules.
+The 4x1x2 cuboid exposes unequal finite edge lengths. Its centered polar dual
+has octahedral topology and valence-4 vertices, so it remains useful as a
+baseline for correspondence and ordinary edge-dependent geometry. It is not a
+strong discriminator for the valence-4 planarity rules: its selected raw
+figures can still be planar.
+
+The stronger experimental fixture is the dual of an off-centre rectification
+of an asymmetric cuboid: an off-centre cuboidal cuboctahedron produces a
+distorted rhombic dodecahedron. At the midpoint (`t=1/2`) the construction
+provides the symmetric baseline. At an explicitly oriented `t=1/3` (or the
+endpoint-reversed `t=2/3`) the four points around a suitable dual vertex should
+form a visibly skew quadrilateral. That makes the raw edge-dependent figure,
+the chosen reference plane, and any radial/centric alternative easy to compare.
+The edge orientation must be part of the fixture definition; it must not be
+inherited accidentally from face winding.
+
+The fixture constructor and pure realization assertions belong with this
+contract work in #304. A rendered `poly_truncate(...)` regression should wait
+for the transform-consumer work in #303: otherwise the snapshot would merely
+cement the current raw non-planar cap behavior before the new plane-selection
+rules are wired in. A temporary visual probe is still useful now to validate
+the geometry and camera choice.
 
 The reusable constructors live in
 `src/examples/experiments/vertex_figures/vertex_realization_fixtures.scad`.
