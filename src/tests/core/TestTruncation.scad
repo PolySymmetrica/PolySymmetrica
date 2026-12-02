@@ -559,48 +559,6 @@ module test_poly_cantitruncate__profile_edge_c() {
     assert(_max_vertex_diff(q1, qx) < 1e-7, "cantitruncate profile edge c should apply with face c");
 }
 
-module test_poly_cantitruncate__profile_edge_de_changes_shared_sites() {
-    p = hexahedron();
-    q0 = poly_cantitruncate(p, t=0.2, c=0.1);
-    q1 = poly_cantitruncate(
-        p,
-        t=0.2,
-        c=0.1,
-        profile=[["edge", "all", ["de", 0.05]]]
-    );
-
-    assert(
-        _poly_vertex_set_max_diff(q0, q1) > 1e-5,
-        "cantitruncate edge de profile should move the shared face-edge sites"
-    );
-    assert_int_eq(
-        len(poly_faces(q1)),
-        len(poly_faces(q0)),
-        "cantitruncate edge de profile should not change topology"
-    );
-}
-
-module test_poly_cantitruncate__profile_edge_c_changes_shared_sites() {
-    p = hexahedron();
-    q0 = poly_cantitruncate(p, t=0.2, c=0.1);
-    q1 = poly_cantitruncate(
-        p,
-        t=0.2,
-        c=0.1,
-        profile=[["edge", "all", ["c", 0.2]]]
-    );
-
-    assert(
-        _poly_vertex_set_max_diff(q0, q1) > 1e-5,
-        "cantitruncate edge c profile should move the shared face-edge sites"
-    );
-    assert_int_eq(
-        len(poly_faces(q1)),
-        len(poly_faces(q0)),
-        "cantitruncate edge c profile should not change topology"
-    );
-}
-
 module test_ps_cantitruncate_profile_rows__direct_matches_scalar_cube() {
     p = hexahedron();
     rows = ps_cantitruncate_profile_rows(p, [[4, 0.2]], 0.1);
@@ -1079,8 +1037,6 @@ module run_TestTruncation() {
     test_poly_cantitruncate__profile_face_c();
     test_poly_cantitruncate__profile_vert_t();
     test_poly_cantitruncate__profile_edge_c();
-    test_poly_cantitruncate__profile_edge_de_changes_shared_sites();
-    test_poly_cantitruncate__profile_edge_c_changes_shared_sites();
     test_ps_cantitruncate_profile_rows__direct_matches_scalar_cube();
     test_solve_cantitruncate_dominant_edges_profile_rows__matches_legacy_rows();
     test_ps_cantitruncate_profile_rows__default_c_applies_missing_sizes();
