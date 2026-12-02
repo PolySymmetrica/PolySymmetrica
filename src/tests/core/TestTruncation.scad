@@ -15,6 +15,7 @@ use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 use <../../polysymmetrica/models/archimedians_all.scad>
 use <../../polysymmetrica/models/catalans_all.scad>
+use <../../examples/experiments/vertex_figures/vertex_realization_fixtures.scad>
 use <../testing_util.scad>
 
 EPS = 1e-7;
@@ -68,6 +69,19 @@ function _irregular_valence4_bipyramid() =
         ],
         1
     );
+
+function _first_vertex_of_valence(poly, valence) =
+    let(
+        verts = poly_verts(poly),
+        edges = poly_edges(poly),
+        edge_faces = ps_edge_faces_table(poly_faces(poly), edges),
+        matches = [
+            for (vi = [0:1:len(verts)-1])
+                let(fig = ps_vertex_figure(poly, vi, edges, edge_faces))
+                if (len(ps_vertex_figure_neighbors_idx(fig)) == valence) vi
+        ]
+    )
+    assert(len(matches) > 0, str("no vertex of valence ", valence)) matches[0];
 
 function _map_face_c(size, c_by_size, default=0) =
     let(idxs = [for (i = [0:1:len(c_by_size)-1]) if (c_by_size[i][0] == size) i])
@@ -287,6 +301,17 @@ module test_poly_truncate__cap_mode_profile_overrides_by_vertex() {
         _ps_face_planarity_err(poly_verts(q), apex_cap) > 1e-3,
         "vertex profile cap_mode=edge_fraction should preserve the raw skew cap at that vertex"
     );
+}
+
+module test_poly_truncate__off_center_dual_retains_skew_quadrilateral_cap() {
+    p = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
+    vi = _first_vertex_of_valence(p, 4);
+    q = poly_truncate(p, t=0.4);
+    cap = poly_faces(q)[len(poly_faces(p)) + vi];
+
+    assert_int_eq(len(cap), 4, "off-centre dual truncation cap should remain quadrilateral");
+    assert_int_eq(len(poly_faces(q)), len(poly_faces(p)) + len(poly_verts(p)), "off-centre dual truncation should preserve face-cycle topology");
+    assert(_ps_face_planarity_err(poly_verts(q), cap) > 1e-4, "raw off-centre dual cap should remain visibly skew");
 }
 
 module test_poly_truncate__cap_points_match_vertex_figure_helper() {
@@ -952,6 +977,7 @@ module run_TestTruncation() {
     test_poly_rectify__star_vertex_cap_allowed();
     test_poly_truncate__star_antiprism_keeps_star_ok_output();
     test_poly_truncate__cap_mode_profile_overrides_by_vertex();
+    test_poly_truncate__off_center_dual_retains_skew_quadrilateral_cap();
     test_poly_truncate__cap_points_match_vertex_figure_helper();
     test_poly_rectify__star_prism_keeps_star_ok_output();
     test_poly_cantitruncate__tetra_counts();
