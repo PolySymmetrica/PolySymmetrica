@@ -7,7 +7,7 @@
 // LibFile: polysymmetrica/core/vertex.scad
 use <funcs.scad>
 
-_PS_VERTEX_FIGURE_CAP_MODES = ["planar_edge_fraction", "edge_fraction", "centric", "poly_centroidal"];
+_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction"];
 
 // Function: _ps_face_vertex_count()
 // Usage:
@@ -410,322 +410,153 @@ function ps_vertex_figure_neighbors_idx(fig) = fig[3];
 // Usage:
 //   result = ps_vertex_figure_cap_modes();
 // Description:
-//   Return supported vertex-figure cap realization modes.
+//   Return the currently supported vertex-figure realization rules.
 //   .
-//   - Returns: list of cap-mode strings
+//   - Returns: list containing the raw `edge_fraction` rule
 function ps_vertex_figure_cap_modes() = _PS_VERTEX_FIGURE_CAP_MODES;
 
 // Function: ps_vertex_figure_cap_mode_is_valid()
 // Usage:
 //   result = ps_vertex_figure_cap_mode_is_valid(cap_mode);
 // Description:
-//   Test whether a vertex-figure cap realization mode is supported.
-//   .
-//   - Returns: boolean
+//   Test whether a vertex-figure realization rule is supported.
 // Arguments:
-//   cap_mode = cap-mode string
+//   cap_mode = realization rule name
 function ps_vertex_figure_cap_mode_is_valid(cap_mode) =
-    is_string(cap_mode)
-        ? let(found = search([cap_mode], _PS_VERTEX_FIGURE_CAP_MODES))
-            len(found) > 0 && found[0] != []
-        : false;
+    is_string(cap_mode) && cap_mode == "edge_fraction";
 
 function _ps_vertex_figure_cap_mode_ok(cap_mode) =
-    assert(ps_vertex_figure_cap_mode_is_valid(cap_mode))
+    assert(ps_vertex_figure_cap_mode_is_valid(cap_mode), str("unsupported vertex figure rule: ", cap_mode))
     0;
 
-function _ps_vertex_figure_points_centroid(pts) =
-    v_sum(pts) / len(pts);
-
 function _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t) =
-    [
-        for (p = neighbor_pts)
-            vertex_pt + t * (p - vertex_pt)
-    ];
-
-function _ps_vertex_figure_cut_plane_or_undef(vertex_pt, raw_pts, cap_mode, poly_center, eps) =
-    let(
-        n_raw = (cap_mode == "planar_edge_fraction")
-            ? let(idx = [for (i = [0:1:len(raw_pts)-1]) i])
-                ps_face_frame_normal(raw_pts, idx, eps)
-            : (cap_mode == "centric")
-                ? (_ps_vertex_figure_points_centroid(raw_pts) - vertex_pt)
-                : (vertex_pt - poly_center),
-        n_len = norm(n_raw)
-    )
-    (n_len <= eps) ? undef :
-    let(
-        n = n_raw / n_len,
-        d = ps_sum([for (p = raw_pts) v_dot(n, p)]) / len(raw_pts)
-    )
-    [n, d];
-
-function _ps_vertex_figure_cut_plane(vertex_pt, raw_pts, cap_mode, poly_center, eps) =
-    let(
-        plane = _ps_vertex_figure_cut_plane_or_undef(vertex_pt, raw_pts, cap_mode, poly_center, eps),
-        _plane_ok = assert(!is_undef(plane), str("ps_vertex_figure_points: cannot derive ", cap_mode, " cap plane"))
-    )
-    plane;
-
-function _ps_vertex_figure_plane_point_on_ray(vertex_pt, neighbor_pt, plane, eps) =
-    let(
-        dir_raw = neighbor_pt - vertex_pt,
-        dir_len = norm(dir_raw),
-        _dir_ok = assert(dir_len > 0, "ps_vertex_figure_points: cannot derive incident edge ray"),
-        dir = dir_raw / dir_len,
-        n = plane[0],
-        d = plane[1],
-        denom = v_dot(n, dir),
-        _denom_ok = assert(abs(denom) > eps, "ps_vertex_figure_points: cap plane is parallel to incident edge"),
-        lambda = (d - v_dot(n, vertex_pt)) / denom
-    )
-    vertex_pt + lambda * dir;
-
-function _ps_vertex_figure_points_from_raw_on_rays(
-    vertex_pt,
-    raw_pts,
-    ray_pts,
-    cap_mode="planar_edge_fraction",
-    poly_center=undef,
-    eps=1e-8
-) =
-    let(
-        _mode_ok = _ps_vertex_figure_cap_mode_ok(cap_mode),
-        center = is_undef(poly_center) ? [0, 0, 0] : poly_center,
-        _rays_ok = assert(len(ray_pts) == len(raw_pts), "ps_vertex_figure_points: ray point count must match raw point count")
-    )
-    (cap_mode == "edge_fraction")
-        ? raw_pts
-        : let(plane = _ps_vertex_figure_cut_plane(vertex_pt, raw_pts, cap_mode, center, eps))
-            [
-                for (i = [0:1:len(raw_pts)-1])
-                    _ps_vertex_figure_plane_point_on_ray(vertex_pt, ray_pts[i], plane, eps)
-            ];
-
-function _ps_vertex_figure_points_from_raw_on_rays_realizable(
-    vertex_pt,
-    raw_pts,
-    ray_pts,
-    cap_mode="planar_edge_fraction",
-    poly_center=undef,
-    eps=1e-8
-) =
-    (cap_mode == "edge_fraction") ? true :
-    let(
-        center = is_undef(poly_center) ? [0, 0, 0] : poly_center,
-        plane = ps_vertex_figure_cap_mode_is_valid(cap_mode)
-            ? _ps_vertex_figure_cut_plane_or_undef(vertex_pt, raw_pts, cap_mode, center, eps)
-            : undef
-    )
-    !is_undef(plane)
-        && len(ray_pts) == len(raw_pts)
-        && len([
-            for (ray_pt = ray_pts)
-                let(
-                    dir_raw = ray_pt - vertex_pt,
-                    dir_len = norm(dir_raw),
-                    dir = (dir_len > 0) ? dir_raw / dir_len : [0, 0, 0]
-                )
-                if (dir_len <= 0 || abs(v_dot(plane[0], dir)) <= eps)
-                    1
-        ]) == 0;
+    [for (p = neighbor_pts) vertex_pt + t * (p - vertex_pt)];
 
 // Function: ps_vertex_figure_points_from_raw()
 // Usage:
-//   result = ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode,
-//       poly_center, eps);
+//   result = ps_vertex_figure_points_from_raw(vertex_pt, raw_pts,
+//       cap_mode="edge_fraction", eps=1e-8);
 // Description:
-//   Realize a vertex figure from already-positioned raw cap points.
+//   Retain already-positioned raw points on the incident edge lines. No
+//   projection or planarization is performed.
 //   .
-//   `edge_fraction` returns `raw_pts` unchanged. Other modes derive a cap plane
-//   from `raw_pts`, then intersect that plane with the rays from `vertex_pt`
-//   through each raw point. This is the shared realization layer used by
-//   edge-fraction vertex figures and callers that already have metric candidate
-//   points.
-//   .
-//   - Returns: ordered 3D cap points
+//   - Returns: the supplied points in their original cyclic order
 // Arguments:
-//   vertex_pt = source vertex point
-//   raw_pts = cyclic candidate cap points on rays from `vertex_pt`
-//   cap_mode = cap realization mode
-//   poly_center = source poly centroid for `poly_centroidal`; defaults to `[0,0,0]`
-//   eps = geometric tolerance
-function ps_vertex_figure_points_from_raw(
-    vertex_pt,
-    raw_pts,
-    cap_mode="planar_edge_fraction",
-    poly_center=undef,
-    eps=1e-8
-) =
-    _ps_vertex_figure_points_from_raw_on_rays(vertex_pt, raw_pts, raw_pts, cap_mode, poly_center, eps);
+//   vertex_pt = source vertex point; used for input validation
+//   raw_pts = ordered, caller-supplied metric vertex-figure points
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   eps = positive validation tolerance; no geometric projection uses it
+function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fraction", eps=1e-8) =
+    let(
+        _vertex_pt_ok = assert(len(vertex_pt) == 3, "vertex_pt must be a 3D point"),
+        _mode_ok = _ps_vertex_figure_cap_mode_ok(cap_mode),
+        _eps_ok = assert(eps > 0, "eps must be positive")
+    )
+    raw_pts;
 
 // Function: ps_vertex_figure_points_from_neighbors()
 // Usage:
 //   result = ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, t,
-//       cap_mode, poly_center, eps);
+//       cap_mode="edge_fraction", eps=1e-8);
 // Description:
-//   Realize a vertex figure as metric points from an ordered neighbor-point
-//   loop.
+//   Return the raw edge-dependent fractional realization of a vertex figure.
+//   The same fraction is used along each incident finite edge, so the result
+//   may be skew for an irregular vertex.
 //   .
-//   `edge_fraction` returns the same fraction along every incident edge.
-//   `planar_edge_fraction` first builds that raw loop and then intersects its
-//   implicit plane with the incident edges. `centric` slices normal to the line
-//   from the source vertex to the raw loop centroid. `poly_centroidal` slices
-//   normal to the line from `poly_center` to the source vertex.
-//   .
-//   - Returns: ordered 3D cap points
+//   - Returns: ordered 3D points at fraction `t` along the incident edges
 // Arguments:
 //   vertex_pt = source vertex point
 //   neighbor_pts = cyclic adjacent vertex points
-//   t = edge fraction measured from `vertex_pt` towards each neighbor
-//   cap_mode = cap realization mode
-//   poly_center = source poly centroid for `poly_centroidal`; defaults to `[0,0,0]`
-//   eps = geometric tolerance
+//   t = signed edge fraction measured from `vertex_pt` towards each neighbor
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   eps = positive validation tolerance
 function ps_vertex_figure_points_from_neighbors(
     vertex_pt,
     neighbor_pts,
     t=undef,
-    cap_mode="planar_edge_fraction",
-    poly_center=undef,
+    cap_mode="edge_fraction",
     eps=1e-8
 ) =
     let(
         _t_ok = assert(!is_undef(t), "ps_vertex_figure_points_from_neighbors: t is required"),
         _mode_ok = _ps_vertex_figure_cap_mode_ok(cap_mode),
-        raw_pts = _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t)
+        _eps_ok = assert(eps > 0, "eps must be positive")
     )
-    (abs(t) <= eps)
-        ? raw_pts
-        : _ps_vertex_figure_points_from_raw_on_rays(vertex_pt, raw_pts, neighbor_pts, cap_mode, poly_center, eps);
+    _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t);
 
 // Function: ps_vertex_figure_points_local()
 // Usage:
-//   result = ps_vertex_figure_points_local(neighbor_pts_local, t, cap_mode,
-//       poly_center_local, eps);
+//   result = ps_vertex_figure_points_local(neighbor_pts_local, t,
+//       cap_mode="edge_fraction", eps=1e-8);
 // Description:
-//   Realize a vertex figure in vertex-local coordinates. This is the local-space
-//   counterpart to `ps_vertex_figure_points_from_neighbors(...)`; the source
-//   vertex is `[0,0,0]`.
+//   Return a raw edge-dependent fractional realization in vertex-local space.
+//   The local source vertex is `[0, 0, 0]`.
 //   .
-//   - Returns: ordered local 3D cap points
+//   - Returns: ordered local 3D points at fraction `t`
 // Arguments:
-//   neighbor_pts_local = cyclic adjacent vertex points in vertex-local space
-//   t = edge fraction measured from the local origin towards each neighbor
-//   cap_mode = cap realization mode
-//   poly_center_local = source poly center in vertex-local space
-//   eps = geometric tolerance
+//   neighbor_pts_local = cyclic adjacent points in vertex-local coordinates
+//   t = signed edge fraction measured from the local origin
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   eps = positive validation tolerance
 function ps_vertex_figure_points_local(
     neighbor_pts_local,
     t=undef,
-    cap_mode="planar_edge_fraction",
-    poly_center_local=undef,
+    cap_mode="edge_fraction",
     eps=1e-8
 ) =
-    ps_vertex_figure_points_from_neighbors(
-        [0, 0, 0],
-        neighbor_pts_local,
-        t,
-        cap_mode,
-        is_undef(poly_center_local) ? [0, 0, 0] : poly_center_local,
-        eps
-    );
+    ps_vertex_figure_points_from_neighbors([0, 0, 0], neighbor_pts_local, t, cap_mode, eps);
 
 // Function: ps_current_vertex_figure_points()
 // Usage:
 //   result = ps_current_vertex_figure_points(t, cap_mode, eps, vertex_figure,
-//       neighbor_pts_local, poly_center_local);
+//       neighbor_pts_local);
 // Description:
-//   Realize the current `place_on_vertices(...)` vertex figure as local 3D
-//   points.
+//   Return the current placed vertex figure as raw local 3D points.
+//   The helper reads the current `$ps_*` vertex-placement metadata and asserts
+//   that the selected vertex exposes a closed simple vertex figure.
 //   .
-//   This helper reads the current vertex placement `$ps_*` metadata. It is
-//   intended for children of `place_on_vertices(...)` and vertex proxy replay
-//   children running with `coords="element"`.
-//   .
-//   - Returns: ordered local 3D cap points
-//   .
-//   - Limitations/Gotchas: asserts when the current vertex does not expose a
-//     closed simple `$ps_vertex_figure`
+//   - Returns: ordered local 3D points at fraction `t`
 // Arguments:
-//   t = edge fraction measured from the vertex towards each neighbor
-//   cap_mode = cap realization mode
-//   eps = geometric tolerance
+//   t = signed edge fraction measured from the current vertex
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   eps = positive validation tolerance
 //   vertex_figure = current abstract vertex figure; defaults to `$ps_vertex_figure`
 //   neighbor_pts_local = current neighbor points; defaults to `$ps_vertex_neighbor_pts_local`
-//   poly_center_local = current poly center; defaults to `$ps_poly_center_local`
 function ps_current_vertex_figure_points(
     t=undef,
-    cap_mode="planar_edge_fraction",
+    cap_mode="edge_fraction",
     eps=1e-8,
     vertex_figure=$ps_vertex_figure,
-    neighbor_pts_local=$ps_vertex_neighbor_pts_local,
-    poly_center_local=$ps_poly_center_local
+    neighbor_pts_local=$ps_vertex_neighbor_pts_local
 ) =
     let(
         _fig_ok = assert(!is_undef(vertex_figure), "ps_current_vertex_figure_points: current vertex has no closed simple vertex figure"),
-        _pts_ok = assert(!is_undef(neighbor_pts_local), "ps_current_vertex_figure_points: neighbor_pts_local is undefined"),
-        _center_ok = assert(!is_undef(poly_center_local), "ps_current_vertex_figure_points: poly_center_local is undefined")
+        _pts_ok = assert(!is_undef(neighbor_pts_local), "ps_current_vertex_figure_points: neighbor_pts_local is undefined")
     )
-    ps_vertex_figure_points_local(
-        neighbor_pts_local,
-        t,
-        cap_mode,
-        poly_center_local,
-        eps
-    );
-
-// Function: ps_current_vertex_figure_points2d()
-// Usage:
-//   result = ps_current_vertex_figure_points2d(t, cap_mode, eps, vertex_figure,
-//       neighbor_pts_local, poly_center_local);
-// Description:
-//   Realize the current `place_on_vertices(...)` vertex figure as local 2D
-//   points.
-//   .
-//   This is the drawing-oriented counterpart to
-//   `ps_current_vertex_figure_points(...)`; it projects the local 3D result to
-//   XY so the result can be passed directly to `polygon(points = ...)`.
-//   .
-//   - Returns: ordered local 2D cap points
-// Arguments:
-//   t = edge fraction measured from the vertex towards each neighbor
-//   cap_mode = cap realization mode
-//   eps = geometric tolerance
-//   vertex_figure = current abstract vertex figure; defaults to `$ps_vertex_figure`
-//   neighbor_pts_local = current neighbor points; defaults to `$ps_vertex_neighbor_pts_local`
-//   poly_center_local = current poly center; defaults to `$ps_poly_center_local`
-function ps_current_vertex_figure_points2d(
-    t=undef,
-    cap_mode="planar_edge_fraction",
-    eps=1e-8,
-    vertex_figure=$ps_vertex_figure,
-    neighbor_pts_local=$ps_vertex_neighbor_pts_local,
-    poly_center_local=$ps_poly_center_local
-) =
-    ps_xy(ps_current_vertex_figure_points(t, cap_mode, eps, vertex_figure, neighbor_pts_local, poly_center_local));
+    ps_vertex_figure_points_local(neighbor_pts_local, t, cap_mode, eps);
 
 // Function: ps_vertex_figure_points()
 // Usage:
 //   result = ps_vertex_figure_points(poly, vertex_idx, t, cap_mode, edges,
 //       edge_faces, eps);
 // Description:
-//   Realize one source vertex figure as metric points in source-poly
-//   coordinates.
+//   Return one source vertex's raw edge-dependent fractional realization in
+//   source-poly coordinates.
 //   .
-//   - Returns: ordered 3D cap points
+//   - Returns: ordered 3D points at fraction `t` along the incident edges
 // Arguments:
 //   poly = source poly descriptor
 //   vertex_idx = source vertex index
-//   t = edge fraction measured from the vertex towards each neighbor
-//   cap_mode = cap realization mode
-//   edges = optional edge list for reuse
-//   edge_faces = optional edge-face table for reuse
-//   eps = geometric tolerance
+//   t = signed edge fraction measured from the source vertex
+//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   edges = optional precomputed edge list
+//   edge_faces = optional precomputed edge-face table; retained for vertex-figure lookup
+//   eps = positive validation tolerance
 function ps_vertex_figure_points(
     poly,
     vertex_idx,
     t=undef,
-    cap_mode="planar_edge_fraction",
+    cap_mode="edge_fraction",
     edges=undef,
     edge_faces=undef,
     eps=1e-8
@@ -735,7 +566,6 @@ function ps_vertex_figure_points(
         fig = ps_vertex_figure(poly, vertex_idx, edges, edge_faces),
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
         vertex_pt = verts[vertex_idx],
-        neighbor_pts = [for (ni = neighbors_idx) verts[ni]],
-        poly_center = _ps_vertex_figure_points_centroid(verts)
+        neighbor_pts = [for (ni = neighbors_idx) verts[ni]]
     )
-    ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, t, cap_mode, poly_center, eps);
+    ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, t, cap_mode, eps);

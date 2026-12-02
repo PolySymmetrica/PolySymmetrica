@@ -479,25 +479,10 @@ function _ps_fr_vertex_clip_spec_for_vertex(poly_faces_idx, poly_verts_local, ed
     (!closed_fan || valence <= 3 || face_pos < 0) ? undef :
     let(
         vertex_pt = poly_verts_local[vertex_idx],
-        raw_pts = _ps_fr_vertex_raw_cap_points(poly_verts_local, vertex_idx, neighbors_idx, boundary_inset, eps),
-        can_clip = _ps_vertex_figure_points_from_raw_on_rays_realizable(
-            vertex_pt,
-            raw_pts,
-            raw_pts,
-            "planar_edge_fraction",
-            undef,
-            eps
-        )
+        raw_pts = _ps_fr_vertex_raw_cap_points(poly_verts_local, vertex_idx, neighbors_idx, boundary_inset, eps)
     )
-    (!can_clip) ? undef :
     let(
-        cap_pts = ps_vertex_figure_points_from_raw(
-            vertex_pt,
-            raw_pts,
-            "planar_edge_fraction",
-            undef,
-            eps
-        ),
+        cap_pts = ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, "edge_fraction", eps),
         prev_i = (face_pos - 1 + valence) % valence,
         next_i = face_pos,
         p0 = ps_xy([cap_pts[prev_i]])[0],

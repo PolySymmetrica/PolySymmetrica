@@ -10,8 +10,7 @@ use <../../../../polysymmetrica/core/truncation.scad>
 use <../../../../polysymmetrica/models/catalans_all.scad>
 
 TESTS = [
-    ["tetrakis_strict", "strict"],
-    ["tetrakis_planarized", "planarized"]
+    ["tetrakis_strict"]
 ];
 
 T_MAX = len(TESTS);
@@ -24,8 +23,8 @@ if (REG_LIST) {
     reg_list_tests(TESTS, render_args = REG_RENDER_ARGS_POLY_SINGLE);
 } else {
     spec = TESTS[T];
-    p = poly_rectify(tetrakis_hexahedron(), style = spec[1]);
+    p = poly_rectify(tetrakis_hexahedron());
 
     reg_poly_preview(p, ir = 28, show_face_ids = true);
-    reg_panel_label(str("rectify ", spec[1]));
+    reg_panel_label(str("rectify ", spec[0]));
 }

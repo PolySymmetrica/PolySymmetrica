@@ -1,67 +1,58 @@
-# Vertex-figure realization and topology
+# Vertex figures and realization rules
 
 This is an internal design note for the vertex-realization work tracked by
-[#295](https://github.com/PolySymmetrica/PolySymmetrica/issues/295).
+[#302](https://github.com/PolySymmetrica/PolySymmetrica/issues/302).
 
 ## Governing invariant
 
 Faces are semantic topology. A face creates edges, vertices, placement targets,
-and provenance events. Therefore a planarity or vertex-figure option must not
-add corrective or infill faces merely to make another generated face planar.
+and provenance events. A realization rule therefore chooses geometry for the
+required vertex figure; it never adds corrective, connector, belt, or infill
+faces.
 
-A transform may create the faces required by its mathematical operation. A
-vertex-figure option may choose the geometric realization of those generated
-vertices, after which the existing face cycles determine the resulting edges
-and faces.
+If the requested geometric constraints cannot be satisfied by the transform's
+canonical topology, the implementation retains the named skew realization or
+fails clearly. It does not silently introduce a second layer of topology.
 
-If the requested geometric constraints cannot be satisfied by that topology,
-the implementation must either retain the named skew realization or fail
-clearly. It must not silently introduce a second layer of topology.
-
-## Abstract figure versus realization
+## Vocabulary
 
 The incident faces and edges around a source vertex provide an abstract cyclic
-incidence structure. A realization then assigns geometry to that structure.
-These are separate decisions:
+vertex figure. A metric realization assigns geometry to that structure.
 
-- edge-intrinsic realizations follow incident edge rays and may be skew;
-- planar edge realizations derive a plane and intersect the incident rays;
-- centric realizations use a plane normal derived from the local figure;
-- radial or poly-centroidal realizations use a source-polyhedron direction;
-- dependent half-edge realizations use edge-dependent points such as
-  midpoints.
+The intended vocabulary follows Guy Inchbald's classification:
 
-The names and supported set are provisional. Existing `cap_mode` names are
-local implementation vocabulary, not a stable public API, and may be removed
-or renamed as this design settles.
+- **abstract vertex figure**: cyclic incidence without metric geometry;
+- **intrinsic**: local rules, including edge-intrinsic/unit-edge and centric;
+- **dependent**: parent-polyhedron or finite-edge rules, including half-edge,
+  whole-edge, and radial;
+- **polar**: a rule derived from explicit reciprocal sphere/quadric geometry;
+- **skew** and **projected**: properties of a realization or representation,
+  not topology-repair modes.
 
-The conceptual distinction follows Guy Inchbald's discussion of intrinsic,
-dependent, polar, abstract, and morphic vertex figures:
+See [Inchbald's Vertex Figures](https://www.steelpillow.com/polyhedra/vertex_figures/VertexFigures.html).
 
-<https://www.steelpillow.com/polyhedra/vertex_figures/VertexFigures.html>
+The current raw `edge_fraction` rule is deliberately project-specific: it uses
+the same fraction along each finite incident edge, so `t=0.5` reaches the
+half-edge points and `t=1` reaches the whole-edge endpoints. It is not the
+edge-intrinsic/unit-edge rule and may be skew.
 
 ## Parameters and intersections
 
-For a realization based on a source vertex and incident rays, `t` or its
-operator equivalent should determine the signed position of the realization
-plane or figure along those rays. The actual cap vertices are intersections of
-that realization with the relevant edge lines or face-plane constraints.
+`t=0` is the source vertex. Other values describe signed movement along the
+chosen realization, including anti- and hyper-truncation where meaningful.
+The eventual realization record will state the normal, signed `t=1` reference
+plane, edge correspondence, actual 3D points, and failure/skew status.
 
-This naturally permits anti-, hyper-, and quasi-truncation when the signed
-intersections remain meaningful. Degenerate intersections, parallel rays,
-crossed point order, and collapsed cycles require explicit geometric policy;
-they must not be disguised by adding connector facets.
+The current cleanup exposes only raw `edge_fraction` realization. Centric,
+radial, edge-intrinsic, and polar rules will return only after their definitions
+and reference planes are explicit.
 
-## Test fixture
+## Test fixtures
 
-The 4x1x2 cuboid is a compact asymmetric source with three unequal incident
-edge lengths at each vertex. Its centered polar dual has octahedral topology
-and irregular valence-4 vertices. These two shapes make complementary fixtures:
+The 4x1x2 cuboid exposes unequal finite edge lengths. Its centered dual has
+octahedral topology and valence-4 vertices. Use the cuboid for edge-dependent
+geometry and the dual for valence-4 topology/planarity checks. Add a deliberately
+skew valence-4 fixture when those two shapes cannot distinguish rules.
 
-- the cuboid tests unequal edge-dependent geometry;
-- the dual tests polar-coherent planar behavior at irregular valence four;
-- both have simple planar source faces and are easy to render consistently.
-
-The experimental constructors live beside the visualization in
+The reusable constructors live in
 `src/examples/experiments/vertex_figures/vertex_realization_fixtures.scad`.
-They are not registered in the public model aggregates.

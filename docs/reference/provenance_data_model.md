@@ -267,9 +267,7 @@ The following paths currently preserve or create provenance:
 - `poly_truncate(...)` preserves provenance. Its internal
   `selected_vertices` argument is the Stage-A selective selector.
 - `poly_rectify(...)` preserves provenance through strict rectification and
-  through the provenance-aware truncation path used by planarized
-  rectification. Both styles record one semantic `rectify` operation; the
-  planarized implementation detail does not appear as `truncate` in history.
+  records one semantic `rectify` operation.
 - `poly_cantitruncate(...)` preserves a supplied provenance record and records
   one semantic `cantitruncate` operation. Its generated site events retain
   the source face/vertex information needed by current lineage queries.
@@ -399,8 +397,8 @@ derived from one source or from a mixed boundary.
 
 Stage B should map all currently guarded or partially supported operations:
 
-- `poly_cantellate` and `poly_snub`: face offsets, edge sites, vertex caps,
-  connectors, and strict/planarized variants;
+- `poly_cantellate` and `poly_snub`: face offsets, edge sites, and direct
+  source-vertex incidence;
 - `poly_cantitruncate`: explicit internal chamfer/truncation or equivalent
   operation mapping, with one public semantic history entry;
 - `poly_cap_loops` and `poly_delete_faces`: retained faces, removed faces,

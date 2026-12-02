@@ -247,18 +247,6 @@ module test_poly_truncate__t_half_edge_fraction_matches_strict_rectify() {
     assert(_poly_vertex_set_max_diff(q, r) < 1e-8, "t=0.5 edge_fraction should match strict rectification coordinates");
 }
 
-module test_poly_rectify__planarized_keeps_tetrakis_hexahedron_faces_planar() {
-    p = tetrakis_hexahedron();
-    strict = poly_rectify(p);
-    planarized = poly_rectify(p, style = "planarized");
-    strict_err = _ps_faces_max_planarity_err(poly_verts(strict), poly_faces(strict));
-    planar_err = _ps_faces_max_planarity_err(poly_verts(planarized), poly_faces(planarized));
-
-    assert(strict_err > 1e-4, str("strict midpoint rectification should expose non-planar tetrakis caps err=", strict_err));
-    assert(planar_err <= 1e-7, str("planarized rectification should keep tetrakis faces planar err=", planar_err));
-    assert(poly_valid(planarized, "closed", 1e-7), "planarized tetrakis rectification should remain closed-valid");
-}
-
 module test_poly_truncate__star_vertex_cap_allowed() {
     p = _star_fan_pyramid();
     q = poly_truncate(p, 0.2);
@@ -284,39 +272,6 @@ module test_poly_truncate__star_antiprism_keeps_star_ok_output() {
 
     assert(poly_valid(q, "star_ok"), "truncated 5/2 antiprism should be valid in star_ok mode");
     assert(_self_crossing_face_count(q) > 0, "truncated 5/2 antiprism should retain self-crossing star loops");
-}
-
-module test_poly_truncate__planar_cap_mode_handles_irregular_valence4() {
-    p = _irregular_valence4_bipyramid();
-    q = poly_truncate(p, t = 0.22);
-    q_edge_fraction = poly_truncate(p, t = 0.22, cap_mode = "edge_fraction");
-
-    assert(
-        _ps_faces_max_planarity_err(poly_verts(q), poly_faces(q)) <= 1e-7,
-        str("planar cap truncation should keep all faces planar err=", _ps_faces_max_planarity_err(poly_verts(q), poly_faces(q)))
-    );
-    assert(poly_valid(q, "closed", 1e-7), "planar cap truncation should remain closed-valid");
-    assert(
-        _ps_faces_max_planarity_err(poly_verts(q_edge_fraction), poly_faces(q_edge_fraction)) > 1e-3,
-        "edge_fraction mode should expose the original irregular valence-4 non-planar cap"
-    );
-}
-
-module test_poly_truncate__alternate_cap_modes_handle_irregular_valence4() {
-    p = _irregular_valence4_bipyramid();
-    q_centric = poly_truncate(p, t = 0.18, cap_mode = "centric");
-    q_poly_centroidal = poly_truncate(p, t = 0.18, cap_mode = "poly_centroidal");
-
-    assert(
-        _ps_faces_max_planarity_err(poly_verts(q_centric), poly_faces(q_centric)) <= 1e-7,
-        str("centric cap mode should keep all faces planar err=", _ps_faces_max_planarity_err(poly_verts(q_centric), poly_faces(q_centric)))
-    );
-    assert(
-        _ps_faces_max_planarity_err(poly_verts(q_poly_centroidal), poly_faces(q_poly_centroidal)) <= 1e-7,
-        str("poly_centroidal cap mode should keep all faces planar err=", _ps_faces_max_planarity_err(poly_verts(q_poly_centroidal), poly_faces(q_poly_centroidal)))
-    );
-    assert(poly_valid(q_centric, "closed", 1e-7), "centric cap mode should remain closed-valid");
-    assert(poly_valid(q_poly_centroidal, "closed", 1e-7), "poly_centroidal cap mode should remain closed-valid");
 }
 
 module test_poly_truncate__cap_mode_profile_overrides_by_vertex() {
@@ -369,7 +324,7 @@ module test_poly_truncate__cap_points_match_vertex_figure_helper() {
         [for (vi = [0:1:len(verts)-1]) 0.22],
         poly0,
         edge_faces,
-        concat(["edge_fraction"], [for (vi = [1:1:len(verts)-1]) "planar_edge_fraction"]),
+        [for (vi = [0:1:len(verts)-1]) "edge_fraction"],
         EPS
     );
     fig_profile = ps_vertex_figure(poly0, 0, edges, edge_faces);
@@ -456,48 +411,12 @@ module test_poly_cantitruncate__strict_exposes_tetrakis_vertex_cap_nonplanarity(
     assert(err > 1e-3, str("strict cantitruncate should expose tetrakis source-vertex cap non-planarity err=", err));
 }
 
-module test_poly_cantitruncate__planarized_keeps_tetrakis_vertex_caps_planar() {
-    p = tetrakis_hexahedron();
-    q = poly_cantitruncate(p, t=0.2, c=0.1, style="planarized");
-    cap_faces = _source_vertex_faces(p, q);
-    err = _ps_faces_max_planarity_err(poly_verts(q), cap_faces);
-
-    assert(err <= 1e-7, str("planarized cantitruncate should keep tetrakis source-vertex caps planar err=", err));
-    assert(poly_valid(q, "star_ok", 1e-7), "planarized tetrakis cantitruncate should remain manifold and winding-consistent");
-}
-
-module test_poly_cantitruncate__planarized_keeps_irregular_vertex_caps_planar() {
-    p = _irregular_valence4_bipyramid();
-    q = poly_cantitruncate(p, t=0.2, c=0.1, style="planarized");
-    cap_faces = _source_vertex_faces(p, q);
-    err = _ps_faces_max_planarity_err(poly_verts(q), cap_faces);
-
-    assert(err <= 1e-7, str("planarized cantitruncate should keep irregular source-vertex caps planar err=", err));
-    assert(poly_valid(q, "star_ok", 1e-7), "planarized irregular cantitruncate should remain manifold and winding-consistent");
-}
-
-module test_poly_cantitruncate__planarized_profile_cap_mode_edge_fraction() {
-    p = _irregular_valence4_bipyramid();
-    q = poly_cantitruncate(
-        p,
-        t=0.2,
-        c=0.1,
-        style="planarized",
-        profile=[["vert", "id", 0, ["cap_mode", "edge_fraction"]]]
-    );
-    cap_faces = _source_vertex_faces(p, q);
-    err0 = _ps_face_planarity_err(poly_verts(q), cap_faces[0]);
-
-    assert(err0 > 1e-3, str("vertex profile cap_mode=edge_fraction should preserve raw skew cantitruncate cap err=", err0));
-}
-
-module test_poly_cantitruncate__planarized_profile_vertex_t_and_edge_de() {
+module test_poly_cantitruncate__profile_vertex_t_and_edge_de() {
     p = hexahedron();
     q_profile = poly_cantitruncate(
         p,
         t=0.2,
         c=0.1,
-        style="planarized",
         profile=[
             ["vert", "all", ["t", 0.14]],
             ["edge", "all", ["de", 0.05]]
@@ -507,12 +426,11 @@ module test_poly_cantitruncate__planarized_profile_vertex_t_and_edge_de() {
         p,
         t=0.14,
         c=0.1,
-        style="planarized",
         profile=[["edge", "all", ["de", 0.05]]]
     );
 
-    assert(_max_vertex_diff(q_profile, q_ref) < 1e-7, "planarized cantitruncate should preserve vertex t and edge de profile semantics");
-    assert(poly_valid(q_profile, "star_ok", 1e-7), "planarized cantitruncate with vertex t and edge de profile should remain manifold and winding-consistent");
+    assert(_max_vertex_diff(q_profile, q_ref) < 1e-7, "cantitruncate should preserve vertex t and edge de profile semantics");
+    assert(poly_valid(q_profile, "star_ok", 1e-7), "cantitruncate with vertex t and edge de profile should remain manifold and winding-consistent");
 }
 
 module test_poly_cantellate__profile_face_df_and_c() {
@@ -869,54 +787,6 @@ module test_poly_snub__strict_exposes_irregular_vertex_cap_nonplanarity() {
     assert(err > 1e-4, str("strict snub should expose irregular vertex-cap non-planarity err=", err));
 }
 
-module test_poly_snub__planarized_keeps_tetrakis_vertex_caps_planar() {
-    p = tetrakis_hexahedron();
-    q = poly_snub(p, c=0.1, df=0.1, angle=15, style="planarized", verbose=0);
-    cap_faces = _source_vertex_faces(p, q);
-    err = _ps_faces_max_planarity_err(poly_verts(q), cap_faces);
-
-    assert(err <= 1e-7, str("planarized snub should keep tetrakis vertex caps planar err=", err));
-    assert(poly_valid(q, "star_ok", 1e-7), "planarized tetrakis snub should remain manifold and winding-consistent");
-}
-
-module test_poly_snub__planarized_keeps_irregular_vertex_caps_planar() {
-    p = _irregular_valence4_bipyramid();
-    q = poly_snub(p, c=0.1, df=0.1, angle=15, style="planarized", verbose=0);
-    cap_faces = _source_vertex_faces(p, q);
-    err = _ps_faces_max_planarity_err(poly_verts(q), cap_faces);
-
-    assert(err <= 1e-7, str("planarized snub should keep irregular vertex caps planar err=", err));
-    assert(poly_valid(q, "star_ok", 1e-7), "planarized irregular snub should remain manifold and winding-consistent");
-}
-
-module test_poly_snub__planarized_edge_fraction_matches_strict() {
-    p = _irregular_valence4_bipyramid();
-    q_strict = poly_snub(p, c=0.1, df=0.1, angle=15, verbose=0);
-    q_edge = poly_snub(p, c=0.1, df=0.1, angle=15, style="planarized", cap_mode="edge_fraction", verbose=0);
-
-    assert(_max_vertex_diff(q_strict, q_edge) < 1e-7, "planarized edge_fraction should collapse to strict snub points");
-    assert_int_eq(len(poly_verts(q_strict)), len(poly_verts(q_edge)), "planarized edge_fraction should collapse duplicate cap vertices");
-    assert_int_eq(len(poly_faces(q_strict)), len(poly_faces(q_edge)), "planarized edge_fraction should collapse degenerate connector faces");
-}
-
-module test_poly_snub__planarized_profile_cap_mode_override() {
-    p = _irregular_valence4_bipyramid();
-    q = poly_snub(
-        p,
-        c=0.1,
-        df=0.1,
-        angle=15,
-        style="planarized",
-        verbose=0,
-        profile=[["vert", "id", 0, ["cap_mode", "centric"]]]
-    );
-    cap_faces = _source_vertex_faces(p, q);
-    err = _ps_faces_max_planarity_err(poly_verts(q), cap_faces);
-
-    assert(err <= 1e-7, str("planarized profile cap_mode should keep caps planar err=", err));
-    assert(poly_valid(q, "star_ok", 1e-7), "planarized profile cap_mode should remain manifold and winding-consistent");
-}
-
 module test__ps_snub_oriented_edge_faces__cube_consistent_handedness() {
     p = hexahedron();
     verts0 = poly_verts(p);
@@ -1078,12 +948,9 @@ module run_TestTruncation() {
     test_poly_truncate_then_dual__counts_relations();
     test_poly_rectify__tetra_counts();
     test_poly_truncate__t_half_edge_fraction_matches_strict_rectify();
-    test_poly_rectify__planarized_keeps_tetrakis_hexahedron_faces_planar();
     test_poly_truncate__star_vertex_cap_allowed();
     test_poly_rectify__star_vertex_cap_allowed();
     test_poly_truncate__star_antiprism_keeps_star_ok_output();
-    test_poly_truncate__planar_cap_mode_handles_irregular_valence4();
-    test_poly_truncate__alternate_cap_modes_handle_irregular_valence4();
     test_poly_truncate__cap_mode_profile_overrides_by_vertex();
     test_poly_truncate__cap_points_match_vertex_figure_helper();
     test_poly_rectify__star_prism_keeps_star_ok_output();
@@ -1092,10 +959,7 @@ module run_TestTruncation() {
     test_poly_cantitruncate__dodeca_counts();
     test_poly_cantitruncate__cube_edge_face_adjacency();
     test_poly_cantitruncate__strict_exposes_tetrakis_vertex_cap_nonplanarity();
-    test_poly_cantitruncate__planarized_keeps_tetrakis_vertex_caps_planar();
-    test_poly_cantitruncate__planarized_keeps_irregular_vertex_caps_planar();
-    test_poly_cantitruncate__planarized_profile_cap_mode_edge_fraction();
-    test_poly_cantitruncate__planarized_profile_vertex_t_and_edge_de();
+    test_poly_cantitruncate__profile_vertex_t_and_edge_de();
     test_poly_cantellate__profile_face_df_and_c();
     test_poly_cantitruncate__unsupported_profile_ignored();
     test_poly_cantitruncate__profile_face_c();
@@ -1125,10 +989,6 @@ module run_TestTruncation() {
     test_poly_snub__cube_twist_moves_vertices();
     test_poly_snub__strict_exposes_tetrakis_vertex_cap_nonplanarity();
     test_poly_snub__strict_exposes_irregular_vertex_cap_nonplanarity();
-    test_poly_snub__planarized_keeps_tetrakis_vertex_caps_planar();
-    test_poly_snub__planarized_keeps_irregular_vertex_caps_planar();
-    test_poly_snub__planarized_edge_fraction_matches_strict();
-    test_poly_snub__planarized_profile_cap_mode_override();
     test__ps_snub_oriented_edge_faces__cube_consistent_handedness();
     test_poly_snub__cube_edge_tris_near_equilateral();
     test_poly_snub__cube_default_global_edges_near_uniform();

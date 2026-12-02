@@ -12,15 +12,11 @@ use <../../../../polysymmetrica/core/truncation.scad>
 T_VALUES = [-0.4, 0.2, 0.4, 0.6];
 
 TESTS = [
-    ["planar_edge_fraction_t_sweep", "mode", "planar_edge_fraction"],
-    ["edge_fraction_t_sweep", "mode", "edge_fraction"],
-    ["centric_t_sweep", "mode", "centric"],
-    ["poly_centroidal_t_sweep", "mode", "poly_centroidal"],
-    ["mixed_cap_mode_profile", "profile", undef]
+    ["edge_fraction_t_sweep"]
 ];
 
 T_MAX = len(TESTS);
-T = is_undef(T) ? 4 : T;
+T = is_undef(T) ? 0 : T;
 REG_LIST = is_undef(REG_LIST) ? false : REG_LIST;
 
 assert(T >= 0 && T < T_MAX, str("T out of range: ", T));
@@ -48,16 +44,6 @@ function _irregular_valence4_bipyramid() =
         1
     );
 
-function _profile_cap_poly() =
-    let(
-        p = _irregular_valence4_bipyramid(),
-        profile = [
-            ["vert", "id", 0, ["cap_mode", "edge_fraction"]],
-            ["vert", "id", 5, ["cap_mode", "poly_centroidal"]]
-        ]
-    )
-    poly_truncate(p, t = 0.3, cap_mode = "planar_edge_fraction", profile = profile);
-
 module _render_poly_at(poly, pos, label, ir = 13) {
     translate(pos)
         reg_poly_preview(poly, ir = ir);
@@ -66,7 +52,7 @@ module _render_poly_at(poly, pos, label, ir = 13) {
         reg_text_label(label, size = 2.5, h = 0.12);
 }
 
-module _render_mode_sweep(cap_mode) {
+module _render_mode_sweep() {
     base = _irregular_valence4_bipyramid();
     positions = [
         [-28, 23, 0],
@@ -78,7 +64,7 @@ module _render_mode_sweep(cap_mode) {
     for (i = [0:1:len(T_VALUES) - 1]) {
         t = T_VALUES[i];
         _render_poly_at(
-            poly_truncate(base, t = t, cap_mode = cap_mode),
+            poly_truncate(base, t = t, cap_mode = "edge_fraction"),
             positions[i],
             str("t=", t)
         );
@@ -88,32 +74,7 @@ module _render_mode_sweep(cap_mode) {
         reg_panel_label(TESTS[T][0], y = 0, z = 0, size = 2.7, h = 0.14);
 }
 
-module _render_profile() {
-    _render_poly_at(
-        poly_truncate(_irregular_valence4_bipyramid(), t = 0.3, cap_mode = "planar_edge_fraction"),
-        [-15, 0, 0],
-        "default",
-        ir = 15
-    );
-
-    _render_poly_at(
-        _profile_cap_poly(),
-        [15, 0, 0],
-        "v0=edge v5=poly",
-        ir = 15
-    );
-
-    translate([0, -32, -18])
-        reg_panel_label("profile overrides", y = 0, z = 0, size = 2.7, h = 0.14);
-}
-
-if (REG_LIST) {
+if (REG_LIST)
     reg_list_tests(TESTS, render_args = REG_RENDER_ARGS_POLY_GRID);
-} else {
-    spec = TESTS[T];
-
-    if (spec[1] == "mode")
-        _render_mode_sweep(spec[2]);
-    else
-        _render_profile();
-}
+else
+    _render_mode_sweep();

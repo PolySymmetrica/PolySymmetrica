@@ -182,7 +182,7 @@ module test_ps_face_region_loop_shells__open_boundary_vertex_skips_fan_clip() {
     assert(_test_shell_caps_are_simple(shells[0]), "open cube inset shell caps should be simple");
 }
 
-module test_ps_face_region_vertex_clip_spec__skips_unrealizable_cap_plane() {
+module test_ps_face_region_vertex_clip_spec__uses_raw_edge_cap() {
     verts = [
         [0, 0, 0],
         [1, 0, 0],
@@ -203,7 +203,8 @@ module test_ps_face_region_vertex_clip_spec__skips_unrealizable_cap_plane() {
         boundary_inset = 0.1
     );
 
-    assert(is_undef(clip_spec), "unrealizable high-valence fan clip should be skipped");
+    assert(!is_undef(clip_spec), "raw high-valence fan should provide a clip direction");
+    assert(norm(_ps_fr_vertex_clip_spec_dir(clip_spec)) > 0, "raw high-valence fan clip direction should be nonzero");
 }
 
 module test_ps_face_region_loop_shells__site_context_matches_raw_context_builder() {
@@ -410,7 +411,7 @@ module run_TestFaceRegions() {
     test_ps_face_region_loop_shells__cubocta_high_valence_vertex_clip_inset_sweep_stays_simple();
     test_ps_face_region_span_end_source_vertex_idx__recognizes_reversed_endpoint();
     test_ps_face_region_loop_shells__open_boundary_vertex_skips_fan_clip();
-    test_ps_face_region_vertex_clip_spec__skips_unrealizable_cap_plane();
+    test_ps_face_region_vertex_clip_spec__uses_raw_edge_cap();
     test_ps_face_region_loop_shells__site_context_matches_raw_context_builder();
     test_ps_face_region_loop_shells__side_inset_compensates_face_offset();
     test_ps_face_region_loop_shells__matches_boundary_loop_count();

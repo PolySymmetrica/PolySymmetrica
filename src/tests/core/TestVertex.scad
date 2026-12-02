@@ -51,11 +51,11 @@ function _ray_lambda(vertex_pt, neighbor_pt, p) =
 module test_ps_vertex_figure_cap_modes__recognizes_supported_modes() {
     modes = ps_vertex_figure_cap_modes();
 
-    assert_int_eq(len(modes), 4, "cap mode count");
-    assert(ps_vertex_figure_cap_mode_is_valid("planar_edge_fraction"), "planar_edge_fraction should be valid");
+    assert_int_eq(len(modes), 1, "cap mode count");
     assert(ps_vertex_figure_cap_mode_is_valid("edge_fraction"), "edge_fraction should be valid");
-    assert(ps_vertex_figure_cap_mode_is_valid("centric"), "centric should be valid");
-    assert(ps_vertex_figure_cap_mode_is_valid("poly_centroidal"), "poly_centroidal should be valid");
+    assert(!ps_vertex_figure_cap_mode_is_valid("planar_edge_fraction"), "planar_edge_fraction should be removed");
+    assert(!ps_vertex_figure_cap_mode_is_valid("centric"), "centric should be removed until redefined");
+    assert(!ps_vertex_figure_cap_mode_is_valid("poly_centroidal"), "poly_centroidal should be removed");
     assert(!ps_vertex_figure_cap_mode_is_valid("bogus"), "bogus cap mode should be rejected");
 }
 
@@ -70,17 +70,6 @@ module test_ps_vertex_figure_points__edge_fraction_matches_raw_edge_points() {
     pts = ps_vertex_figure_points(p, vi, t = t, cap_mode = "edge_fraction");
 
     assert(_points_max_diff(pts, expected) <= EPS, str("edge_fraction points should match raw edge points pts=", pts, " expected=", expected));
-}
-
-module test_ps_vertex_figure_points__planar_modes_planarize_irregular_valence4() {
-    p = _irregular_valence4_bipyramid();
-    modes = ["planar_edge_fraction", "centric", "poly_centroidal"];
-
-    for (mode = modes) {
-        pts = ps_vertex_figure_points(p, 0, t = 0.22, cap_mode = mode);
-        err = _ps_face_planarity_err(pts, _idx_loop(len(pts)));
-        assert(err <= EPS, str(mode, " should produce planar cap points err=", err, " pts=", pts));
-    }
 }
 
 module test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_valence4() {
@@ -139,7 +128,7 @@ module test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays() {
     vi = 0;
     fig = ps_vertex_figure(p, vi);
     neighbors = ps_vertex_figure_neighbors_idx(fig);
-    pts = ps_vertex_figure_points(p, vi, t = -0.3, cap_mode = "planar_edge_fraction");
+    pts = ps_vertex_figure_points(p, vi, t = -0.3, cap_mode = "edge_fraction");
     lambdas = [
         for (i = [0:1:len(pts)-1])
             _ray_lambda(verts[vi], verts[neighbors[i]], pts[i])
@@ -150,19 +139,16 @@ module test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays() {
 
 module test_ps_vertex_figure_points__local_matches_neighbor_helper() {
     neighbor_pts = [[1, 0, 0], [0.1, 1, 0.3], [-1, 0.2, -0.1], [0, -1, 0.2]];
-    poly_center_local = [0.2, 0.1, -1.4];
     pts1 = ps_vertex_figure_points_local(
         neighbor_pts,
         t = 0.22,
-        cap_mode = "centric",
-        poly_center_local = poly_center_local
+        cap_mode = "edge_fraction"
     );
     pts2 = ps_vertex_figure_points_from_neighbors(
         [0, 0, 0],
         neighbor_pts,
         t = 0.22,
-        cap_mode = "centric",
-        poly_center = poly_center_local
+        cap_mode = "edge_fraction"
     );
 
     assert(_points_max_diff(pts1, pts2) <= EPS, str("local helper should match neighbor helper pts1=", pts1, " pts2=", pts2));
@@ -172,14 +158,13 @@ module test_ps_vertex_figure_points_from_raw__matches_neighbor_helper_raw_loop()
     vertex_pt = [0.2, -0.1, 0.3];
     neighbor_pts = [[1.2, 0.0, 0.1], [0.4, 1.1, 0.7], [-0.8, 0.2, -0.2], [0.0, -1.0, 0.6]];
     raw_pts = [for (p = neighbor_pts) vertex_pt + 0.31 * (p - vertex_pt)];
-    poly_center = [-0.4, 0.2, -1.1];
-    pts1 = ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, "planar_edge_fraction", poly_center);
-    pts2 = ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, 0.31, "planar_edge_fraction", poly_center);
+    pts1 = ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, "edge_fraction");
+    pts2 = ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, 0.31, "edge_fraction");
 
     assert(_points_max_diff(pts1, pts2) <= EPS, str("raw helper should match neighbor helper for raw edge-fraction loop pts1=", pts1, " pts2=", pts2));
 }
 
-module test_ps_vertex_figure_points_from_neighbors__small_t_parallel_check_uses_ray_angle() {
+module test_ps_vertex_figure_points_from_neighbors__small_t_retains_raw_ray_fraction() {
     vertex_pt = [1, 0, 0];
     neighbor_pts = [[1.1, 0.01, 0], [1.1, -0.01, 0], [1.1, 0, 0.01]];
     t = 2e-8;
@@ -187,8 +172,7 @@ module test_ps_vertex_figure_points_from_neighbors__small_t_parallel_check_uses_
         vertex_pt,
         neighbor_pts,
         t,
-        cap_mode = "poly_centroidal",
-        poly_center = [0, 0, 0]
+        cap_mode = "edge_fraction"
     );
     lambdas = [
         for (i = [0:1:len(pts)-1])
@@ -196,14 +180,13 @@ module test_ps_vertex_figure_points_from_neighbors__small_t_parallel_check_uses_
     ];
 
     assert_int_eq(len(pts), len(neighbor_pts), "small-t vertex figure point count");
-    assert(min(lambdas) > 0, str("small-t realized points should remain on incident rays lambdas=", lambdas, " pts=", pts));
-    assert(max(lambdas) < 4e-8, str("small-t realized points should stay near the requested cut lambdas=", lambdas, " pts=", pts));
+    assert(min(lambdas) > 0, str("small-t raw points should remain on incident rays lambdas=", lambdas, " pts=", pts));
+    assert(max(lambdas) < 4e-8, str("small-t raw points should stay near the requested cut lambdas=", lambdas, " pts=", pts));
 }
 
 module run_TestVertex() {
     test_ps_vertex_figure_cap_modes__recognizes_supported_modes();
     test_ps_vertex_figure_points__edge_fraction_matches_raw_edge_points();
-    test_ps_vertex_figure_points__planar_modes_planarize_irregular_valence4();
     test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_valence4();
     test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
     test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
@@ -211,7 +194,7 @@ module run_TestVertex() {
     test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays();
     test_ps_vertex_figure_points__local_matches_neighbor_helper();
     test_ps_vertex_figure_points_from_raw__matches_neighbor_helper_raw_loop();
-    test_ps_vertex_figure_points_from_neighbors__small_t_parallel_check_uses_ray_angle();
+    test_ps_vertex_figure_points_from_neighbors__small_t_retains_raw_ray_fraction();
 }
 
 run_TestVertex();
