@@ -98,6 +98,20 @@ function _ps_project_edge_pts_for_face_edge(verts0, edges, edge_pts, n_f, p0, v0
     )
     [flip ? proj1 : proj0, flip ? proj0 : proj1];
 
+// Shift a face-edge site into the source face by a signed edge-plane offset.
+// The offset is applied relative to the face's default value so an explicit
+// edge profile equal to that default remains geometrically neutral.
+function _ps_face_edge_profile_shift(verts0, f, k, center, n_f, delta) =
+    let(
+        v0 = f[k],
+        v1 = f[(k + 1) % len(f)],
+        edge_mid = (verts0[v0] + verts0[v1]) / 2,
+        inward_raw = center - edge_mid,
+        inward_face = inward_raw - n_f * v_dot(n_f, inward_raw),
+        inward = (v_len(inward_face) <= 1e-12) ? [0, 0, 0] : v_norm(inward_face)
+    )
+    delta * inward;
+
 // Intersect 2D lines n0·x=d0 and n1·x=d1.
 function _ps_line2_intersect(n0, d0, n1, d1, eps=1e-12) =
     let(det = n0[0]*n1[1] - n0[1]*n1[0])
@@ -1855,52 +1869,12 @@ function poly_cantitruncate(
         ],
         // scale by inter-radius for consistent parameterization
         ir = min([for (e = edges) norm((verts0[e[0]] + verts0[e[1]]) / 2)]),
-        face_offsets = _ps_face_offsets(faces0),
         // edge points (truncation-style): two per edge
         edge_pts = _ps_edge_points_by_vert_t(verts0, edges, t_by_vert),
-        // face-vertex sites: one per (face, vertex)
-        face_sites = [
-            for (fi = [0:1:len(faces0)-1])
-                for (v = faces0[fi])
-                    [fi, v]
-        ],
-        face_pts3d = [
-            for (fi = [0:1:len(faces0)-1])
-                let(
-                    f = faces0[fi],
-                    n = len(f),
-                    n_f = face_n[fi],
-                    center = poly_face_center(poly, fi, 1),
-                    ex = poly_face_ex(poly, fi, 1),
-                    ey = poly_face_ey(poly, fi, 1),
-                    d_f = -c_by_face[fi] * ir,
-                    p0 = center - n_f * d_f,
-                    pts2d = [
-                        for (k = [0:1:n-1])
-                            let(p = verts0[f[k]] - center)
-                                [v_dot(p, ex), v_dot(p, ey)]
-                    ],
-                    d_e_edges = [
-                        for (k = [0:1:n-1])
-                            let(
-                                v0 = f[k],
-                                v1 = f[(k+1)%n],
-                                ei = ps_find_edge_index(edges, v0, v1),
-                                c_edge = ps_compiled_param_get(edge_c_by_idx, ei),
-                                de_edge = ps_compiled_param_get(edge_de_by_idx, ei)
-                            )
-                            !is_undef(de_edge) ? de_edge
-                                : !is_undef(c_edge) ? (c_edge * ir)
-                                : (c_by_face[fi] * ir)
-                    ],
-                    inset2d = _ps_face_inset_bisector_2d(f, fi, d_f, d_e_edges, center, ex, ey, n_f, pts2d, edges, edge_faces, face_n, verts0)
-                )
-                [
-                    for (k = [0:1:n-1])
-                        p0 + ex * inset2d[k][0] + ey * inset2d[k][1]
-                ]
-        ],
-        // face-edge points: project edge points onto shifted face plane
+        // Face-edge points: project edge points onto the shifted face plane.
+        // Edge c/de profiles alter these sites directly; the source-face
+        // default remains the reference so equal face/edge controls are a
+        // geometric no-op.
         face_edge_pts3d = [
             for (fi = [0:1:len(faces0)-1])
                 let(
@@ -1918,16 +1892,29 @@ function poly_cantitruncate(
                             v1 = f[(k+1)%n],
                             p_pair = _ps_project_edge_pts_for_face_edge(verts0, edges, edge_pts, n_f, p0, v0, v1),
                             p0o = p_pair[0],
-                            p1o = p_pair[1]
+                            p1o = p_pair[1],
+                            ei = ps_find_edge_index(edges, v0, v1),
+                            c_edge = ps_compiled_param_get(edge_c_by_idx, ei),
+                            de_edge = ps_compiled_param_get(edge_de_by_idx, ei),
+                            d_default = c_by_face[fi] * ir,
+                            d_effective = !is_undef(de_edge) ? de_edge
+                                : !is_undef(c_edge) ? c_edge * ir
+                                : d_default,
+                            shift = _ps_face_edge_profile_shift(
+                                verts0,
+                                f,
+                                k,
+                                center,
+                                n_f,
+                                d_effective - d_default
+                            )
                         )
-                        each [p0o, p1o]
+                        each [p0o + shift, p1o + shift]
                 ]
         ],
         face_edge_offsets = _ps_face_edge_offsets(faces0),
-        face_pts_flat = [ for (fi = [0:1:len(faces0)-1]) for (p = face_pts3d[fi]) p ],
         face_edge_pts_flat = [ for (fi = [0:1:len(faces0)-1]) for (p = face_edge_pts3d[fi]) p ],
         edge_site_offset = 0,
-        face_site_offset = len(face_edge_pts_flat),
         edge_site_records = [
             for (fi = [0:1:len(faces0)-1])
                 let(f = faces0[fi], n = len(f))
@@ -1937,12 +1924,8 @@ function poly_cantitruncate(
                         ["cantitruncate_edge", fi, f[(k+1)%n], f[k]]
                     ]
         ],
-        face_site_records = [
-            for (fi = [0:1:len(faces0)-1])
-                for (v = faces0[fi]) ["cantitruncate_face", fi, v]
-        ],
-        sites = concat(edge_site_records, face_site_records),
-        site_points = concat(face_edge_pts_flat, face_pts_flat),
+        sites = edge_site_records,
+        site_points = face_edge_pts_flat,
         face_cycles = _ps_face_cycles_from_face_edge_sites(faces0, [for (x = face_edge_offsets) edge_site_offset + x]),
         edge_cycles = _ps_edge_cycles_from_face_edge_sites(faces0, edges, edge_faces, [for (x = face_edge_offsets) edge_site_offset + x]),
         vert_cycles = _ps_vert_cycles_from_face_edge_sites(verts0, faces0, edges, edge_faces, [for (x = face_edge_offsets) edge_site_offset + x], poly0),

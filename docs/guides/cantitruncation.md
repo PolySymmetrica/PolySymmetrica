@@ -43,6 +43,12 @@ irregular inputs. This is intentional: a planarity rule must choose the plane
 and then realize the figure without silently changing topology. The current
 cleanup slice therefore exposes no alternate planarized style or cap mode.
 
+These vertex cycles are an operator-specific doubled face-incidence figure:
+they are not the ordinary source-edge-ray vertex figure used by
+`ps_vertex_figure_realize()` for truncation. The two constructions therefore
+must not be conflated merely because both produce a face near each source
+vertex.
+
 ## Solvers
 
 `solve_cantitruncate_trig(poly, face_idx=0, edge_idx=undef)` supplies `[t, c]`
