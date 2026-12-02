@@ -10,6 +10,7 @@ use <../../polysymmetrica/core/prisms.scad>
 use <../../polysymmetrica/core/transform.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/vertex.scad>
+use <../../polysymmetrica/core/vertex_realization.scad>
 use <../../polysymmetrica/core/solvers.scad>
 use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
@@ -314,7 +315,7 @@ module test_poly_truncate__off_center_dual_retains_skew_quadrilateral_cap() {
     assert(_ps_face_planarity_err(poly_verts(q), cap) > 1e-4, "raw off-centre dual cap should remain visibly skew");
 }
 
-module test_poly_truncate__cap_points_match_vertex_figure_helper() {
+module test_poly_truncate__cap_points_match_realization_record() {
     p = _irregular_valence4_bipyramid();
     verts = poly_verts(p);
     edges = _ps_edges_from_faces(poly_faces(p));
@@ -335,11 +336,14 @@ module test_poly_truncate__cap_points_match_vertex_figure_helper() {
         fig = ps_vertex_figure(poly0, 0, edges, edge_faces);
         cap_edges = ps_vertex_figure_edges_idx(fig);
         actual = [for (ei = cap_edges) actual_by_edge[ei][edges[ei][0] == 0 ? 0 : 1]];
-        expected = ps_vertex_figure_points(poly0, 0, t = 0.22, cap_mode = mode, edges = edges, edge_faces = edge_faces);
+        neighbors_idx = ps_vertex_figure_neighbors_idx(fig);
+        neighbors = [for (ni = neighbors_idx) verts[ni]];
+        realization = ps_vertex_figure_realize(fig, verts[0], neighbors, t=0.22, rule=mode, eps=EPS);
+        expected = ps_vertex_realization_points(realization);
 
         assert(
             _points_max_diff(actual, expected) < 1e-8,
-            str("poly_truncate cap points should match shared helper for mode ", mode, " actual=", actual, " expected=", expected)
+            str("poly_truncate cap points should match realization record for mode ", mode, " actual=", actual, " expected=", expected)
         );
     }
 
@@ -355,11 +359,14 @@ module test_poly_truncate__cap_points_match_vertex_figure_helper() {
     fig_profile = ps_vertex_figure(poly0, 0, edges, edge_faces);
     cap_edges_profile = ps_vertex_figure_edges_idx(fig_profile);
     actual_profile = [for (ei = cap_edges_profile) actual_profile_by_edge[ei][edges[ei][0] == 0 ? 0 : 1]];
-    expected_profile = ps_vertex_figure_points(poly0, 0, t = 0.22, cap_mode = "edge_fraction", edges = edges, edge_faces = edge_faces);
+    neighbors_profile_idx = ps_vertex_figure_neighbors_idx(fig_profile);
+    neighbors_profile = [for (ni = neighbors_profile_idx) verts[ni]];
+    realization_profile = ps_vertex_figure_realize(fig_profile, verts[0], neighbors_profile, t=0.22, rule="edge_fraction", eps=EPS);
+    expected_profile = ps_vertex_realization_points(realization_profile);
 
     assert(
         _points_max_diff(actual_profile, expected_profile) < 1e-8,
-        str("poly_truncate profile cap_mode override should match shared helper actual=", actual_profile, " expected=", expected_profile)
+        str("poly_truncate profile cap_mode override should match realization record actual=", actual_profile, " expected=", expected_profile)
     );
 }
 
@@ -978,7 +985,7 @@ module run_TestTruncation() {
     test_poly_truncate__star_antiprism_keeps_star_ok_output();
     test_poly_truncate__cap_mode_profile_overrides_by_vertex();
     test_poly_truncate__off_center_dual_retains_skew_quadrilateral_cap();
-    test_poly_truncate__cap_points_match_vertex_figure_helper();
+    test_poly_truncate__cap_points_match_realization_record();
     test_poly_rectify__star_prism_keeps_star_ok_output();
     test_poly_cantitruncate__tetra_counts();
     test_poly_cantitruncate__cube_counts();
