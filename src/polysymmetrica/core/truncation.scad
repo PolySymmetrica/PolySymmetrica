@@ -316,7 +316,9 @@ function _ps_truncate_realized_edge_fraction(verts, edge, near_v, point, eps) =
     )
     _ps_vertex_figure_edge_fraction(vertex_pt, neighbor_pt, point, eps);
 
-function _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, t_by_vert, eps) =
+// Reject a mixed crossing, but retain a deliberate hyper-truncation where both
+// realized cuts lie beyond the edge midpoint.
+function _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, eps) =
     [
         for (ei = [0:1:len(edges)-1])
             let(
@@ -327,9 +329,8 @@ function _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, t_by_vert, e
                 fb = _ps_truncate_realized_edge_fraction(verts, e, b, edge_pts[ei][1], eps)
             )
             if (
-                abs(t_by_vert[a] - 0.5) <= eps &&
-                abs(t_by_vert[b] - 0.5) <= eps &&
-                fa + fb > 1 + eps
+                fa + fb > 1 + eps &&
+                !(fa > 0.5 + eps && fb > 0.5 + eps)
             )
                 [ei, e, fa, fb]
     ];
@@ -522,9 +523,6 @@ function poly_truncate(
                     is_undef(mode_ov) ? cap_mode : mode_ov
             ],
             _cap_modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
-            transform_orientation = (min(t_by_vert) < -eps || max(t_by_vert) > 0.5 + eps)
-                ? "semantic"
-                : "global",
             all_zero = max([for (tv = t_by_vert) abs(tv)]) <= eps
         )
         let(
@@ -541,13 +539,27 @@ function poly_truncate(
                     eps,
                     edge_intrinsic_distance
                 ),
-                overlapping_edges = _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, t_by_vert, eps),
+                overlapping_edges = _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, eps),
+                realized_fractions = [
+                    for (ei = [0:1:len(edges)-1])
+                        for (near_v = edges[ei])
+                            _ps_truncate_realized_edge_fraction(
+                                verts,
+                                edges[ei],
+                                near_v,
+                                edge_pts[ei][near_v == edges[ei][0] ? 0 : 1],
+                                eps
+                            )
+                ],
+                transform_orientation = (min(realized_fractions) < -eps || max(realized_fractions) > 0.5 + eps)
+                    ? "semantic"
+                    : "global",
                 _overlap_ok = assert(
                     len(overlapping_edges) == 0,
                     str(
-                        "poly_truncate: realized cap points overlap for t=0.5 on edges ",
+                        "poly_truncate: realized cap points cross an edge without hyper-truncation on edges ",
                         overlapping_edges,
-                        "; use a smaller t"
+                        "; use smaller realized cuts or move both cuts beyond the midpoint"
                     )
                 ),
                 sites = [

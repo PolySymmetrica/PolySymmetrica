@@ -59,6 +59,11 @@ uses distance 1. Both retain actual 3D points and may produce skew
 valence-greater-than-3 caps. The mode can be overridden per vertex through
 `profile`.
 
+Truncation overlap checks use the realized distances along each source edge,
+not the raw `t` parameter. A crossing is retained as hyper-truncation only
+when both endpoint cuts lie beyond the edge midpoint; a mixed crossing is
+rejected because the canonical edge topology cannot represent it consistently.
+
 `poly_rectify(...)` is classical shared-midpoint rectification, equivalent to
 edge-fraction truncation at `t=0.5`. On irregular valence-greater-than-3
 sources its vertex caps may be non-planar; no alternate topology-changing

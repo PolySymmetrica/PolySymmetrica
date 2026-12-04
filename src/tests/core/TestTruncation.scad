@@ -262,6 +262,29 @@ module test_poly_truncate__t_half_edge_fraction_matches_strict_rectify() {
     assert(_poly_vertex_set_max_diff(q, r) < 1e-8, "t=0.5 edge_fraction should match strict rectification coordinates");
 }
 
+module test_poly_truncate__intrinsic_overlap_uses_realized_fractions() {
+    p = hexahedron();
+    q_intrinsic = poly_truncate(
+        p,
+        t = 0.5,
+        cap_mode = "edge_intrinsic",
+        edge_intrinsic_distance = 1.5
+    );
+    q_equivalent = poly_truncate(
+        p,
+        t = 0.75,
+        cap_mode = "edge_intrinsic",
+        edge_intrinsic_distance = 1
+    );
+    q_hyper = poly_truncate(p, t = 0.75);
+
+    assert_int_eq(len(poly_verts(q_intrinsic)), len(poly_verts(q_equivalent)), "equivalent intrinsic cuts should have equal vertex counts");
+    assert_int_eq(len(poly_faces(q_intrinsic)), len(poly_faces(q_equivalent)), "equivalent intrinsic cuts should have equal face counts");
+    assert(_poly_vertex_set_max_diff(q_intrinsic, q_equivalent) < 1e-8, "equivalent intrinsic parameterizations should produce the same realized points");
+    assert(poly_faces(q_intrinsic) == poly_faces(q_equivalent), "equivalent intrinsic parameterizations should preserve face orientation");
+    assert(len(poly_verts(q_hyper)) > 0 && len(poly_faces(q_hyper)) > 0, "hyper-truncation should remain supported");
+}
+
 module test_poly_truncate__star_vertex_cap_allowed() {
     p = _star_fan_pyramid();
     q = poly_truncate(p, 0.2);
@@ -1045,6 +1068,7 @@ module run_TestTruncation() {
     test_poly_truncate_then_dual__counts_relations();
     test_poly_rectify__tetra_counts();
     test_poly_truncate__t_half_edge_fraction_matches_strict_rectify();
+    test_poly_truncate__intrinsic_overlap_uses_realized_fractions();
     test_poly_truncate__star_vertex_cap_allowed();
     test_poly_rectify__star_vertex_cap_allowed();
     test_poly_truncate__star_antiprism_keeps_star_ok_output();
