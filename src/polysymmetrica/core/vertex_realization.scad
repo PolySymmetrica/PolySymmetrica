@@ -16,7 +16,7 @@ use <vertex.scad>
 _PS_VERTEX_REALIZATION_TAG = "ps_vertex_realization_v1";
 
 function _ps_vertex_realization_rule_ok(rule) =
-    assert(rule == "edge_fraction", str("unsupported vertex realization rule: ", rule))
+    assert(ps_vertex_figure_cap_mode_is_valid(rule), str("unsupported vertex realization rule: ", rule))
     0;
 
 function _ps_vertex_realization_point_ok(point, label) =
@@ -45,7 +45,7 @@ function _ps_vertex_realization_t1_plane(points, eps) =
 // Function: ps_vertex_figure_realize()
 // Usage:
 //   result = ps_vertex_figure_realize(vertex_figure, vertex_pt,
-//       neighbor_pts, t, rule, eps);
+//       neighbor_pts, t, rule, eps, reference_distance);
 // Description:
 //   Realize an abstract vertex figure as ordered 3D points.  The abstract
 //   figure supplies the cyclic edge/neighbor correspondence; this function
@@ -64,15 +64,17 @@ function _ps_vertex_realization_t1_plane(points, eps) =
 //   neighbor_pts = ordered points corresponding to the figure's neighbours
 //   t = signed distance fraction from the source vertex; `t=1` is the
 //       whole-edge reference
-//   rule = realization rule; currently only `"edge_fraction"`
+//   rule = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
 //   eps = positive tolerance used to classify the `t=1` loop
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`; `"unit_edge"` uses 1
 function ps_vertex_figure_realize(
     vertex_figure,
     vertex_pt,
     neighbor_pts,
     t=0,
     rule="edge_fraction",
-    eps=1e-8
+    eps=1e-8,
+    reference_distance=1
 ) =
     let(
         _tag_ok = assert(!is_undef(vertex_figure), "vertex_figure is required"),
@@ -86,8 +88,15 @@ function ps_vertex_figure_realize(
             len(neighbors_idx) == len(neighbor_pts),
             str("neighbor_pts length must match vertex figure valence: ", len(neighbors_idx), " != ", len(neighbor_pts))
         ),
-        reference_points = neighbor_pts,
-        points = [for (neighbor_pt = neighbor_pts) vertex_pt + t * (neighbor_pt - vertex_pt)],
+        reference_points = ps_vertex_figure_points_from_neighbors(
+            vertex_pt,
+            neighbor_pts,
+            t=1,
+            cap_mode=rule,
+            eps=eps,
+            reference_distance=reference_distance
+        ),
+        points = [for (reference_point = reference_points) vertex_pt + t * (reference_point - vertex_pt)],
         t1_plane = _ps_vertex_realization_t1_plane(reference_points, eps),
         status = is_undef(t1_plane) ? "skew" : "planar",
         normal = is_undef(t1_plane) ? undef : t1_plane[0]

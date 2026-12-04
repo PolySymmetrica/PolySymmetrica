@@ -7,7 +7,7 @@
 // LibFile: polysymmetrica/core/vertex.scad
 use <funcs.scad>
 
-_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction"];
+_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction", "edge_intrinsic", "unit_edge"];
 
 // Function: _ps_face_vertex_count()
 // Usage:
@@ -412,7 +412,7 @@ function ps_vertex_figure_neighbors_idx(fig) = fig[3];
 // Description:
 //   Return the currently supported vertex-figure realization rules.
 //   .
-//   - Returns: list containing the raw `edge_fraction` rule
+//   - Returns: list containing the supported realization rules
 function ps_vertex_figure_cap_modes() = _PS_VERTEX_FIGURE_CAP_MODES;
 
 // Function: ps_vertex_figure_cap_mode_is_valid()
@@ -423,7 +423,11 @@ function ps_vertex_figure_cap_modes() = _PS_VERTEX_FIGURE_CAP_MODES;
 // Arguments:
 //   cap_mode = realization rule name
 function ps_vertex_figure_cap_mode_is_valid(cap_mode) =
-    is_string(cap_mode) && cap_mode == "edge_fraction";
+    is_string(cap_mode) && (
+        cap_mode == "edge_fraction" ||
+        cap_mode == "edge_intrinsic" ||
+        cap_mode == "unit_edge"
+    );
 
 function _ps_vertex_figure_cap_mode_ok(cap_mode) =
     assert(ps_vertex_figure_cap_mode_is_valid(cap_mode), str("unsupported vertex figure rule: ", cap_mode))
@@ -431,6 +435,17 @@ function _ps_vertex_figure_cap_mode_ok(cap_mode) =
 
 function _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t) =
     [for (p = neighbor_pts) vertex_pt + t * (p - vertex_pt)];
+
+function _ps_vertex_figure_fixed_distance_points(vertex_pt, neighbor_pts, t, distance, eps) =
+    let(
+        directions = [
+            for (neighbor_pt = neighbor_pts)
+                let(direction = neighbor_pt - vertex_pt)
+                assert(norm(direction) > eps, "vertex figure edge must have non-zero length")
+                v_norm(direction)
+        ]
+    )
+    [for (direction = directions) vertex_pt + t * distance * direction];
 
 // Function: ps_vertex_figure_points_from_raw()
 // Usage:
@@ -444,12 +459,12 @@ function _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t) =
 // Arguments:
 //   vertex_pt = source vertex point; used for input validation
 //   raw_pts = ordered, caller-supplied metric vertex-figure points
-//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   cap_mode = realization rule; only `"edge_fraction"` is valid for already-positioned raw points
 //   eps = positive validation tolerance; no geometric projection uses it
 function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fraction", eps=1e-8) =
     let(
         _vertex_pt_ok = assert(len(vertex_pt) == 3, "vertex_pt must be a 3D point"),
-        _mode_ok = _ps_vertex_figure_cap_mode_ok(cap_mode),
+        _mode_ok = assert(cap_mode == "edge_fraction", "raw points only support the edge_fraction rule"),
         _eps_ok = assert(eps > 0, "eps must be positive")
     )
     raw_pts;
@@ -457,7 +472,7 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 // Function: ps_vertex_figure_points_from_neighbors()
 // Usage:
 //   result = ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, t,
-//       cap_mode="edge_fraction", eps=1e-8);
+//       cap_mode="edge_fraction", eps=1e-8, reference_distance=1);
 // Description:
 //   Return the raw edge-dependent fractional realization of a vertex figure.
 //   The same fraction is used along each incident finite edge, so the result
@@ -468,21 +483,35 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 //   vertex_pt = source vertex point
 //   neighbor_pts = cyclic adjacent vertex points
 //   t = signed edge fraction measured from `vertex_pt` towards each neighbor
-//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
 //   eps = positive validation tolerance
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`; `"unit_edge"` uses 1
 function ps_vertex_figure_points_from_neighbors(
     vertex_pt,
     neighbor_pts,
     t=undef,
     cap_mode="edge_fraction",
-    eps=1e-8
+    eps=1e-8,
+    reference_distance=1
 ) =
     let(
         _t_ok = assert(!is_undef(t), "ps_vertex_figure_points_from_neighbors: t is required"),
         _mode_ok = _ps_vertex_figure_cap_mode_ok(cap_mode),
-        _eps_ok = assert(eps > 0, "eps must be positive")
+        _eps_ok = assert(eps > 0, "eps must be positive"),
+        _distance_ok = assert(
+            cap_mode != "edge_intrinsic" || (is_num(reference_distance) && reference_distance > 0),
+            "reference_distance must be positive for edge_intrinsic"
+        )
     )
-    _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t);
+    (cap_mode == "edge_fraction")
+        ? _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t)
+        : _ps_vertex_figure_fixed_distance_points(
+            vertex_pt,
+            neighbor_pts,
+            t,
+            cap_mode == "unit_edge" ? 1 : reference_distance,
+            eps
+        );
 
 // Function: ps_vertex_figure_points_local()
 // Usage:
@@ -496,15 +525,24 @@ function ps_vertex_figure_points_from_neighbors(
 // Arguments:
 //   neighbor_pts_local = cyclic adjacent points in vertex-local coordinates
 //   t = signed edge fraction measured from the local origin
-//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
 //   eps = positive validation tolerance
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`; `"unit_edge"` uses 1
 function ps_vertex_figure_points_local(
     neighbor_pts_local,
     t=undef,
     cap_mode="edge_fraction",
-    eps=1e-8
+    eps=1e-8,
+    reference_distance=1
 ) =
-    ps_vertex_figure_points_from_neighbors([0, 0, 0], neighbor_pts_local, t, cap_mode, eps);
+    ps_vertex_figure_points_from_neighbors(
+        [0, 0, 0],
+        neighbor_pts_local,
+        t,
+        cap_mode,
+        eps,
+        reference_distance
+    );
 
 // Function: ps_current_vertex_figure_points()
 // Usage:
@@ -518,7 +556,7 @@ function ps_vertex_figure_points_local(
 //   - Returns: ordered local 3D points at fraction `t`
 // Arguments:
 //   t = signed edge fraction measured from the current vertex
-//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
 //   eps = positive validation tolerance
 //   vertex_figure = current abstract vertex figure; defaults to `$ps_vertex_figure`
 //   neighbor_pts_local = current neighbor points; defaults to `$ps_vertex_neighbor_pts_local`
@@ -527,13 +565,14 @@ function ps_current_vertex_figure_points(
     cap_mode="edge_fraction",
     eps=1e-8,
     vertex_figure=$ps_vertex_figure,
-    neighbor_pts_local=$ps_vertex_neighbor_pts_local
+    neighbor_pts_local=$ps_vertex_neighbor_pts_local,
+    reference_distance=1
 ) =
     let(
         _fig_ok = assert(!is_undef(vertex_figure), "ps_current_vertex_figure_points: current vertex has no closed simple vertex figure"),
         _pts_ok = assert(!is_undef(neighbor_pts_local), "ps_current_vertex_figure_points: neighbor_pts_local is undefined")
     )
-    ps_vertex_figure_points_local(neighbor_pts_local, t, cap_mode, eps);
+    ps_vertex_figure_points_local(neighbor_pts_local, t, cap_mode, eps, reference_distance);
 
 // Function: ps_vertex_figure_points()
 // Usage:
@@ -548,7 +587,7 @@ function ps_current_vertex_figure_points(
 //   poly = source poly descriptor
 //   vertex_idx = source vertex index
 //   t = signed edge fraction measured from the source vertex
-//   cap_mode = realization rule; only `"edge_fraction"` is supported
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
 //   edges = optional precomputed edge list
 //   edge_faces = optional precomputed edge-face table; retained for vertex-figure lookup
 //   eps = positive validation tolerance
@@ -559,7 +598,8 @@ function ps_vertex_figure_points(
     cap_mode="edge_fraction",
     edges=undef,
     edge_faces=undef,
-    eps=1e-8
+    eps=1e-8,
+    reference_distance=1
 ) =
     let(
         verts = poly_verts(poly),
@@ -568,4 +608,11 @@ function ps_vertex_figure_points(
         vertex_pt = verts[vertex_idx],
         neighbor_pts = [for (ni = neighbors_idx) verts[ni]]
     )
-    ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, t, cap_mode, eps);
+    ps_vertex_figure_points_from_neighbors(
+        vertex_pt,
+        neighbor_pts,
+        t,
+        cap_mode,
+        eps,
+        reference_distance
+    );

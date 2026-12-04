@@ -51,7 +51,7 @@ module _figure_beam(a, b, r = 0.20, color_name = "black") {
             }
 }
 
-module _figure_probe(poly, vi, t, scale = 9) {
+module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 9) {
     neighbors = [for (p = _figure_neighbors(poly, vi)) p * scale];
     fig = let(
         edges = poly_edges(poly),
@@ -62,7 +62,8 @@ module _figure_probe(poly, vi, t, scale = 9) {
         [0, 0, 0],
         neighbors,
         t = t,
-        rule = "edge_fraction"
+        rule = rule,
+        reference_distance = reference_distance
     );
     reference_points = ps_vertex_realization_t1_points(realization);
     actual_points = ps_vertex_realization_points(realization);
@@ -103,10 +104,14 @@ DUAL_VERTEX = _first_vertex_of_valence(DUAL, 4);
 REG_RENDER_ARGS_VERTEX_FIGURE = "--projection=o --camera=0,0,0,55,0,25,120 --render";
 
 TESTS = [
-    ["cuboid_t0.4", CUBOID, 0, 0.4],
-    ["cuboid_t1", CUBOID, 0, 1],
-    ["dual_t0.4_skew", DUAL, DUAL_VERTEX, 0.4],
-    ["dual_t1_skew", DUAL, DUAL_VERTEX, 1]
+    ["cuboid_t0.4", CUBOID, 0, 0.4, "edge_fraction", 1],
+    ["cuboid_t1", CUBOID, 0, 1, "edge_fraction", 1],
+    ["dual_t0.4_skew", DUAL, DUAL_VERTEX, 0.4, "edge_fraction", 1],
+    ["dual_t1_skew", DUAL, DUAL_VERTEX, 1, "edge_fraction", 1],
+    ["cuboid_edge_intrinsic_t0.4", CUBOID, 0, 0.4, "edge_intrinsic", 1],
+    ["cuboid_edge_intrinsic_t1", CUBOID, 0, 1, "edge_intrinsic", 1],
+    ["dual_unit_edge_t0.4", DUAL, DUAL_VERTEX, 0.4, "unit_edge", 1],
+    ["dual_unit_edge_t1", DUAL, DUAL_VERTEX, 1, "unit_edge", 1]
 ];
 
 T_MAX = len(TESTS);
@@ -119,6 +124,6 @@ if (REG_LIST) {
     reg_list_tests(TESTS, render_args = REG_RENDER_ARGS_VERTEX_FIGURE);
 } else {
     spec = TESTS[T];
-    _figure_probe(spec[1], spec[2], spec[3]);
+    _figure_probe(spec[1], spec[2], spec[3], spec[4], spec[5]);
     reg_panel_label(str("vertex figure ", spec[0]), y = -34, z = -18);
 }

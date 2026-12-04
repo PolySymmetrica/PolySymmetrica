@@ -248,7 +248,7 @@ function _ps_truncate_cap_modes_ok(cap_modes) =
     )
     0;
 
-function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps) =
+function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1) =
     let(
         verts = poly_verts(poly0),
         fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
@@ -260,7 +260,8 @@ function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, c
             neighbor_pts,
             t=t_by_vert[vi],
             rule=cap_mode_by_vert[vi],
-            eps=eps
+            eps=eps,
+            reference_distance=edge_intrinsic_distance
         ),
         cap_edges = ps_vertex_realization_edges_idx(realization),
         cap_points = ps_vertex_realization_points(realization)
@@ -275,12 +276,21 @@ function _ps_truncate_vertex_cap_point_for_edge(vertex_cap_data, edge_idx) =
     )
     (idx < 0) ? undef : cap_points[idx];
 
-function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps) =
+function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1) =
     let(
         _modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
         vertex_cap_data = [
             for (vi = [0:1:vert_count-1])
-                _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps)
+                _ps_truncate_vertex_cap_data(
+                    poly0,
+                    vi,
+                    edges,
+                    edge_faces,
+                    t_by_vert,
+                    cap_mode_by_vert,
+                    eps,
+                    edge_intrinsic_distance
+                )
         ]
     )
     [
@@ -306,7 +316,9 @@ function _ps_truncate_realized_edge_fraction(verts, edge, near_v, point, eps) =
     )
     _ps_vertex_figure_edge_fraction(vertex_pt, neighbor_pt, point, eps);
 
-function _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, t_by_vert, eps) =
+// Reject a mixed crossing, but retain a deliberate hyper-truncation where both
+// realized cuts lie beyond the edge midpoint.
+function _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, eps) =
     [
         for (ei = [0:1:len(edges)-1])
             let(
@@ -317,9 +329,8 @@ function _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, t_by_vert, e
                 fb = _ps_truncate_realized_edge_fraction(verts, e, b, edge_pts[ei][1], eps)
             )
             if (
-                abs(t_by_vert[a] - 0.5) <= eps &&
-                abs(t_by_vert[b] - 0.5) <= eps &&
-                fa + fb > 1 + eps
+                fa + fb > 1 + eps &&
+                !(fa > 0.5 + eps && fb > 0.5 + eps)
             )
                 [ei, e, fa, fb]
     ];
@@ -425,7 +436,8 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 // Function: poly_truncate()
 // Usage:
 //   result = poly_truncate(poly, t=undef, c=undef, eps=1e-8, profile=undef,
-//       cap_mode="edge_fraction", cleanup=false, cleanup_eps=1e-8);
+//       cap_mode="edge_fraction", cleanup=false, cleanup_eps=1e-8,
+//       selected_vertices=undef, edge_intrinsic_distance=1);
 // Description:
 //   Truncate a poly by replacing each original vertex with a vertex face and
 //   each original edge with two edge points. The raw edge-dependent fractional
@@ -436,11 +448,12 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 //   c = normalized truncation control mapped to `t` through the library default for this source poly; ignored when `t` is supplied.
 //   eps = geometric tolerance for zero-cut detection and transform construction.
 //   profile = optional vertex profile rows supporting `["t", value]`, `["c", value]`, and `["cap_mode", value]` overrides.
-//   cap_mode = vertex-figure realization rule; only `"edge_fraction"` is currently supported.
+//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`.
 //   cleanup = whether to run structural cleanup on the result.
 //   cleanup_eps = cleanup tolerance used when `cleanup=true`.
 //   selected_vertices = internal selective-operation vertex indices; omitted
 //       for ordinary whole-poly truncation.
+//   edge_intrinsic_distance = reference distance used by `"edge_intrinsic"`; `"unit_edge"` always uses 1.
 function poly_truncate(
     poly,
     t=undef,
@@ -450,7 +463,8 @@ function poly_truncate(
     cap_mode="edge_fraction",
     cleanup=false,
     cleanup_eps=1e-8,
-    selected_vertices=undef
+    selected_vertices=undef,
+    edge_intrinsic_distance=1
 ) =
     let(
         _cap_mode_ok = _ps_truncate_cap_mode_ok(cap_mode),
@@ -509,23 +523,43 @@ function poly_truncate(
                     is_undef(mode_ov) ? cap_mode : mode_ov
             ],
             _cap_modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
-            transform_orientation = (min(t_by_vert) < -eps || max(t_by_vert) > 0.5 + eps)
-                ? "semantic"
-                : "global",
             all_zero = max([for (tv = t_by_vert) abs(tv)]) <= eps
         )
         let(
             q = all_zero
             ? (is_undef(provenance) ? poly : poly_with_provenance(poly))
             : let(
-                edge_pts = _ps_truncate_edge_points_by_vert_cap_mode(len(verts), edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps),
-                overlapping_edges = _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, t_by_vert, eps),
+                edge_pts = _ps_truncate_edge_points_by_vert_cap_mode(
+                    len(verts),
+                    edges,
+                    t_by_vert,
+                    poly0,
+                    edge_faces,
+                    cap_mode_by_vert,
+                    eps,
+                    edge_intrinsic_distance
+                ),
+                overlapping_edges = _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, eps),
+                realized_fractions = [
+                    for (ei = [0:1:len(edges)-1])
+                        for (near_v = edges[ei])
+                            _ps_truncate_realized_edge_fraction(
+                                verts,
+                                edges[ei],
+                                near_v,
+                                edge_pts[ei][near_v == edges[ei][0] ? 0 : 1],
+                                eps
+                            )
+                ],
+                transform_orientation = (min(realized_fractions) < -eps || max(realized_fractions) > 0.5 + eps)
+                    ? "semantic"
+                    : "global",
                 _overlap_ok = assert(
                     len(overlapping_edges) == 0,
                     str(
-                        "poly_truncate: realized cap points overlap for t=0.5 on edges ",
+                        "poly_truncate: realized cap points cross an edge without hyper-truncation on edges ",
                         overlapping_edges,
-                        "; use a smaller t"
+                        "; use smaller realized cuts or move both cuts beyond the midpoint"
                     )
                 ),
                 sites = [

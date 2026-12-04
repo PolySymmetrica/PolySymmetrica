@@ -65,8 +65,10 @@ function _first_vertex_figure_of_valence(poly, valence) =
 module test_ps_vertex_figure_cap_modes__recognizes_supported_modes() {
     modes = ps_vertex_figure_cap_modes();
 
-    assert_int_eq(len(modes), 1, "cap mode count");
+    assert_int_eq(len(modes), 3, "cap mode count");
     assert(ps_vertex_figure_cap_mode_is_valid("edge_fraction"), "edge_fraction should be valid");
+    assert(ps_vertex_figure_cap_mode_is_valid("edge_intrinsic"), "edge_intrinsic should be valid");
+    assert(ps_vertex_figure_cap_mode_is_valid("unit_edge"), "unit_edge should be valid");
     assert(!ps_vertex_figure_cap_mode_is_valid("planar_edge_fraction"), "planar_edge_fraction should be removed");
     assert(!ps_vertex_figure_cap_mode_is_valid("centric"), "centric should be removed until redefined");
     assert(!ps_vertex_figure_cap_mode_is_valid("poly_centroidal"), "poly_centroidal should be removed");
@@ -92,6 +94,60 @@ module test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_vale
     err = _ps_face_planarity_err(pts, _idx_loop(len(pts)));
 
     assert(err > 1e-3, str("edge_fraction should preserve non-planar raw cap err=", err, " pts=", pts));
+}
+
+module test_ps_vertex_figure_realize__edge_intrinsic_uses_fixed_reference_distance() {
+    p = ps_fixture_cuboid_4x1x2();
+    verts = poly_verts(p);
+    vi = 0;
+    fig = ps_vertex_figure(p, vi);
+    neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
+    realization = ps_vertex_figure_realize(
+        fig,
+        verts[vi],
+        neighbors,
+        t=0.4,
+        rule="edge_intrinsic",
+        reference_distance=2
+    );
+    reference_points = ps_vertex_realization_t1_points(realization);
+    actual_points = ps_vertex_realization_points(realization);
+    reference_distances = [for (point = reference_points) norm(point - verts[vi])];
+    actual_distances = [for (point = actual_points) norm(point - verts[vi])];
+
+    assert(ps_vertex_realization_rule(realization) == "edge_intrinsic", "edge-intrinsic rule identity");
+    assert(max([for (distance = reference_distances) abs(distance - 2)]) <= EPS, "edge-intrinsic t=1 distance");
+    assert(max([for (distance = actual_distances) abs(distance - 0.8)]) <= EPS, "edge-intrinsic t scaling");
+    assert(
+        max([
+            for (i = [0:1:len(neighbors)-1])
+                abs(v_dot(actual_points[i] - verts[vi], neighbors[i] - verts[vi]) - norm(actual_points[i] - verts[vi]) * norm(neighbors[i] - verts[vi]))
+        ]) <= EPS,
+        "edge-intrinsic points remain on source edge rays"
+    );
+}
+
+module test_ps_vertex_figure_realize__unit_edge_is_fixed_at_one() {
+    p = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
+    vi = _first_vertex_figure_of_valence(p, 4);
+    verts = poly_verts(p);
+    fig = ps_vertex_figure(p, vi);
+    neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
+    realization = ps_vertex_figure_realize(
+        fig,
+        verts[vi],
+        neighbors,
+        t=1,
+        rule="unit_edge",
+        reference_distance=17
+    );
+    distances = [
+        for (point = ps_vertex_realization_t1_points(realization))
+            norm(point - verts[vi])
+    ];
+
+    assert(ps_vertex_realization_rule(realization) == "unit_edge", "unit-edge rule identity");
+    assert(max([for (distance = distances) abs(distance - 1)]) <= EPS, "unit-edge reference distance");
 }
 
 function _count_near(values, target, eps=EPS) =
@@ -268,6 +324,8 @@ module run_TestVertex() {
     test_ps_vertex_figure_cap_modes__recognizes_supported_modes();
     test_ps_vertex_figure_points__edge_fraction_matches_raw_edge_points();
     test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_valence4();
+    test_ps_vertex_figure_realize__edge_intrinsic_uses_fixed_reference_distance();
+    test_ps_vertex_figure_realize__unit_edge_is_fixed_at_one();
     test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
     test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
     test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar();
