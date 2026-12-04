@@ -36,6 +36,11 @@ the same fraction along each finite incident edge, so `t=0.5` reaches the
 half-edge points and `t=1` reaches the whole-edge endpoints. It is not the
 edge-intrinsic/unit-edge rule and may be skew.
 
+The `edge_intrinsic` rule instead chooses a fixed distance along every
+incident edge line. Its `reference_distance` is the distance at `t=1`; `t`
+scales that reference figure from the source vertex. `unit_edge` is the fixed
+distance-one special case. Neither rule projects or planarizes a skew result.
+
 ## Parameters and intersections
 
 `t=0` is the source vertex. Other values describe signed movement along the
@@ -56,16 +61,16 @@ metric layer is `ps_vertex_figure_realize(...)` in
   with the normal and `"planar"` status; otherwise it reports `"skew"` and
   leaves the normal and plane undefined.
 
-The initial implementation supports only the raw `edge_fraction` rule. It
-does not infer a best-fit plane for skew points, project points onto a plane,
-or change topology. In particular, status is evaluated from the `t=1`
-reference loop, so `t=0` correctly produces coincident source points without
-losing the figure's geometric classification. Negative `t` is retained as a
-signed extension of the same rule.
+The implementation supports raw `edge_fraction`, fixed-distance
+`edge_intrinsic`, and its fixed-distance-one alias `unit_edge`. It does not
+infer a best-fit plane for skew points, project points onto a plane, or change
+topology. In particular, status is evaluated from the `t=1` reference loop,
+so `t=0` correctly produces coincident source points without losing the
+figure's geometric classification. Negative `t` is retained as a signed
+extension of each rule.
 
-The current cleanup exposes only raw `edge_fraction` realization. Centric,
-radial, edge-intrinsic, and polar rules will return only after their definitions
-and reference planes are explicit.
+The current cleanup exposes no centric, radial, or polar rule yet; those will
+return only after their definitions and reference planes are explicit.
 
 ## Test fixtures
 

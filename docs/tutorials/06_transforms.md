@@ -53,7 +53,11 @@ non-planar vertex caps when the incident edge lengths or directions vary.
 rule does not add faces merely to make the cap planar. Its current
 `cap_mode="edge_fraction"` is a project-specific edge-dependent fractional
 rule; `t=0.5` reaches half-edge points and `t=1` reaches whole-edge endpoints.
-It can be overridden per vertex through `profile`.
+`cap_mode="edge_intrinsic"` uses a fixed distance along each incident edge
+line, controlled by `edge_intrinsic_distance`, while `cap_mode="unit_edge"`
+uses distance 1. Both retain actual 3D points and may produce skew
+valence-greater-than-3 caps. The mode can be overridden per vertex through
+`profile`.
 
 `poly_rectify(...)` is classical shared-midpoint rectification, equivalent to
 edge-fraction truncation at `t=0.5`. On irregular valence-greater-than-3
