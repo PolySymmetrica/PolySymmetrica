@@ -103,6 +103,58 @@ module test_provenance__cantitruncate_records_one_semantic_operation() {
     assert(len(poly_faces(q)) > len(poly_faces(p)), "cantitruncate topology");
 }
 
+module test_provenance__cantellate_maps_face_vertex_sites() {
+    p = poly_with_provenance(hexahedron());
+    q = poly_cantellate(p, df=0.1);
+    site_vertices = [
+        for (i = [0:1:len(poly_verts(q))-1])
+            if (_ps_prov_record_has_event(poly_vertex_provenance(q, i), "cantellate_site")) i
+    ];
+    site_faces = [
+        for (i = [0:1:len(poly_faces(q))-1])
+            if (_ps_prov_record_has_event(poly_face_provenance(q, i), "cantellate_face")) i
+    ];
+    assert(poly_has_provenance(q), "cantellate provenance");
+    assert(poly_provenance_history(q) == [["cantellate"]], "cantellate semantic history");
+    assert(len(site_vertices) == len(poly_verts(q)), "every cantellate site is mapped");
+    assert(len(site_faces) == len(poly_faces(q)), "every cantellate face is mapped");
+    assert(
+        len([
+            for (i = site_vertices)
+                if (poly_vertex_descends_from(q, i, 0)) i
+        ]) > 0,
+        "cantellate site retains source-vertex ancestry"
+    );
+    assert(
+        len([
+            for (i = site_vertices)
+                if (len(poly_vertex_provenance(q, i)[1]) > 0) i
+        ]) > 0,
+        "cantellate site retains source-face ancestry"
+    );
+}
+
+module test_provenance__snub_maps_split_faces() {
+    p = poly_with_provenance(hexahedron());
+    q = poly_snub(p, c=0.1, df=0.1, angle=15, verbose=0);
+    split_faces = [
+        for (i = [0:1:len(poly_faces(q))-1])
+            if (_ps_prov_record_has_event(poly_face_provenance(q, i), "snub_edge_triangle")) i
+    ];
+    assert(poly_has_provenance(q), "snub provenance");
+    assert(poly_provenance_history(q) == [["snub"]], "snub semantic history");
+    assert(len(poly_provenance(q)[1]) == len(poly_verts(q)), "snub vertex record count");
+    assert(len(poly_provenance(q)[2]) == len(poly_faces(q)), "snub face record count");
+    assert(len(split_faces) == 2 * len(poly_edges(p)), "snub split-face lineage");
+    assert(
+        len([
+            for (i = [0:1:len(poly_verts(q))-1])
+                if (poly_vertex_descends_from(q, i, 0)) i
+        ]) > 0,
+        "snub site retains source-vertex ancestry"
+    );
+}
+
 module test_provenance__strict_rectify_preserves_site_lineage() {
     p = poly_with_provenance(hexahedron());
     q = poly_rectify(p);
@@ -262,6 +314,8 @@ module run_TestProvenance() {
     test_provenance__edge_queries_require_source_adjacency();
     test_provenance__selective_truncation_targets_only_source_vertices();
     test_provenance__cantitruncate_records_one_semantic_operation();
+    test_provenance__cantellate_maps_face_vertex_sites();
+    test_provenance__snub_maps_split_faces();
     test_provenance__strict_rectify_preserves_site_lineage();
     test_provenance__truncation_preserves_source_face_lineage();
     test_provenance__transform_merges_coincident_point_lineage();

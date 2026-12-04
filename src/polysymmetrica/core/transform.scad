@@ -39,6 +39,7 @@ function _ps_transform_site_provenance(prov, site, operation) =
         is_truncate = operation == "truncate",
         is_rectify = operation == "rectify",
         is_cantitruncate = operation == "cantitruncate",
+        is_face_vertex_incidence = operation == "cantellate" || operation == "snub",
         fi = is_chamfer ? site[0] : undef,
         vi = is_chamfer ? site[1] : undef,
         prev_vi = is_chamfer && len(site) > 2 ? site[2] : undef,
@@ -58,6 +59,8 @@ function _ps_transform_site_provenance(prov, site, operation) =
         cant_a = is_cantitruncate && len(site) > 2 ? site[2] : undef,
         cant_b = is_cantitruncate && len(site) > 3 ? site[3] : undef,
         cant_v = is_cantitruncate && tag == "cantitruncate_face" && len(site) > 2 ? site[2] : undef,
+        incidence_fi = is_face_vertex_incidence && len(site) > 0 ? site[0] : undef,
+        incidence_vi = is_face_vertex_incidence && len(site) > 1 ? site[1] : undef,
         records = is_chamfer
             ? concat(
                 [vertices[vi], faces[fi]],
@@ -88,6 +91,11 @@ function _ps_transform_site_provenance(prov, site, operation) =
                         is_undef(cant_v) ? [] : [vertices[cant_v]],
                         is_undef(cant_fi) ? [] : [faces[cant_fi]]
                     )
+                : is_face_vertex_incidence
+                    ? concat(
+                        is_undef(incidence_vi) ? [] : [vertices[incidence_vi]],
+                        is_undef(incidence_fi) ? [] : [faces[incidence_fi]]
+                    )
                 : []
     )
     retain_truncate_vertex
@@ -98,6 +106,7 @@ function _ps_transform_site_provenance(prov, site, operation) =
                 : is_truncate ? ["truncation_site", near_v]
                 : is_rectify ? ["rectify_site", rectify_a, rectify_b]
                 : is_cantitruncate ? ["cantitruncate_site", tag, cant_fi]
+                : is_face_vertex_incidence ? [str(operation, "_site"), incidence_fi, incidence_vi]
                 : ["generated_site"]
         );
 

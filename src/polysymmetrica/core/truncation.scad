@@ -859,7 +859,6 @@ function poly_cantellate(
 ) =
     let(
         rows = is_undef(profile) ? [] : profile,
-        _prov_ok = ps_assert_no_provenance(poly, "poly_cantellate"),
         _pwarn = _ps_override_warn_unsupported(rows, "poly_cantellate", [["face", ["df", "c"]]])
     )
     let(
@@ -947,7 +946,19 @@ function poly_cantellate(
         ],
         cycles_all = concat(face_cycles, edge_cycles, vert_cycles)
     )
-    let(q = ps_poly_transform_from_sites(verts0, sites, site_points, cycles_all, eps, len_eps))
+    let(
+        q = ps_poly_transform_from_sites(
+            verts0,
+            sites,
+            site_points,
+            cycles_all,
+            eps,
+            len_eps,
+            "global",
+            poly_has_provenance(poly) ? poly_provenance(poly) : undef,
+            "cantellate"
+        )
+    )
     ps_finalize_poly(q, cleanup, cleanup_eps);
 
 // Measure how square an edge face is (edge length spread).
@@ -1560,7 +1571,6 @@ function poly_snub(
 ) =
     let(
         _ = assert(poly_valid(poly, "star_ok"), "snub: requires manifold poly (star_ok)"),
-        _prov_ok = ps_assert_no_provenance(poly, "poly_snub"),
         auto_params = (is_undef(c) && is_undef(df) && is_undef(angle) && is_undef(de))
             ? _ps_snub_default_params(poly, handedness, 1e-9, verbose)
             : undef,
@@ -1728,7 +1738,17 @@ function poly_snub(
             for (i = [0:1:len(cycle_keep)-1])
                 if (cycle_keep[i]) i
         ],
-        q = ps_poly_transform_from_sites(verts0, sites, site_points, cycles_all, eps, len_eps),
+        q = ps_poly_transform_from_sites(
+            verts0,
+            sites,
+            site_points,
+            cycles_all,
+            eps,
+            len_eps,
+            "global",
+            poly_has_provenance(poly) ? poly_provenance(poly) : undef,
+            "snub"
+        ),
         verts = poly_verts(q),
         faces_q = poly_faces(q),
         face_cycle_indices = [
@@ -1758,6 +1778,30 @@ function poly_snub(
         edge_tris_flat = [for (t = edge_tris) each t],
         faces_new = concat(face_faces, edge_tris_flat, vert_faces),
         faces_oriented = ps_orient_all_faces_outward(verts, faces_new),
+        face_provenance_new = is_undef(poly_provenance(q))
+            ? undef
+            : concat(
+                [
+                    for (i = face_cycle_indices)
+                        poly_face_provenance(q, _ps_index_of(kept_cycle_indices, i))
+                ],
+                [
+                    for (i = [0:1:len(edge_cycle_indices)-1])
+                        let(
+                            cycle_index = edge_cycle_indices[i],
+                            q_face = poly_face_provenance(q, _ps_index_of(kept_cycle_indices, cycle_index))
+                        )
+                        for (split = [0:1])
+                            _ps_prov_merge_records_preserving_source_faces(
+                                [q_face],
+                                ["snub_edge_triangle", i, split]
+                            )
+                ],
+                [
+                    for (i = vert_cycle_indices)
+                        poly_face_provenance(q, _ps_index_of(kept_cycle_indices, i))
+                ]
+            ),
         errs = [for (f = faces_oriented) _ps_face_planarity_err(verts, f)],
         max_err = (len(errs) == 0) ? 0 : max(errs),
         bad = [for (e = errs) if (e > eps) e],
@@ -1766,7 +1810,19 @@ function poly_snub(
             : 0
     )
     let(
-        p_snub = poly_make(verts, faces_oriented, poly_e_over_ir(q))
+        p_snub = poly_make(
+            verts,
+            faces_oriented,
+            poly_e_over_ir(q),
+            is_undef(face_provenance_new)
+                ? undef
+                : [
+                    poly_provenance(q)[0],
+                    poly_provenance(q)[1],
+                    face_provenance_new,
+                    poly_provenance(q)[3]
+                ]
+        )
     )
     ps_finalize_poly(p_snub, cleanup, cleanup_eps);
 

@@ -126,6 +126,8 @@ The current event vocabulary includes:
 - `truncation_site` for generated truncation sites;
 - `rectify_site` for strict-rectification edge-midpoint sites;
 - `cantitruncate_site` for generated cantitruncation sites;
+- `cantellate_site` and `snub_site` for generated face--vertex incidence sites;
+- `snub_edge_triangle` for triangles split from a direct source-edge cycle;
 - operation-specific face events such as `chamfer_face` and
   `truncate_face`;
 - `merged_vertex` when cleanup combines coincident vertices;
@@ -271,6 +273,10 @@ The following paths currently preserve or create provenance:
 - `poly_cantitruncate(...)` preserves a supplied provenance record and records
   one semantic `cantitruncate` operation. Its generated site events retain
   the source face/vertex information needed by current lineage queries.
+- `poly_cantellate(...)` and `poly_snub(...)` preserve a supplied provenance
+  record and record one semantic operation. Their shared face--vertex sites
+  explicitly retain both source incidence roots; snub's split edge triangles
+  retain the lineage of their source-edge cycle.
 - `poly_fix_winding(...)` preserves the record without inventing a new
   semantic operation.
 - `poly_cleanup(...)` remaps vertex and face records through merging,
@@ -314,9 +320,8 @@ identity and must not be used for lineage decisions.
   operator must not be guessed at or reinterpreted by positional convention.
 - Provenance-bearing polys must not currently be sent to unsupported
   topology-changing operators. They assert explicitly at the operator entry
-  point. Current guarded entry points include `poly_dual`, `poly_cantellate`,
-  `poly_snub`, `poly_cap_loops`, `poly_delete_faces`, `poly_slice`, and
-  `poly_attach`.
+  point. Current guarded entry points include `poly_dual`, `poly_cap_loops`,
+  `poly_delete_faces`, `poly_slice`, and `poly_attach`.
 - Geometry validity is still independent of lineage validity. Continue to use
   `poly_valid(...)`, operation-specific count/adjacency checks, and geometric
   tolerances; provenance assertions do not prove that a mesh is sound.
@@ -469,8 +474,9 @@ closed, star, convexity, orientation, adjacency, and geometry tests.
 
 - Globally unique source namespaces and compound-root identities.
 - Provenance-aware dual mapping.
-- Full lineage mapping for cantellation, snub, construction, slicing, and
-  attachment.
+- Full lineage mapping for construction, slicing, and attachment; the current
+  cantellation and snub mapping is limited to their direct shared-incidence
+  topology and does not yet provide namespaced source identities.
 - A stable public operation-history graph.
 - General descendant/operation query families beyond the current small API.
 - A finalized, versioned event vocabulary and migration path.
