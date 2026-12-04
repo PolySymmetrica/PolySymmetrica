@@ -1816,12 +1816,7 @@ function poly_snub(
             poly_e_over_ir(q),
             is_undef(face_provenance_new)
                 ? undef
-                : [
-                    poly_provenance(q)[0],
-                    poly_provenance(q)[1],
-                    face_provenance_new,
-                    poly_provenance(q)[3]
-                ]
+                : _ps_prov_replace_face_records(poly_provenance(q), face_provenance_new)
         )
     )
     ps_finalize_poly(p_snub, cleanup, cleanup_eps);

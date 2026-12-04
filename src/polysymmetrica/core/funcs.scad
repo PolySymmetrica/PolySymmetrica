@@ -256,6 +256,11 @@ function _ps_prov_replace_last_operation(prov, operation) =
         concat(_ps_prov_history_prefix(prov[3]), [[operation]])
     ];
 
+function _ps_prov_replace_face_records(prov, face_records) =
+    assert(!is_undef(prov), "_ps_prov_replace_face_records: provenance is required")
+    assert(is_list(face_records), "_ps_prov_replace_face_records: face records must be a list")
+    [prov[0], prov[1], face_records, prov[3]];
+
 // Function: poly_edge_provenance()
 // Usage:
 //   result = poly_edge_provenance(poly, edge);
