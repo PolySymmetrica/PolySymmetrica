@@ -1,0 +1,124 @@
+/*
+ * This file is part of PolySymmetrica, a Polyhedral Geometry Modelling System.
+ * Copyright 2025-2026 Susan Witts
+ * SPDX-License-Identifier: MIT
+ */
+
+include <../../common/regression_common.scad>
+
+use <../../../../polysymmetrica/core/funcs.scad>
+use <../../../../polysymmetrica/core/vertex.scad>
+use <../../../../polysymmetrica/core/vertex_realization.scad>
+use <../../../../examples/experiments/vertex_figures/vertex_realization_fixtures.scad>
+
+function _first_vertex_of_valence(poly, valence) =
+    let(
+        verts = poly_verts(poly),
+        edges = poly_edges(poly),
+        edge_faces = ps_edge_faces_table(poly_faces(poly), edges),
+        matches = [
+            for (vi = [0:1:len(verts)-1])
+                let(fig = ps_vertex_figure(poly, vi, edges, edge_faces))
+                if (len(ps_vertex_figure_neighbors_idx(fig)) == valence) vi
+        ]
+    )
+    assert(len(matches) > 0, str("no vertex of valence ", valence)) matches[0];
+
+function _figure_neighbors(poly, vi) =
+    let(
+        verts = poly_verts(poly),
+        edges = poly_edges(poly),
+        edge_faces = ps_edge_faces_table(poly_faces(poly), edges),
+        fig = ps_vertex_figure(poly, vi, edges, edge_faces),
+        vertex_pt = verts[vi],
+        neighbors_idx = ps_vertex_figure_neighbors_idx(fig)
+    )
+    [for (ni = neighbors_idx) verts[ni] - vertex_pt];
+
+function _points_centroid(points) =
+    [
+        ps_sum([for (p = points) p[0]]) / len(points),
+        ps_sum([for (p = points) p[1]]) / len(points),
+        ps_sum([for (p = points) p[2]]) / len(points)
+    ];
+
+module _figure_beam(a, b, r = 0.20, color_name = "black") {
+    if (norm(b - a) > 1e-8)
+        color(color_name)
+            hull() {
+                translate(a) sphere(r = r, $fn = 12);
+                translate(b) sphere(r = r, $fn = 12);
+            }
+}
+
+module _figure_probe(poly, vi, t, scale = 9) {
+    neighbors = [for (p = _figure_neighbors(poly, vi)) p * scale];
+    fig = let(
+        edges = poly_edges(poly),
+        edge_faces = ps_edge_faces_table(poly_faces(poly), edges)
+    ) ps_vertex_figure(poly, vi, edges, edge_faces);
+    realization = ps_vertex_figure_realize(
+        fig,
+        [0, 0, 0],
+        neighbors,
+        t = t,
+        rule = "edge_fraction"
+    );
+    reference_points = ps_vertex_realization_t1_points(realization);
+    actual_points = ps_vertex_realization_points(realization);
+
+    // The black rays make the edge-fraction rule explicit: gold is t=1 and
+    // tomato is the requested t on those same incident edge lines.
+    for (i = [0:1:len(reference_points)-1]) {
+        _figure_beam([0, 0, 0], reference_points[i], 0.16);
+        color("gold")
+            translate(reference_points[i])
+                sphere(r = 0.42, $fn = 16);
+        color("tomato")
+            translate(actual_points[i])
+                sphere(r = 0.55, $fn = 16);
+    }
+
+    for (i = [0:1:len(actual_points)-1])
+        _figure_beam(
+            actual_points[i],
+            actual_points[(i + 1) % len(actual_points)],
+            0.28,
+            "tomato"
+        );
+
+    color("white")
+        sphere(r = 0.72, $fn = 18);
+
+    if (ps_vertex_realization_status(realization) == "planar") {
+        normal = ps_vertex_realization_normal(realization);
+        center = _points_centroid(actual_points);
+        _figure_beam(center - normal * 5, center + normal * 5, 0.24, "limegreen");
+    }
+}
+
+CUBOID = ps_fixture_cuboid_4x1x2();
+DUAL = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
+DUAL_VERTEX = _first_vertex_of_valence(DUAL, 4);
+REG_RENDER_ARGS_VERTEX_FIGURE = "--projection=o --camera=0,0,0,55,0,25,120 --render";
+
+TESTS = [
+    ["cuboid_t0.4", CUBOID, 0, 0.4],
+    ["cuboid_t1", CUBOID, 0, 1],
+    ["dual_t0.4_skew", DUAL, DUAL_VERTEX, 0.4],
+    ["dual_t1_skew", DUAL, DUAL_VERTEX, 1]
+];
+
+T_MAX = len(TESTS);
+T = is_undef(T) ? 0 : T;
+REG_LIST = is_undef(REG_LIST) ? false : REG_LIST;
+
+assert(T >= 0 && T < T_MAX, str("T out of range: ", T));
+
+if (REG_LIST) {
+    reg_list_tests(TESTS, render_args = REG_RENDER_ARGS_VERTEX_FIGURE);
+} else {
+    spec = TESTS[T];
+    _figure_probe(spec[1], spec[2], spec[3]);
+    reg_panel_label(str("vertex figure ", spec[0]), y = -34, z = -18);
+}

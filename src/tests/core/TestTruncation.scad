@@ -857,6 +857,33 @@ module test_poly_snub__strict_exposes_irregular_vertex_cap_nonplanarity() {
     assert(err > 1e-4, str("strict snub should expose irregular vertex-cap non-planarity err=", err));
 }
 
+module test_poly_snub__off_center_dual_preserves_direct_incidence() {
+    p = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
+    q = poly_snub(p, c=0.1, df=0.1, angle=15, verbose=0);
+    source_faces = len(poly_faces(p));
+    source_edges = len(poly_edges(p));
+    source_verts = len(poly_verts(p));
+
+    // Snub has one source-face cycle, two triangles per source edge, and one
+    // source-vertex cycle. No planarizing/infill family is permitted.
+    assert_int_eq(len(poly_verts(q)), 48, "snub off-centre dual: one site per face corner");
+    assert_int_eq(
+        len(poly_faces(q)),
+        source_faces + 2 * source_edges + source_verts,
+        "snub off-centre dual: direct source-incidence face count"
+    );
+    assert_int_eq(len(poly_edges(q)), 120, "snub off-centre dual: derived edge count");
+    assert_int_eq(_count_faces_of_size(q, 3), 56, "snub off-centre dual: edge triangles and trivalent cycles");
+    assert_int_eq(_count_faces_of_size(q, 4), 18, "snub off-centre dual: face and valence-four cycles");
+
+    valence4 = _first_vertex_of_valence(p, 4);
+    cap_faces = _source_vertex_faces(p, q);
+    assert(
+        _ps_face_planarity_err(poly_verts(q), cap_faces[valence4]) > 1e-3,
+        "snub off-centre dual should retain the skew valence-four source-vertex cycle"
+    );
+}
+
 module test__ps_snub_oriented_edge_faces__cube_consistent_handedness() {
     p = hexahedron();
     verts0 = poly_verts(p);
@@ -1061,6 +1088,7 @@ module run_TestTruncation() {
     test_poly_snub__cube_twist_moves_vertices();
     test_poly_snub__strict_exposes_tetrakis_vertex_cap_nonplanarity();
     test_poly_snub__strict_exposes_irregular_vertex_cap_nonplanarity();
+    test_poly_snub__off_center_dual_preserves_direct_incidence();
     test__ps_snub_oriented_edge_faces__cube_consistent_handedness();
     test_poly_snub__cube_edge_tris_near_equilateral();
     test_poly_snub__cube_default_global_edges_near_uniform();
