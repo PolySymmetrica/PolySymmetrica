@@ -248,7 +248,7 @@ function _ps_truncate_cap_modes_ok(cap_modes) =
     )
     0;
 
-function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef) =
+function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef) =
     let(
         verts = poly_verts(poly0),
         fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
@@ -262,7 +262,8 @@ function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, c
             rule=cap_mode_by_vert[vi],
             eps=eps,
             reference_distance=cap_mode_by_vert[vi] == "edge_intrinsic" ? edge_intrinsic_distance : 1,
-            parent_center=parent_center
+            parent_center=parent_center,
+            polar_plane=is_undef(polar_planes_by_vert) ? undef : polar_planes_by_vert[vi]
         ),
         cap_edges = ps_vertex_realization_edges_idx(realization),
         cap_points = ps_vertex_realization_points(realization)
@@ -277,7 +278,7 @@ function _ps_truncate_vertex_cap_point_for_edge(vertex_cap_data, edge_idx) =
     )
     (idx < 0) ? undef : cap_points[idx];
 
-function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef) =
+function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef) =
     let(
         _modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
         vertex_cap_data = [
@@ -291,7 +292,8 @@ function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert,
                     cap_mode_by_vert,
                     eps,
                     edge_intrinsic_distance,
-                    parent_center
+                    parent_center,
+                    polar_planes_by_vert
                 )
         ]
     )
@@ -439,7 +441,7 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 // Usage:
 //   result = poly_truncate(poly, t=undef, c=undef, eps=1e-8, profile=undef,
 //       cap_mode="edge_fraction", cleanup=false, cleanup_eps=1e-8,
-//       selected_vertices=undef, edge_intrinsic_distance=1);
+//       selected_vertices=undef, edge_intrinsic_distance=1, polar_planes_by_vert=undef);
 // Description:
 //   Truncate a poly by replacing each original vertex with a vertex face and
 //   each original edge with two edge points. The raw edge-dependent fractional
@@ -450,12 +452,13 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 //   c = normalized truncation control mapped to `t` through the library default for this source poly; ignored when `t` is supplied.
 //   eps = geometric tolerance for zero-cut detection and transform construction.
 //   profile = optional vertex profile rows supporting `["t", value]`, `["c", value]`, and `["cap_mode", value]` overrides.
-//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`.
+//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, `"radial"`, or `"polar"`.
 //   cleanup = whether to run structural cleanup on the result.
 //   cleanup_eps = cleanup tolerance used when `cleanup=true`.
 //   selected_vertices = internal selective-operation vertex indices; omitted
 //       for ordinary whole-poly truncation.
 //   edge_intrinsic_distance = reference distance used by `"edge_intrinsic"`; `"unit_edge"` always uses 1.
+//   polar_planes_by_vert = explicit `[normal, offset]` polar plane per source vertex; required for vertices using `"polar"`.
 function poly_truncate(
     poly,
     t=undef,
@@ -466,7 +469,8 @@ function poly_truncate(
     cleanup=false,
     cleanup_eps=1e-8,
     selected_vertices=undef,
-    edge_intrinsic_distance=1
+    edge_intrinsic_distance=1,
+    polar_planes_by_vert=undef
 ) =
     let(
         _cap_mode_ok = _ps_truncate_cap_mode_ok(cap_mode),
@@ -525,6 +529,16 @@ function poly_truncate(
                     is_undef(mode_ov) ? cap_mode : mode_ov
             ],
             _cap_modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
+            _polar_planes_ok = is_undef(polar_planes_by_vert)
+                ? assert(len([for (mode = cap_mode_by_vert) if (mode == "polar") mode]) == 0, "poly_truncate: polar_planes_by_vert is required for polar cap modes")
+                : assert(len(polar_planes_by_vert) == len(verts), "poly_truncate: polar_planes_by_vert must match source vertex count"),
+            _polar_planes_valid = is_undef(polar_planes_by_vert)
+                ? []
+                : [
+                    for (vi = [0:1:len(verts)-1])
+                        if (cap_mode_by_vert[vi] == "polar")
+                            ps_vertex_figure_polar_plane_normalized(polar_planes_by_vert[vi], eps)
+                ],
             all_zero = max([for (tv = t_by_vert) abs(tv)]) <= eps
         )
         let(
@@ -540,7 +554,8 @@ function poly_truncate(
                     cap_mode_by_vert,
                     eps,
                     edge_intrinsic_distance,
-                    _ps_poly_mid_center(verts, faces)
+                    _ps_poly_mid_center(verts, faces),
+                    polar_planes_by_vert
                 ),
                 overlapping_edges = _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, eps),
                 realized_fractions = [

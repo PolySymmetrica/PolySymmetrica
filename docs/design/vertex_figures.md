@@ -54,6 +54,15 @@ the selected plane intersects that aligned edge at its signed reference
 distance. A line perpendicular to the selected plane is the actual geometric
 failure, and is rejected explicitly.
 
+The `polar` rule takes an explicit reciprocal polar plane `[normal, offset]`.
+The helper `ps_vertex_figure_polar_plane_from_face(...)` can derive that input
+from a supplied reciprocal dual face, but the realization never calls a
+generic dual constructor or infers polar semantics from a centroid or radial
+direction. The plane may be on either signed side of the source vertex, but it
+must not pass through the source and no incident edge line may be parallel to
+it. `t=1` is exactly the supplied plane; intermediate `t` values interpolate
+between the source vertex and its edge-line intersections with that plane.
+
 ## Planarity contract
 
 Planarity is not implied merely by choosing a named non-raw rule. The crucial
@@ -119,13 +128,13 @@ metric layer is `ps_vertex_figure_realize(...)` in
 
 The implementation supports raw `edge_fraction`, fixed-distance
 `edge_intrinsic`, its fixed-distance-one alias `unit_edge`, and the
-plane-first `centric` and `radial` rules. The radial rule requires an explicit
-parent-polyhedron centre. It does not infer a best-fit plane for skew
+plane-first `centric`, `radial`, and `polar` rules. The radial rule requires an
+explicit parent-polyhedron centre; the polar rule requires an explicit
+reciprocal plane. It does not infer a best-fit plane for skew
 points, project points onto a plane, or change topology. In particular, status
 is evaluated from the `t=1` reference loop, so `t=0` correctly produces
 coincident source points without losing the figure's geometric classification.
-Negative `t` is retained as a signed extension of each rule. `polar` remains a
-future rule until its reciprocal-geometry input is explicit.
+Negative `t` is retained as a signed extension of each rule.
 
 ## Test fixtures
 

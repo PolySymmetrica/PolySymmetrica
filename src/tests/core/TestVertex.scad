@@ -5,6 +5,7 @@
  */
 
 use <../../polysymmetrica/core/funcs.scad>
+use <../../polysymmetrica/core/duals.scad>
 use <../../polysymmetrica/core/vertex.scad>
 use <../../polysymmetrica/core/vertex_realization.scad>
 use <../../examples/experiments/vertex_figures/vertex_realization_fixtures.scad>
@@ -65,12 +66,13 @@ function _first_vertex_figure_of_valence(poly, valence) =
 module test_ps_vertex_figure_cap_modes__recognizes_supported_modes() {
     modes = ps_vertex_figure_cap_modes();
 
-    assert_int_eq(len(modes), 5, "cap mode count");
+    assert_int_eq(len(modes), 6, "cap mode count");
     assert(ps_vertex_figure_cap_mode_is_valid("edge_fraction"), "edge_fraction should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("edge_intrinsic"), "edge_intrinsic should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("unit_edge"), "unit_edge should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("centric"), "centric should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("radial"), "radial should be valid");
+    assert(ps_vertex_figure_cap_mode_is_valid("polar"), "polar should be valid");
     assert(!ps_vertex_figure_cap_mode_is_valid("planar_edge_fraction"), "planar_edge_fraction should be removed");
     assert(!ps_vertex_figure_cap_mode_is_valid("poly_centroidal"), "poly_centroidal should be removed");
     assert(!ps_vertex_figure_cap_mode_is_valid("bogus"), "bogus cap mode should be rejected");
@@ -234,6 +236,41 @@ module test_ps_vertex_figure_realize__radial_uses_parent_center_plane() {
     );
     assert(ps_vertex_realization_status(at_zero) == "planar", "radial t=0 should retain its reference classification");
     assert(max([for (point = ps_vertex_realization_points(at_zero)) norm(point - vertex_pt)]) <= EPS, "radial t=0 points should coincide at the source vertex");
+}
+
+module test_ps_vertex_figure_realize__polar_uses_explicit_reciprocal_face() {
+    p = ps_fixture_cuboid_4x1x2();
+    reciprocal = poly_dual(p);
+    verts = poly_verts(p);
+    vi = 0;
+    fig = ps_vertex_figure(p, vi);
+    neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
+    polar_plane = ps_vertex_figure_polar_plane_from_face(poly_verts(reciprocal), poly_faces(reciprocal)[vi]);
+    realization = ps_vertex_figure_realize(
+        fig,
+        verts[vi],
+        neighbors,
+        t=0.4,
+        rule="polar",
+        polar_plane=polar_plane
+    );
+    normalized_plane = ps_vertex_figure_polar_plane_normalized(polar_plane);
+    points = ps_vertex_realization_points(realization);
+    t1_points = ps_vertex_realization_t1_points(realization);
+
+    assert(ps_vertex_realization_status(realization) == "planar", "polar realization should be planar by construction");
+    assert(ps_vertex_realization_polar_plane(realization) == normalized_plane, "polar realization should retain its normalized plane");
+    assert(ps_vertex_realization_t1_plane(realization) == normalized_plane, "polar t=1 plane should be explicit reciprocal geometry");
+    assert(max([for (point = t1_points) abs(v_dot(normalized_plane[0], point) - normalized_plane[1])]) <= EPS, "polar t=1 points should lie on the supplied plane");
+    assert(max([for (point = points) abs(v_dot(normalized_plane[0], point) - (v_dot(normalized_plane[0], verts[vi]) + 0.4 * (normalized_plane[1] - v_dot(normalized_plane[0], verts[vi]))))]) <= EPS, "polar t points should interpolate to the supplied plane");
+    assert(
+        max([
+            for (i = [0:1:len(neighbors)-1])
+                let(lambda = _ray_lambda(verts[vi], neighbors[i], points[i]))
+                norm(points[i] - (verts[vi] + lambda * (neighbors[i] - verts[vi])))
+        ]) <= EPS,
+        "polar points should retain source-edge correspondence"
+    );
 }
 
 function _count_near(values, target, eps=EPS) =
@@ -414,6 +451,7 @@ module run_TestVertex() {
     test_ps_vertex_figure_realize__unit_edge_is_fixed_at_one();
     test_ps_vertex_figure_realize__centric_chooses_a_planar_reference_plane();
     test_ps_vertex_figure_realize__radial_uses_parent_center_plane();
+    test_ps_vertex_figure_realize__polar_uses_explicit_reciprocal_face();
     test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
     test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
     test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar();

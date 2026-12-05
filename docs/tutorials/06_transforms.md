@@ -74,6 +74,13 @@ construction. It is deliberately distinct from `centric`: on an elongated or
 otherwise asymmetric polyhedron, the parent-centre radial and local figure
 centre directions need not agree.
 
+`cap_mode="polar"` requires an explicit reciprocal polar plane, supplied as
+`[normal, offset]` (or derived from a supplied reciprocal dual face with
+`ps_vertex_figure_polar_plane_from_face(...)`). It does not infer polar
+semantics from `poly_dual(...)`, a centroid, or a radial direction. For
+`poly_truncate(...)`, provide one explicit plane per source vertex through
+`polar_planes_by_vert`.
+
 Truncation overlap checks use the realized distances along each source edge,
 not the raw `t` parameter. A crossing is retained as hyper-truncation only
 when both endpoint cuts lie beyond the edge midpoint; a mixed crossing is
