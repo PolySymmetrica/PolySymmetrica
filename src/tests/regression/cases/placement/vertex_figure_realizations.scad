@@ -52,7 +52,11 @@ module _figure_beam(a, b, r = 0.20, color_name = "black") {
 }
 
 module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 1, display_scale = 1) {
+    vertex_pt = poly_verts(poly)[vi];
     neighbors = [for (p = _figure_neighbors(poly, vi)) p * scale];
+    parent_center = rule == "radial"
+        ? (_ps_poly_mid_center(poly_verts(poly), poly_faces(poly)) - vertex_pt) * scale
+        : undef;
     fig = let(
         edges = poly_edges(poly),
         edge_faces = ps_edge_faces_table(poly_faces(poly), edges)
@@ -63,7 +67,8 @@ module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 1, displ
         neighbors,
         t = t,
         rule = rule,
-        reference_distance = reference_distance
+        reference_distance = reference_distance,
+        parent_center = parent_center
     );
     reference_points = [
         for (point = ps_vertex_realization_t1_points(realization)) point * display_scale
@@ -128,7 +133,16 @@ TESTS = [
     ["centered_dual_centric_t0.4", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 0.4, "centric", 1, 3],
     ["centered_dual_centric_t1", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 1, "centric", 1, 3],
     ["dual_centric_t0.4", DUAL, DUAL_VERTEX, 0.4, "centric", 1, 3],
-    ["dual_centric_t1", DUAL, DUAL_VERTEX, 1, "centric", 1, 3]
+    ["dual_centric_t1", DUAL, DUAL_VERTEX, 1, "centric", 1, 3],
+    ["cuboid_radial_t0", CUBOID, 0, 0, "radial", 1, 1],
+    ["cuboid_radial_t0.4", CUBOID, 0, 0.4, "radial", 1, 1],
+    ["cuboid_radial_t1", CUBOID, 0, 1, "radial", 1, 1],
+    ["centered_dual_radial_t0", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 0, "radial", 1, 3],
+    ["centered_dual_radial_t0.4", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 0.4, "radial", 1, 3],
+    ["centered_dual_radial_t1", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 1, "radial", 1, 3],
+    ["dual_radial_t0", DUAL, DUAL_VERTEX, 0, "radial", 1, 3],
+    ["dual_radial_t0.4", DUAL, DUAL_VERTEX, 0.4, "radial", 1, 3],
+    ["dual_radial_t1", DUAL, DUAL_VERTEX, 1, "radial", 1, 3]
 ];
 
 T_MAX = len(TESTS);

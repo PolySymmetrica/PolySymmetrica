@@ -13,7 +13,7 @@
 use <funcs.scad>
 use <vertex.scad>
 
-_PS_VERTEX_REALIZATION_TAG = "ps_vertex_realization_v1";
+_PS_VERTEX_REALIZATION_TAG = "ps_vertex_realization_v2";
 
 function _ps_vertex_realization_rule_ok(rule) =
     assert(ps_vertex_figure_cap_mode_is_valid(rule), str("unsupported vertex realization rule: ", rule))
@@ -65,9 +65,10 @@ function _ps_vertex_realization_t1_plane(points, eps) =
 //   neighbor_pts = ordered points corresponding to the figure's neighbours
 //   t = signed realization parameter from the source vertex; `t=1` is the
 //       rule-specific reference realization
-//   rule = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
+//   rule = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
 //   eps = positive tolerance used to classify the `t=1` loop
-//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`; `"unit_edge"` uses 1
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`/`"radial"`; `"unit_edge"` uses 1
+//   parent_center = explicit parent-polyhedron centre required by `"radial"`
 function ps_vertex_figure_realize(
     vertex_figure,
     vertex_pt,
@@ -75,7 +76,8 @@ function ps_vertex_figure_realize(
     t=0,
     rule="edge_fraction",
     eps=1e-8,
-    reference_distance=1
+    reference_distance=1,
+    parent_center=undef
 ) =
     let(
         _tag_ok = assert(!is_undef(vertex_figure), "vertex_figure is required"),
@@ -89,8 +91,10 @@ function ps_vertex_figure_realize(
             len(neighbors_idx) == len(neighbor_pts),
             str("neighbor_pts length must match vertex figure valence: ", len(neighbors_idx), " != ", len(neighbor_pts))
         ),
-        centric_normal = rule == "centric"
+        plane_normal = rule == "centric"
             ? ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps)
+            : rule == "radial"
+            ? ps_vertex_figure_radial_normal(vertex_pt, parent_center, eps)
             : undef,
         reference_points = ps_vertex_figure_points_from_neighbors(
             vertex_pt,
@@ -98,11 +102,12 @@ function ps_vertex_figure_realize(
             t=1,
             cap_mode=rule,
             eps=eps,
-            reference_distance=reference_distance
+            reference_distance=reference_distance,
+            parent_center=parent_center
         ),
         points = [for (reference_point = reference_points) vertex_pt + t * (reference_point - vertex_pt)],
-        t1_plane = rule == "centric"
-            ? [centric_normal, v_dot(centric_normal, vertex_pt) + reference_distance]
+        t1_plane = rule == "centric" || rule == "radial"
+            ? [plane_normal, v_dot(plane_normal, vertex_pt) + reference_distance]
             : _ps_vertex_realization_t1_plane(reference_points, eps),
         status = is_undef(t1_plane) ? "skew" : "planar",
         normal = is_undef(t1_plane) ? undef : t1_plane[0]
@@ -118,7 +123,8 @@ function ps_vertex_figure_realize(
         points,
         status,
         normal,
-        t1_plane
+        t1_plane,
+        parent_center
     ];
 
 // Function: ps_vertex_realization_is_valid()
@@ -131,7 +137,7 @@ function ps_vertex_figure_realize(
 //   realization = candidate realization record
 function ps_vertex_realization_is_valid(realization) =
     is_list(realization)
-        && len(realization) == 11
+        && len(realization) == 12
         && realization[0] == _PS_VERTEX_REALIZATION_TAG;
 
 // Function: ps_vertex_realization_rule()
@@ -254,4 +260,14 @@ function ps_vertex_realization_normal(realization) = realization[9];
 // Arguments:
 //   realization = vertex realization record
 function ps_vertex_realization_t1_plane(realization) = realization[10];
+
+// Function: ps_vertex_realization_parent_center()
+// Usage:
+//   result = ps_vertex_realization_parent_center(realization);
+// Description:
+//   Return the explicit parent-polyhedron centre supplied to the realization,
+//   or `undef` for rules that do not depend on one.
+// Arguments:
+//   realization = vertex realization record
+function ps_vertex_realization_parent_center(realization) = realization[11];
 

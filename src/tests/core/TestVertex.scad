@@ -65,11 +65,12 @@ function _first_vertex_figure_of_valence(poly, valence) =
 module test_ps_vertex_figure_cap_modes__recognizes_supported_modes() {
     modes = ps_vertex_figure_cap_modes();
 
-    assert_int_eq(len(modes), 4, "cap mode count");
+    assert_int_eq(len(modes), 5, "cap mode count");
     assert(ps_vertex_figure_cap_mode_is_valid("edge_fraction"), "edge_fraction should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("edge_intrinsic"), "edge_intrinsic should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("unit_edge"), "unit_edge should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("centric"), "centric should be valid");
+    assert(ps_vertex_figure_cap_mode_is_valid("radial"), "radial should be valid");
     assert(!ps_vertex_figure_cap_mode_is_valid("planar_edge_fraction"), "planar_edge_fraction should be removed");
     assert(!ps_vertex_figure_cap_mode_is_valid("poly_centroidal"), "poly_centroidal should be removed");
     assert(!ps_vertex_figure_cap_mode_is_valid("bogus"), "bogus cap mode should be rejected");
@@ -182,6 +183,57 @@ module test_ps_vertex_figure_realize__centric_chooses_a_planar_reference_plane()
         ]) <= EPS,
         "centric points should retain source-edge correspondence"
     );
+}
+
+module test_ps_vertex_figure_realize__radial_uses_parent_center_plane() {
+    p = ps_fixture_cuboid_4x1x2();
+    verts = poly_verts(p);
+    faces = poly_faces(p);
+    vi = 0;
+    fig = ps_vertex_figure(p, vi);
+    vertex_pt = verts[vi];
+    neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
+    parent_center = _ps_poly_mid_center(verts, faces);
+    realization = ps_vertex_figure_realize(
+        fig,
+        vertex_pt,
+        neighbors,
+        t=0.4,
+        rule="radial",
+        reference_distance=1.7,
+        parent_center=parent_center
+    );
+    normal = ps_vertex_realization_normal(realization);
+    expected_normal = ps_vertex_figure_radial_normal(vertex_pt, parent_center);
+    plane = ps_vertex_realization_t1_plane(realization);
+    points = ps_vertex_realization_points(realization);
+    t1_points = ps_vertex_realization_t1_points(realization);
+
+    assert(ps_vertex_realization_status(realization) == "planar", "radial realization should be planar by construction");
+    assert(_points_max_diff([normal], [expected_normal]) <= EPS, "radial normal should point toward the parent centre");
+    assert(norm(normal - ps_vertex_figure_centric_normal(vertex_pt, neighbors)) > 1e-3, "elongated cuboid should distinguish radial from centric");
+    assert(ps_vertex_realization_parent_center(realization) == parent_center, "radial parent centre should be retained");
+    assert(max([for (point = t1_points) abs(v_dot(normal, point) - plane[1])]) <= EPS, "radial t=1 points should lie on the selected plane");
+    assert(max([for (point = points) abs(v_dot(normal, point) - (v_dot(normal, vertex_pt) + 0.68))]) <= EPS, "radial t points should lie on the scaled plane");
+    assert(
+        max([
+            for (i = [0:1:len(neighbors)-1])
+                let(lambda = _ray_lambda(vertex_pt, neighbors[i], points[i]))
+                norm(points[i] - (vertex_pt + lambda * (neighbors[i] - vertex_pt)))
+        ]) <= EPS,
+        "radial points should retain source-edge correspondence"
+    );
+
+    at_zero = ps_vertex_figure_realize(
+        fig,
+        vertex_pt,
+        neighbors,
+        t=0,
+        rule="radial",
+        parent_center=parent_center
+    );
+    assert(ps_vertex_realization_status(at_zero) == "planar", "radial t=0 should retain its reference classification");
+    assert(max([for (point = ps_vertex_realization_points(at_zero)) norm(point - vertex_pt)]) <= EPS, "radial t=0 points should coincide at the source vertex");
 }
 
 function _count_near(values, target, eps=EPS) =
@@ -361,6 +413,7 @@ module run_TestVertex() {
     test_ps_vertex_figure_realize__edge_intrinsic_uses_fixed_reference_distance();
     test_ps_vertex_figure_realize__unit_edge_is_fixed_at_one();
     test_ps_vertex_figure_realize__centric_chooses_a_planar_reference_plane();
+    test_ps_vertex_figure_realize__radial_uses_parent_center_plane();
     test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
     test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
     test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar();

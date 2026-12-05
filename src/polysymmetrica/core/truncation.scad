@@ -248,7 +248,7 @@ function _ps_truncate_cap_modes_ok(cap_modes) =
     )
     0;
 
-function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1) =
+function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef) =
     let(
         verts = poly_verts(poly0),
         fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
@@ -261,7 +261,8 @@ function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, c
             t=t_by_vert[vi],
             rule=cap_mode_by_vert[vi],
             eps=eps,
-            reference_distance=cap_mode_by_vert[vi] == "edge_intrinsic" ? edge_intrinsic_distance : 1
+            reference_distance=cap_mode_by_vert[vi] == "edge_intrinsic" ? edge_intrinsic_distance : 1,
+            parent_center=parent_center
         ),
         cap_edges = ps_vertex_realization_edges_idx(realization),
         cap_points = ps_vertex_realization_points(realization)
@@ -276,7 +277,7 @@ function _ps_truncate_vertex_cap_point_for_edge(vertex_cap_data, edge_idx) =
     )
     (idx < 0) ? undef : cap_points[idx];
 
-function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1) =
+function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef) =
     let(
         _modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
         vertex_cap_data = [
@@ -289,7 +290,8 @@ function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert,
                     t_by_vert,
                     cap_mode_by_vert,
                     eps,
-                    edge_intrinsic_distance
+                    edge_intrinsic_distance,
+                    parent_center
                 )
         ]
     )
@@ -448,7 +450,7 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 //   c = normalized truncation control mapped to `t` through the library default for this source poly; ignored when `t` is supplied.
 //   eps = geometric tolerance for zero-cut detection and transform construction.
 //   profile = optional vertex profile rows supporting `["t", value]`, `["c", value]`, and `["cap_mode", value]` overrides.
-//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`.
+//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`.
 //   cleanup = whether to run structural cleanup on the result.
 //   cleanup_eps = cleanup tolerance used when `cleanup=true`.
 //   selected_vertices = internal selective-operation vertex indices; omitted
@@ -537,7 +539,8 @@ function poly_truncate(
                     edge_faces,
                     cap_mode_by_vert,
                     eps,
-                    edge_intrinsic_distance
+                    edge_intrinsic_distance,
+                    _ps_poly_mid_center(verts, faces)
                 ),
                 overlapping_edges = _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, eps),
                 realized_fractions = [
