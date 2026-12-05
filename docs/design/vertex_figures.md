@@ -41,6 +41,48 @@ incident edge line. Its `reference_distance` is the distance at `t=1`; `t`
 scales that reference figure from the source vertex. `unit_edge` is the fixed
 distance-one special case. Neither rule projects or planarizes a skew result.
 
+## Planarity contract
+
+Planarity is not implied merely by choosing a named non-raw rule. The crucial
+distinction is whether a rule chooses points independently on the incident
+edge lines, or chooses one reference plane first and obtains all points by
+intersecting that plane with the lines.
+
+| Rule | Planar by construction? | Construction |
+| --- | --- | --- |
+| `edge_fraction` | No | Independent equal fractions on the finite edge rays; this is the raw project-specific rule. |
+| `edge_intrinsic` / `unit_edge` | No, in general | Independent fixed distances on the edge rays; irregular figures can be skew. |
+| `centric` | Yes, when defined | A plane normal is chosen from the local vertex-figure centre, then the plane intersects every incident edge line. |
+| `radial` | Yes, when defined | A plane normal is chosen from the parent-centre-to-vertex radial, then the plane intersects every incident edge line. |
+| `polar` | Yes, when defined | An explicit reciprocal sphere/quadric supplies the polar plane, which intersects the incident geometry. |
+
+Thus `edge_intrinsic` and `unit_edge` remain valid raw geometric figures, but
+they must report `skew` when their points do not share a plane. They must not
+invent a normal or silently project the points. A transform that requires a
+planar cap must use a plane-first rule or fail clearly.
+
+For a plane-first rule, the realization chooses the signed `t=1` plane before
+constructing points. If the source vertex is `P`, the unit normal is `n`, and
+the signed normal offset at `t=1` is `r`, the plane at any nonzero `t` is:
+
+```text
+n · (x - P) = t r
+```
+
+Each ordered point is the intersection of that plane with its corresponding
+source-edge line. This makes the resulting vertex figure planar by
+construction while retaining the source-edge correspondence. `t=0` is the
+degenerate figure at `P`; the rule's normal and reference plane remain part of
+the realization record so the geometric classification is not lost. The
+record's plane is stored as `[n, h]` for the absolute plane equation
+`n · x = h`; at `t=1`, `h = n · P + r`.
+
+The plane-first rules also need explicit failure behavior. A local or radial
+normal may be undefined, an incident edge line may be parallel to the chosen
+plane, or a polar reciprocal construction may be non-real or degenerate. These
+cases assert or return an explicitly documented failure; they do not trigger
+projection or topology repair.
+
 ## Parameters and intersections
 
 `t=0` is the source vertex. Other values describe signed movement along the
@@ -56,21 +98,21 @@ metric layer is `ps_vertex_figure_realize(...)` in
   and neighbor correspondence;
 - the source point, ordered neighbor points, signed requested `t`, and actual
   3D realization points;
-- the exact reference points at `t=1`;
-- a `t=1` plane `[normal, d]` when those reference points are planar, together
+  - the exact reference points at `t=1`;
+  - a `t=1` plane `[normal, h]` using the absolute equation `normal · x = h`
+    when those reference points are planar, together
   with the normal and `"planar"` status; otherwise it reports `"skew"` and
   leaves the normal and plane undefined.
 
 The implementation supports raw `edge_fraction`, fixed-distance
-`edge_intrinsic`, and its fixed-distance-one alias `unit_edge`. It does not
-infer a best-fit plane for skew points, project points onto a plane, or change
-topology. In particular, status is evaluated from the `t=1` reference loop,
-so `t=0` correctly produces coincident source points without losing the
-figure's geometric classification. Negative `t` is retained as a signed
-extension of each rule.
-
-The current cleanup exposes no centric, radial, or polar rule yet; those will
-return only after their definitions and reference planes are explicit.
+`edge_intrinsic`, its fixed-distance-one alias `unit_edge`, and the
+plane-first `centric` rule. It does not infer a best-fit plane for skew
+points, project points onto a plane, or change topology. In particular, status
+is evaluated from the `t=1` reference loop, so `t=0` correctly produces
+coincident source points without losing the figure's geometric classification.
+Negative `t` is retained as a signed extension of each rule. `radial` and
+`polar` remain future rules until their parent-centre and reciprocal-geometry
+inputs are explicit.
 
 ## Test fixtures
 

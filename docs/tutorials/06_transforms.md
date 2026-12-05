@@ -59,6 +59,14 @@ uses distance 1. Both retain actual 3D points and may produce skew
 valence-greater-than-3 caps. The mode can be overridden per vertex through
 `profile`.
 
+`cap_mode="centric"` is the first plane-first rule. It chooses a normal from
+the mean of the local unit-edge directions, chooses the `t=1` plane at the
+requested `reference_distance`, and intersects that plane with every incident
+edge line. Its cap is therefore planar when the local centre and all line
+intersections are defined; it does not add corrective faces. In all modes,
+`t` scales the selected reference realization from the source vertex, so
+`t=0` is the degenerate source point and `t=1` is the rule's reference figure.
+
 Truncation overlap checks use the realized distances along each source edge,
 not the raw `t` parameter. A crossing is retained as hyper-truncation only
 when both endpoint cuts lie beyond the edge midpoint; a mixed crossing is

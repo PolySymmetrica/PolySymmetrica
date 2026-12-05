@@ -108,7 +108,9 @@ module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 1, displ
 }
 
 CUBOID = ps_fixture_cuboid_4x1x2();
+CENTERED_DUAL = ps_fixture_cuboid_4x1x2_dual();
 DUAL = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
+CENTERED_DUAL_VERTEX = _first_vertex_of_valence(CENTERED_DUAL, 4);
 DUAL_VERTEX = _first_vertex_of_valence(DUAL, 4);
 REG_RENDER_ARGS_VERTEX_FIGURE = "--projection=o --camera=0,0,0,55,0,25,30 --render";
 
@@ -120,7 +122,13 @@ TESTS = [
     ["cuboid_edge_intrinsic_t0.4", CUBOID, 0, 0.4, "edge_intrinsic", 1, 1],
     ["cuboid_edge_intrinsic_t1", CUBOID, 0, 1, "edge_intrinsic", 1, 1],
     ["dual_unit_edge_t0.4", DUAL, DUAL_VERTEX, 0.4, "unit_edge", 1, 3],
-    ["dual_unit_edge_t1", DUAL, DUAL_VERTEX, 1, "unit_edge", 1, 3]
+    ["dual_unit_edge_t1", DUAL, DUAL_VERTEX, 1, "unit_edge", 1, 3],
+    ["cuboid_centric_t0.4", CUBOID, 0, 0.4, "centric", 1, 1],
+    ["cuboid_centric_t1", CUBOID, 0, 1, "centric", 1, 1],
+    ["centered_dual_centric_t0.4", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 0.4, "centric", 1, 3],
+    ["centered_dual_centric_t1", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 1, "centric", 1, 3],
+    ["dual_centric_t0.4", DUAL, DUAL_VERTEX, 0.4, "centric", 1, 3],
+    ["dual_centric_t1", DUAL, DUAL_VERTEX, 1, "centric", 1, 3]
 ];
 
 T_MAX = len(TESTS);

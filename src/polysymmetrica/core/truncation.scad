@@ -261,7 +261,7 @@ function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, c
             t=t_by_vert[vi],
             rule=cap_mode_by_vert[vi],
             eps=eps,
-            reference_distance=edge_intrinsic_distance
+            reference_distance=cap_mode_by_vert[vi] == "edge_intrinsic" ? edge_intrinsic_distance : 1
         ),
         cap_edges = ps_vertex_realization_edges_idx(realization),
         cap_points = ps_vertex_realization_points(realization)
@@ -448,7 +448,7 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 //   c = normalized truncation control mapped to `t` through the library default for this source poly; ignored when `t` is supplied.
 //   eps = geometric tolerance for zero-cut detection and transform construction.
 //   profile = optional vertex profile rows supporting `["t", value]`, `["c", value]`, and `["cap_mode", value]` overrides.
-//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`.
+//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`.
 //   cleanup = whether to run structural cleanup on the result.
 //   cleanup_eps = cleanup tolerance used when `cleanup=true`.
 //   selected_vertices = internal selective-operation vertex indices; omitted
