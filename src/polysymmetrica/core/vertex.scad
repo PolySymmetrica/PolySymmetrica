@@ -7,7 +7,7 @@
 // LibFile: polysymmetrica/core/vertex.scad
 use <funcs.scad>
 
-_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction", "edge_intrinsic", "unit_edge"];
+_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction", "edge_intrinsic", "unit_edge", "centric"];
 
 // Function: _ps_face_vertex_count()
 // Usage:
@@ -426,7 +426,8 @@ function ps_vertex_figure_cap_mode_is_valid(cap_mode) =
     is_string(cap_mode) && (
         cap_mode == "edge_fraction" ||
         cap_mode == "edge_intrinsic" ||
-        cap_mode == "unit_edge"
+        cap_mode == "unit_edge" ||
+        cap_mode == "centric"
     );
 
 function _ps_vertex_figure_cap_mode_ok(cap_mode) =
@@ -436,8 +437,9 @@ function _ps_vertex_figure_cap_mode_ok(cap_mode) =
 function _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t) =
     [for (p = neighbor_pts) vertex_pt + t * (p - vertex_pt)];
 
-function _ps_vertex_figure_fixed_distance_points(vertex_pt, neighbor_pts, t, distance, eps) =
+function _ps_vertex_figure_unit_directions(vertex_pt, neighbor_pts, eps) =
     let(
+        _neighbors_ok = assert(len(neighbor_pts) > 0, "vertex figure needs at least one neighbor"),
         directions = [
             for (neighbor_pt = neighbor_pts)
                 let(direction = neighbor_pt - vertex_pt)
@@ -445,7 +447,53 @@ function _ps_vertex_figure_fixed_distance_points(vertex_pt, neighbor_pts, t, dis
                 v_norm(direction)
         ]
     )
+    directions;
+
+// Function: ps_vertex_figure_centric_normal()
+// Usage:
+//   normal = ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps=1e-8);
+// Description:
+//   Return the unit normal for Inchbald's centric plane: the direction from
+//   the source vertex to the mean of the unit-edge directions of its local
+//   vertex figure.
+// Arguments:
+//   vertex_pt = source vertex point
+//   neighbor_pts = cyclic adjacent vertex points
+//   eps = positive validation tolerance
+function ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps=1e-8) =
+    let(
+        _vertex_pt_ok = assert(len(vertex_pt) == 3, "vertex_pt must be a 3D point"),
+        _eps_ok = assert(eps > 0, "eps must be positive"),
+        directions = _ps_vertex_figure_unit_directions(vertex_pt, neighbor_pts, eps),
+        center = [
+            ps_sum([for (direction = directions) direction[0]]) / len(directions),
+            ps_sum([for (direction = directions) direction[1]]) / len(directions),
+            ps_sum([for (direction = directions) direction[2]]) / len(directions)
+        ],
+        _center_ok = assert(norm(center) > eps, "centric vertex figure has no defined centre")
+    )
+    v_norm(center);
+
+function _ps_vertex_figure_fixed_distance_points(vertex_pt, neighbor_pts, t, distance, eps) =
+    let(directions = _ps_vertex_figure_unit_directions(vertex_pt, neighbor_pts, eps))
     [for (direction = directions) vertex_pt + t * distance * direction];
+
+function _ps_vertex_figure_plane_points(vertex_pt, neighbor_pts, t, normal, distance, eps) =
+    let(
+        _distance_ok = assert(is_num(distance) && distance > 0, "reference_distance must be positive"),
+        directions = _ps_vertex_figure_unit_directions(vertex_pt, neighbor_pts, eps)
+    )
+    [
+        for (direction = directions)
+            let(
+                denominator = v_dot(normal, direction),
+                _denominator_ok = assert(
+                    abs(denominator) > eps,
+                    "centric plane is parallel to an incident edge line"
+                )
+            )
+            vertex_pt + t * distance / denominator * direction
+    ];
 
 // Function: ps_vertex_figure_points_from_raw()
 // Usage:
@@ -474,18 +522,20 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 //   result = ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, t,
 //       cap_mode="edge_fraction", eps=1e-8, reference_distance=1);
 // Description:
-//   Return the raw edge-dependent fractional realization of a vertex figure.
-//   The same fraction is used along each incident finite edge, so the result
-//   may be skew for an irregular vertex.
+//   Return a metric realization of a vertex figure. Edge-dependent rules use
+//   independent points on the incident edge rays and may be skew. The
+//   `centric` rule chooses a plane normal from the local vertex-figure centre
+//   and intersects that plane with the incident edge lines.
 //   .
-//   - Returns: ordered 3D points at fraction `t` along the incident edges
+//   - Returns: ordered 3D points at realization parameter `t`
 // Arguments:
 //   vertex_pt = source vertex point
 //   neighbor_pts = cyclic adjacent vertex points
-//   t = signed edge fraction measured from `vertex_pt` towards each neighbor
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
+//   t = signed realization parameter measured from `vertex_pt`; for edge-based
+//       rules this is a fraction of the selected edge distance
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
 //   eps = positive validation tolerance
-//   reference_distance = positive edge distance used by `"edge_intrinsic"`; `"unit_edge"` uses 1
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`; `"unit_edge"` uses 1
 function ps_vertex_figure_points_from_neighbors(
     vertex_pt,
     neighbor_pts,
@@ -499,11 +549,21 @@ function ps_vertex_figure_points_from_neighbors(
         _mode_ok = _ps_vertex_figure_cap_mode_ok(cap_mode),
         _eps_ok = assert(eps > 0, "eps must be positive"),
         _distance_ok = assert(
-            cap_mode != "edge_intrinsic" || (is_num(reference_distance) && reference_distance > 0),
-            "reference_distance must be positive for edge_intrinsic"
+            (cap_mode != "edge_intrinsic" && cap_mode != "centric")
+                || (is_num(reference_distance) && reference_distance > 0),
+            "reference_distance must be positive for edge_intrinsic or centric"
         )
     )
-    (cap_mode == "edge_fraction")
+    (cap_mode == "centric")
+        ? _ps_vertex_figure_plane_points(
+            vertex_pt,
+            neighbor_pts,
+            t,
+            ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps),
+            reference_distance,
+            eps
+        )
+        : (cap_mode == "edge_fraction")
         ? _ps_vertex_figure_raw_points(vertex_pt, neighbor_pts, t)
         : _ps_vertex_figure_fixed_distance_points(
             vertex_pt,
@@ -524,10 +584,10 @@ function ps_vertex_figure_points_from_neighbors(
 //   - Returns: ordered local 3D points at fraction `t`
 // Arguments:
 //   neighbor_pts_local = cyclic adjacent points in vertex-local coordinates
-//   t = signed edge fraction measured from the local origin
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
+//   t = signed realization parameter measured from the local origin
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
 //   eps = positive validation tolerance
-//   reference_distance = positive edge distance used by `"edge_intrinsic"`; `"unit_edge"` uses 1
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`; `"unit_edge"` uses 1
 function ps_vertex_figure_points_local(
     neighbor_pts_local,
     t=undef,
@@ -553,10 +613,10 @@ function ps_vertex_figure_points_local(
 //   The helper reads the current `$ps_*` vertex-placement metadata and asserts
 //   that the selected vertex exposes a closed simple vertex figure.
 //   .
-//   - Returns: ordered local 3D points at fraction `t`
+//   - Returns: ordered local 3D points at realization parameter `t`
 // Arguments:
-//   t = signed edge fraction measured from the current vertex
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
+//   t = signed realization parameter measured from the current vertex
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
 //   eps = positive validation tolerance
 //   vertex_figure = current abstract vertex figure; defaults to `$ps_vertex_figure`
 //   neighbor_pts_local = current neighbor points; defaults to `$ps_vertex_neighbor_pts_local`
@@ -586,8 +646,8 @@ function ps_current_vertex_figure_points(
 // Arguments:
 //   poly = source poly descriptor
 //   vertex_idx = source vertex index
-//   t = signed edge fraction measured from the source vertex
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
+//   t = signed realization parameter measured from the source vertex
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
 //   edges = optional precomputed edge list
 //   edge_faces = optional precomputed edge-face table; retained for vertex-figure lookup
 //   eps = positive validation tolerance

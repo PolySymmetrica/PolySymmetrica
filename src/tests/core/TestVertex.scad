@@ -65,12 +65,12 @@ function _first_vertex_figure_of_valence(poly, valence) =
 module test_ps_vertex_figure_cap_modes__recognizes_supported_modes() {
     modes = ps_vertex_figure_cap_modes();
 
-    assert_int_eq(len(modes), 3, "cap mode count");
+    assert_int_eq(len(modes), 4, "cap mode count");
     assert(ps_vertex_figure_cap_mode_is_valid("edge_fraction"), "edge_fraction should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("edge_intrinsic"), "edge_intrinsic should be valid");
     assert(ps_vertex_figure_cap_mode_is_valid("unit_edge"), "unit_edge should be valid");
+    assert(ps_vertex_figure_cap_mode_is_valid("centric"), "centric should be valid");
     assert(!ps_vertex_figure_cap_mode_is_valid("planar_edge_fraction"), "planar_edge_fraction should be removed");
-    assert(!ps_vertex_figure_cap_mode_is_valid("centric"), "centric should be removed until redefined");
     assert(!ps_vertex_figure_cap_mode_is_valid("poly_centroidal"), "poly_centroidal should be removed");
     assert(!ps_vertex_figure_cap_mode_is_valid("bogus"), "bogus cap mode should be rejected");
 }
@@ -148,6 +148,40 @@ module test_ps_vertex_figure_realize__unit_edge_is_fixed_at_one() {
 
     assert(ps_vertex_realization_rule(realization) == "unit_edge", "unit-edge rule identity");
     assert(max([for (distance = distances) abs(distance - 1)]) <= EPS, "unit-edge reference distance");
+}
+
+module test_ps_vertex_figure_realize__centric_chooses_a_planar_reference_plane() {
+    p = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
+    vi = _first_vertex_figure_of_valence(p, 4);
+    verts = poly_verts(p);
+    fig = ps_vertex_figure(p, vi);
+    neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
+    vertex_pt = verts[vi];
+    realization = ps_vertex_figure_realize(
+        fig,
+        vertex_pt,
+        neighbors,
+        t=0.4,
+        rule="centric",
+        reference_distance=2
+    );
+    normal = ps_vertex_realization_normal(realization);
+    plane = ps_vertex_realization_t1_plane(realization);
+    points = ps_vertex_realization_points(realization);
+    t1_points = ps_vertex_realization_t1_points(realization);
+
+    assert(ps_vertex_realization_status(realization) == "planar", "centric realization should be planar by construction");
+    assert(_points_max_diff([normal], [ps_vertex_figure_centric_normal(vertex_pt, neighbors)]) <= EPS, "centric normal should come from the local figure centre");
+    assert(max([for (point = t1_points) abs(v_dot(normal, point) - plane[1])]) <= EPS, "centric t=1 points should lie on the selected plane");
+    assert(max([for (point = points) abs(v_dot(normal, point) - (v_dot(normal, vertex_pt) + 0.8))]) <= EPS, "centric t points should lie on the scaled plane");
+    assert(
+        max([
+            for (i = [0:1:len(neighbors)-1])
+                let(lambda = _ray_lambda(vertex_pt, neighbors[i], points[i]))
+                norm(points[i] - (vertex_pt + lambda * (neighbors[i] - vertex_pt)))
+        ]) <= EPS,
+        "centric points should retain source-edge correspondence"
+    );
 }
 
 function _count_near(values, target, eps=EPS) =
@@ -326,6 +360,7 @@ module run_TestVertex() {
     test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_valence4();
     test_ps_vertex_figure_realize__edge_intrinsic_uses_fixed_reference_distance();
     test_ps_vertex_figure_realize__unit_edge_is_fixed_at_one();
+    test_ps_vertex_figure_realize__centric_chooses_a_planar_reference_plane();
     test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
     test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
     test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar();

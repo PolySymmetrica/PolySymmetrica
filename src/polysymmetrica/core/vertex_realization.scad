@@ -53,8 +53,9 @@ function _ps_vertex_realization_t1_plane(points, eps) =
 //   places each point at `vertex_pt + t * (neighbor - vertex_pt)`.
 //
 //   `t=0` is the source vertex.  The record's reference points are always the
-//   points at `t=1`, and its reference plane is derived from those points when
-//   they are planar.  A skew reference loop is reported as skew; it is never
+//   points at `t=1`; edge-based rules derive their reference plane from those
+//   points when they are planar, while plane-first rules retain their selected
+//   plane explicitly.  A skew reference loop is reported as skew; it is never
 //   projected or repaired by adding topology.
 //   .
 //   - Returns: private-layout realization record; use the accessors below
@@ -62,11 +63,11 @@ function _ps_vertex_realization_t1_plane(points, eps) =
 //   vertex_figure = abstract figure from `ps_vertex_figure(...)`
 //   vertex_pt = source vertex point
 //   neighbor_pts = ordered points corresponding to the figure's neighbours
-//   t = signed distance fraction from the source vertex; `t=1` is the
-//       whole-edge reference
-//   rule = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, or `"unit_edge"`
+//   t = signed realization parameter from the source vertex; `t=1` is the
+//       rule-specific reference realization
+//   rule = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
 //   eps = positive tolerance used to classify the `t=1` loop
-//   reference_distance = positive edge distance used by `"edge_intrinsic"`; `"unit_edge"` uses 1
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`; `"unit_edge"` uses 1
 function ps_vertex_figure_realize(
     vertex_figure,
     vertex_pt,
@@ -88,6 +89,9 @@ function ps_vertex_figure_realize(
             len(neighbors_idx) == len(neighbor_pts),
             str("neighbor_pts length must match vertex figure valence: ", len(neighbors_idx), " != ", len(neighbor_pts))
         ),
+        centric_normal = rule == "centric"
+            ? ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps)
+            : undef,
         reference_points = ps_vertex_figure_points_from_neighbors(
             vertex_pt,
             neighbor_pts,
@@ -97,7 +101,9 @@ function ps_vertex_figure_realize(
             reference_distance=reference_distance
         ),
         points = [for (reference_point = reference_points) vertex_pt + t * (reference_point - vertex_pt)],
-        t1_plane = _ps_vertex_realization_t1_plane(reference_points, eps),
+        t1_plane = rule == "centric"
+            ? [centric_normal, v_dot(centric_normal, vertex_pt) + reference_distance]
+            : _ps_vertex_realization_t1_plane(reference_points, eps),
         status = is_undef(t1_plane) ? "skew" : "planar",
         normal = is_undef(t1_plane) ? undef : t1_plane[0]
     )

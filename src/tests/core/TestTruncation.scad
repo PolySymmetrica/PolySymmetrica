@@ -338,6 +338,17 @@ module test_poly_truncate__off_center_dual_retains_skew_quadrilateral_cap() {
     assert(_ps_face_planarity_err(poly_verts(q), cap) > 1e-4, "raw off-centre dual cap should remain visibly skew");
 }
 
+module test_poly_truncate__centric_cuboid_cap_is_planar() {
+    p = ps_fixture_cuboid_4x1x2();
+    vi = 0;
+    q = poly_truncate(p, t=0.4, cap_mode="centric");
+    cap = poly_faces(q)[len(poly_faces(p)) + vi];
+
+    assert_int_eq(len(cap), 3, "centric cuboid cap should remain triangular");
+    assert_int_eq(len(poly_faces(q)), len(poly_faces(p)) + len(poly_verts(p)), "centric cuboid truncation should preserve face-cycle topology");
+    assert(_ps_face_planarity_err(poly_verts(q), cap) <= 1e-7, "centric cuboid cap should be planar");
+}
+
 module test_poly_truncate__cap_points_match_realization_record() {
     p = _irregular_valence4_bipyramid();
     verts = poly_verts(p);
@@ -1074,6 +1085,7 @@ module run_TestTruncation() {
     test_poly_truncate__star_antiprism_keeps_star_ok_output();
     test_poly_truncate__cap_mode_profile_overrides_by_vertex();
     test_poly_truncate__off_center_dual_retains_skew_quadrilateral_cap();
+    test_poly_truncate__centric_cuboid_cap_is_planar();
     test_poly_truncate__cap_points_match_realization_record();
     test_poly_rectify__star_prism_keeps_star_ok_output();
     test_poly_cantitruncate__tetra_counts();
