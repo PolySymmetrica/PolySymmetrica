@@ -51,7 +51,7 @@ module _figure_beam(a, b, r = 0.20, color_name = "black") {
             }
 }
 
-module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 9) {
+module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 1, display_scale = 1) {
     neighbors = [for (p = _figure_neighbors(poly, vi)) p * scale];
     fig = let(
         edges = poly_edges(poly),
@@ -65,53 +65,62 @@ module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 9) {
         rule = rule,
         reference_distance = reference_distance
     );
-    reference_points = ps_vertex_realization_t1_points(realization);
-    actual_points = ps_vertex_realization_points(realization);
+    reference_points = [
+        for (point = ps_vertex_realization_t1_points(realization)) point * display_scale
+    ];
+    actual_points = [
+        for (point = ps_vertex_realization_points(realization)) point * display_scale
+    ];
 
     // The black rays make the edge-fraction rule explicit: gold is t=1 and
     // tomato is the requested t on those same incident edge lines.
     for (i = [0:1:len(reference_points)-1]) {
-        _figure_beam([0, 0, 0], reference_points[i], 0.16);
+        _figure_beam([0, 0, 0], reference_points[i], 0.10);
         color("gold")
             translate(reference_points[i])
-                sphere(r = 0.42, $fn = 16);
+                sphere(r = 0.32, $fn = 16);
         color("tomato")
             translate(actual_points[i])
-                sphere(r = 0.55, $fn = 16);
+                sphere(r = 0.42, $fn = 16);
     }
 
     for (i = [0:1:len(actual_points)-1])
         _figure_beam(
             actual_points[i],
             actual_points[(i + 1) % len(actual_points)],
-            0.28,
+            0.16,
             "tomato"
         );
 
     color("white")
-        sphere(r = 0.72, $fn = 18);
+        sphere(r = 0.55, $fn = 18);
 
     if (ps_vertex_realization_status(realization) == "planar") {
         normal = ps_vertex_realization_normal(realization);
         center = _points_centroid(actual_points);
-        _figure_beam(center - normal * 5, center + normal * 5, 0.24, "limegreen");
+        _figure_beam(
+            center - normal * 2.5 * display_scale,
+            center + normal * 2.5 * display_scale,
+            0.14,
+            "limegreen"
+        );
     }
 }
 
 CUBOID = ps_fixture_cuboid_4x1x2();
 DUAL = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
 DUAL_VERTEX = _first_vertex_of_valence(DUAL, 4);
-REG_RENDER_ARGS_VERTEX_FIGURE = "--projection=o --camera=0,0,0,55,0,25,120 --render";
+REG_RENDER_ARGS_VERTEX_FIGURE = "--projection=o --camera=0,0,0,55,0,25,30 --render";
 
 TESTS = [
-    ["cuboid_t0.4", CUBOID, 0, 0.4, "edge_fraction", 1],
-    ["cuboid_t1", CUBOID, 0, 1, "edge_fraction", 1],
-    ["dual_t0.4_skew", DUAL, DUAL_VERTEX, 0.4, "edge_fraction", 1],
-    ["dual_t1_skew", DUAL, DUAL_VERTEX, 1, "edge_fraction", 1],
-    ["cuboid_edge_intrinsic_t0.4", CUBOID, 0, 0.4, "edge_intrinsic", 1],
-    ["cuboid_edge_intrinsic_t1", CUBOID, 0, 1, "edge_intrinsic", 1],
-    ["dual_unit_edge_t0.4", DUAL, DUAL_VERTEX, 0.4, "unit_edge", 1],
-    ["dual_unit_edge_t1", DUAL, DUAL_VERTEX, 1, "unit_edge", 1]
+    ["cuboid_t0.4", CUBOID, 0, 0.4, "edge_fraction", 1, 1],
+    ["cuboid_t1", CUBOID, 0, 1, "edge_fraction", 1, 1],
+    ["dual_t0.4_skew", DUAL, DUAL_VERTEX, 0.4, "edge_fraction", 1, 3],
+    ["dual_t1_skew", DUAL, DUAL_VERTEX, 1, "edge_fraction", 1, 3],
+    ["cuboid_edge_intrinsic_t0.4", CUBOID, 0, 0.4, "edge_intrinsic", 1, 1],
+    ["cuboid_edge_intrinsic_t1", CUBOID, 0, 1, "edge_intrinsic", 1, 1],
+    ["dual_unit_edge_t0.4", DUAL, DUAL_VERTEX, 0.4, "unit_edge", 1, 3],
+    ["dual_unit_edge_t1", DUAL, DUAL_VERTEX, 1, "unit_edge", 1, 3]
 ];
 
 T_MAX = len(TESTS);
@@ -124,6 +133,6 @@ if (REG_LIST) {
     reg_list_tests(TESTS, render_args = REG_RENDER_ARGS_VERTEX_FIGURE);
 } else {
     spec = TESTS[T];
-    _figure_probe(spec[1], spec[2], spec[3], spec[4], spec[5]);
+    _figure_probe(spec[1], spec[2], spec[3], spec[4], spec[5], display_scale = spec[6]);
     reg_panel_label(str("vertex figure ", spec[0]), y = -34, z = -18);
 }
