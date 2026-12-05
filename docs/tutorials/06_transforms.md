@@ -67,6 +67,13 @@ intersections are defined; it does not add corrective faces. In all modes,
 `t` scales the selected reference realization from the source vertex, so
 `t=0` is the degenerate source point and `t=1` is the rule's reference figure.
 
+`cap_mode="radial"` is the dependent plane-first counterpart. It requires an
+explicit parent-polyhedron centre, chooses the normal along the line from the
+source vertex toward that centre, and applies the same plane/intersection
+construction. It is deliberately distinct from `centric`: on an elongated or
+otherwise asymmetric polyhedron, the parent-centre radial and local figure
+centre directions need not agree.
+
 Truncation overlap checks use the realized distances along each source edge,
 not the raw `t` parameter. A crossing is retained as hyper-truncation only
 when both endpoint cuts lie beyond the edge midpoint; a mixed crossing is

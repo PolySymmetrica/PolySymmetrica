@@ -41,6 +41,19 @@ incident edge line. Its `reference_distance` is the distance at `t=1`; `t`
 scales that reference figure from the source vertex. `unit_edge` is the fixed
 distance-one special case. Neither rule projects or planarizes a skew result.
 
+The `radial` rule is dependent on an explicit parent-polyhedron centre. Its
+normal is the centre-to-vertex radial line, oriented from the source vertex
+toward the parent centre so positive `t` moves into the parent solid. At
+`t=1`, the plane is one `reference_distance` from the source vertex along that
+normal, and every incident edge line is intersected with that plane. The
+parent centre is retained in the realization record; it is never inferred from
+the local vertex figure. A source vertex coincident with the supplied centre
+therefore fails clearly rather than falling back to centric or raw geometry.
+If the radial line happens to coincide with an incident edge, that is valid:
+the selected plane intersects that aligned edge at its signed reference
+distance. A line perpendicular to the selected plane is the actual geometric
+failure, and is rejected explicitly.
+
 ## Planarity contract
 
 Planarity is not implied merely by choosing a named non-raw rule. The crucial
@@ -106,13 +119,13 @@ metric layer is `ps_vertex_figure_realize(...)` in
 
 The implementation supports raw `edge_fraction`, fixed-distance
 `edge_intrinsic`, its fixed-distance-one alias `unit_edge`, and the
-plane-first `centric` rule. It does not infer a best-fit plane for skew
+plane-first `centric` and `radial` rules. The radial rule requires an explicit
+parent-polyhedron centre. It does not infer a best-fit plane for skew
 points, project points onto a plane, or change topology. In particular, status
 is evaluated from the `t=1` reference loop, so `t=0` correctly produces
 coincident source points without losing the figure's geometric classification.
-Negative `t` is retained as a signed extension of each rule. `radial` and
-`polar` remain future rules until their parent-centre and reciprocal-geometry
-inputs are explicit.
+Negative `t` is retained as a signed extension of each rule. `polar` remains a
+future rule until its reciprocal-geometry input is explicit.
 
 ## Test fixtures
 

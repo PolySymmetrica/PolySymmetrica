@@ -349,12 +349,35 @@ module test_poly_truncate__centric_cuboid_cap_is_planar() {
     assert(_ps_face_planarity_err(poly_verts(q), cap) <= 1e-7, "centric cuboid cap should be planar");
 }
 
+module test_poly_truncate__radial_cuboid_caps_are_planar() {
+    p = ps_fixture_cuboid_4x1x2();
+    q = poly_truncate(p, t=0.4, cap_mode="radial");
+    faces0 = poly_faces(p);
+    verts0 = poly_verts(p);
+    cap = poly_faces(q)[len(faces0)];
+    center = _ps_poly_mid_center(verts0, faces0);
+    vertex_pt = verts0[0];
+    radial_normal = ps_vertex_figure_radial_normal(vertex_pt, center);
+
+    assert_int_eq(len(cap), 3, "radial cuboid cap should remain triangular");
+    assert_int_eq(len(poly_faces(q)), len(faces0) + len(verts0), "radial cuboid truncation should preserve face-cycle topology");
+    assert(_ps_face_planarity_err(poly_verts(q), cap) <= 1e-7, "radial cuboid cap should be planar");
+    cap_points = [for (i = cap) poly_verts(q)[i]];
+    cap_plane_values = [for (point = cap_points) v_dot(radial_normal, point)];
+    assert(max(cap_plane_values) - min(cap_plane_values) <= 1e-7, "radial cuboid cap should use a parent-centre-oriented plane");
+    assert(
+        abs(abs(v_dot(radial_normal, ps_face_normal(poly_verts(q), cap))) - 1) <= 1e-7,
+        "radial cuboid cap normal should follow the parent-centre radial"
+    );
+}
+
 module test_poly_truncate__cap_points_match_realization_record() {
     p = _irregular_valence4_bipyramid();
     verts = poly_verts(p);
     edges = _ps_edges_from_faces(poly_faces(p));
     edge_faces = ps_edge_faces_table(poly_faces(p), edges);
     poly0 = p;
+    parent_center = _ps_poly_mid_center(poly_verts(poly0), poly_faces(poly0));
     modes = ps_vertex_figure_cap_modes();
 
     for (mode = modes) {
@@ -365,14 +388,24 @@ module test_poly_truncate__cap_points_match_realization_record() {
             poly0,
             edge_faces,
             [for (vi = [0:1:len(verts)-1]) mode],
-            EPS
+            EPS,
+            1,
+            parent_center
         );
         fig = ps_vertex_figure(poly0, 0, edges, edge_faces);
         cap_edges = ps_vertex_figure_edges_idx(fig);
         actual = [for (ei = cap_edges) actual_by_edge[ei][edges[ei][0] == 0 ? 0 : 1]];
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig);
         neighbors = [for (ni = neighbors_idx) verts[ni]];
-        realization = ps_vertex_figure_realize(fig, verts[0], neighbors, t=0.22, rule=mode, eps=EPS);
+        realization = ps_vertex_figure_realize(
+            fig,
+            verts[0],
+            neighbors,
+            t=0.22,
+            rule=mode,
+            eps=EPS,
+            parent_center=parent_center
+        );
         expected = ps_vertex_realization_points(realization);
 
         assert(
@@ -1086,6 +1119,7 @@ module run_TestTruncation() {
     test_poly_truncate__cap_mode_profile_overrides_by_vertex();
     test_poly_truncate__off_center_dual_retains_skew_quadrilateral_cap();
     test_poly_truncate__centric_cuboid_cap_is_planar();
+    test_poly_truncate__radial_cuboid_caps_are_planar();
     test_poly_truncate__cap_points_match_realization_record();
     test_poly_rectify__star_prism_keeps_star_ok_output();
     test_poly_cantitruncate__tetra_counts();

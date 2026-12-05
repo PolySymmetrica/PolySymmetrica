@@ -7,7 +7,7 @@
 // LibFile: polysymmetrica/core/vertex.scad
 use <funcs.scad>
 
-_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction", "edge_intrinsic", "unit_edge", "centric"];
+_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction", "edge_intrinsic", "unit_edge", "centric", "radial"];
 
 // Function: _ps_face_vertex_count()
 // Usage:
@@ -427,7 +427,8 @@ function ps_vertex_figure_cap_mode_is_valid(cap_mode) =
         cap_mode == "edge_fraction" ||
         cap_mode == "edge_intrinsic" ||
         cap_mode == "unit_edge" ||
-        cap_mode == "centric"
+        cap_mode == "centric" ||
+        cap_mode == "radial"
     );
 
 function _ps_vertex_figure_cap_mode_ok(cap_mode) =
@@ -474,6 +475,30 @@ function ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps=1e-8) =
     )
     v_norm(center);
 
+// Function: ps_vertex_figure_radial_normal()
+// Usage:
+//   normal = ps_vertex_figure_radial_normal(vertex_pt, parent_center, eps=1e-8);
+// Description:
+//   Return the inward-oriented radial unit normal for a dependent vertex
+//   figure. The radial line joins the parent-polyhedron centre to the source
+//   vertex; its sign is chosen from the source vertex toward the parent centre
+//   so positive reference distances cut into the source polyhedron.
+// Arguments:
+//   vertex_pt = source vertex point
+//   parent_center = explicit centre of the parent polyhedron
+//   eps = positive validation tolerance
+function ps_vertex_figure_radial_normal(vertex_pt, parent_center, eps=1e-8) =
+    let(
+        _vertex_pt_ok = assert(len(vertex_pt) == 3, "vertex_pt must be a 3D point"),
+        _parent_center_ok = is_undef(parent_center)
+            ? assert(false, "parent_center is required for the radial rule")
+            : assert(len(parent_center) == 3, "parent_center must be a 3D point"),
+        _eps_ok = assert(eps > 0, "eps must be positive"),
+        radial = parent_center - vertex_pt,
+        _radial_ok = assert(norm(radial) > eps, "radial vertex figure has no defined centre-to-vertex line")
+    )
+    v_norm(radial);
+
 function _ps_vertex_figure_fixed_distance_points(vertex_pt, neighbor_pts, t, distance, eps) =
     let(directions = _ps_vertex_figure_unit_directions(vertex_pt, neighbor_pts, eps))
     [for (direction = directions) vertex_pt + t * distance * direction];
@@ -489,7 +514,7 @@ function _ps_vertex_figure_plane_points(vertex_pt, neighbor_pts, t, normal, dist
                 denominator = v_dot(normal, direction),
                 _denominator_ok = assert(
                     abs(denominator) > eps,
-                    "centric plane is parallel to an incident edge line"
+                    "selected vertex-figure plane is parallel to an incident edge line"
                 )
             )
             vertex_pt + t * distance / denominator * direction
@@ -524,8 +549,9 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 // Description:
 //   Return a metric realization of a vertex figure. Edge-dependent rules use
 //   independent points on the incident edge rays and may be skew. The
-//   `centric` rule chooses a plane normal from the local vertex-figure centre
-//   and intersects that plane with the incident edge lines.
+//   `centric` chooses a plane normal from the local vertex-figure centre, and
+//   `radial` chooses it from the explicit parent-centre-to-vertex line. Both
+//   rules intersect that plane with the incident edge lines.
 //   .
 //   - Returns: ordered 3D points at realization parameter `t`
 // Arguments:
@@ -533,33 +559,43 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 //   neighbor_pts = cyclic adjacent vertex points
 //   t = signed realization parameter measured from `vertex_pt`; for edge-based
 //       rules this is a fraction of the selected edge distance
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
 //   eps = positive validation tolerance
-//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`; `"unit_edge"` uses 1
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`/`"radial"`; `"unit_edge"` uses 1
+//   parent_center = explicit parent-polyhedron centre required by `"radial"`
 function ps_vertex_figure_points_from_neighbors(
     vertex_pt,
     neighbor_pts,
     t=undef,
     cap_mode="edge_fraction",
     eps=1e-8,
-    reference_distance=1
+    reference_distance=1,
+    parent_center=undef
 ) =
     let(
         _t_ok = assert(!is_undef(t), "ps_vertex_figure_points_from_neighbors: t is required"),
         _mode_ok = _ps_vertex_figure_cap_mode_ok(cap_mode),
         _eps_ok = assert(eps > 0, "eps must be positive"),
         _distance_ok = assert(
-            (cap_mode != "edge_intrinsic" && cap_mode != "centric")
+            (cap_mode != "edge_intrinsic" && cap_mode != "centric" && cap_mode != "radial")
                 || (is_num(reference_distance) && reference_distance > 0),
-            "reference_distance must be positive for edge_intrinsic or centric"
-        )
+            "reference_distance must be positive for edge_intrinsic, centric, or radial"
+        ),
+        _parent_center_ok = cap_mode == "radial"
+            ? assert(!is_undef(parent_center), "parent_center is required for the radial rule")
+            : 0,
+        normal = cap_mode == "centric"
+            ? ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps)
+            : cap_mode == "radial"
+            ? ps_vertex_figure_radial_normal(vertex_pt, parent_center, eps)
+            : undef
     )
-    (cap_mode == "centric")
+    (cap_mode == "centric" || cap_mode == "radial")
         ? _ps_vertex_figure_plane_points(
             vertex_pt,
             neighbor_pts,
             t,
-            ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps),
+            normal,
             reference_distance,
             eps
         )
@@ -585,15 +621,17 @@ function ps_vertex_figure_points_from_neighbors(
 // Arguments:
 //   neighbor_pts_local = cyclic adjacent points in vertex-local coordinates
 //   t = signed realization parameter measured from the local origin
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
 //   eps = positive validation tolerance
-//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`; `"unit_edge"` uses 1
+//   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`/`"radial"`; `"unit_edge"` uses 1
+//   parent_center = explicit parent-polyhedron centre in local coordinates, required by `"radial"`
 function ps_vertex_figure_points_local(
     neighbor_pts_local,
     t=undef,
     cap_mode="edge_fraction",
     eps=1e-8,
-    reference_distance=1
+    reference_distance=1,
+    parent_center=undef
 ) =
     ps_vertex_figure_points_from_neighbors(
         [0, 0, 0],
@@ -601,7 +639,8 @@ function ps_vertex_figure_points_local(
         t,
         cap_mode,
         eps,
-        reference_distance
+        reference_distance,
+        parent_center
     );
 
 // Function: ps_current_vertex_figure_points()
@@ -616,23 +655,25 @@ function ps_vertex_figure_points_local(
 //   - Returns: ordered local 3D points at realization parameter `t`
 // Arguments:
 //   t = signed realization parameter measured from the current vertex
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
 //   eps = positive validation tolerance
 //   vertex_figure = current abstract vertex figure; defaults to `$ps_vertex_figure`
 //   neighbor_pts_local = current neighbor points; defaults to `$ps_vertex_neighbor_pts_local`
+//   parent_center = explicit parent-polyhedron centre in local coordinates, required by `"radial"`
 function ps_current_vertex_figure_points(
     t=undef,
     cap_mode="edge_fraction",
     eps=1e-8,
     vertex_figure=$ps_vertex_figure,
     neighbor_pts_local=$ps_vertex_neighbor_pts_local,
-    reference_distance=1
+    reference_distance=1,
+    parent_center=undef
 ) =
     let(
         _fig_ok = assert(!is_undef(vertex_figure), "ps_current_vertex_figure_points: current vertex has no closed simple vertex figure"),
         _pts_ok = assert(!is_undef(neighbor_pts_local), "ps_current_vertex_figure_points: neighbor_pts_local is undefined")
     )
-    ps_vertex_figure_points_local(neighbor_pts_local, t, cap_mode, eps, reference_distance);
+    ps_vertex_figure_points_local(neighbor_pts_local, t, cap_mode, eps, reference_distance, parent_center);
 
 // Function: ps_vertex_figure_points()
 // Usage:
@@ -647,10 +688,11 @@ function ps_current_vertex_figure_points(
 //   poly = source poly descriptor
 //   vertex_idx = source vertex index
 //   t = signed realization parameter measured from the source vertex
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, or `"centric"`
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
 //   edges = optional precomputed edge list
 //   edge_faces = optional precomputed edge-face table; retained for vertex-figure lookup
 //   eps = positive validation tolerance
+//   parent_center = explicit parent-polyhedron centre required by `"radial"`
 function ps_vertex_figure_points(
     poly,
     vertex_idx,
@@ -659,7 +701,8 @@ function ps_vertex_figure_points(
     edges=undef,
     edge_faces=undef,
     eps=1e-8,
-    reference_distance=1
+    reference_distance=1,
+    parent_center=undef
 ) =
     let(
         verts = poly_verts(poly),
@@ -674,5 +717,6 @@ function ps_vertex_figure_points(
         t,
         cap_mode,
         eps,
-        reference_distance
+        reference_distance,
+        parent_center
     );
