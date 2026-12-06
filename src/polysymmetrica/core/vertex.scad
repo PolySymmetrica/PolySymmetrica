@@ -411,7 +411,11 @@ function ps_vertex_figure_neighbors_idx(fig) = fig[3];
 // Usage:
 //   result = ps_vertex_figure_cap_modes();
 // Description:
-//   Return the currently supported vertex-figure realization rules.
+//   Return the currently supported vertex-figure realization rules. The public
+//   `cap_mode` spelling selects geometry only: it does not select topology or
+//   add corrective faces. The rules use Inchbald's intrinsic, dependent, and
+//   polar vocabulary where applicable; `edge_fraction` is the project's raw
+//   edge-dependent fractional rule.
 //   .
 //   - Returns: list containing the supported realization rules
 function ps_vertex_figure_cap_modes() = _PS_VERTEX_FIGURE_CAP_MODES;
@@ -604,12 +608,14 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 //   result = ps_vertex_figure_points_from_neighbors(vertex_pt, neighbor_pts, t,
 //       cap_mode="edge_fraction", eps=1e-8, reference_distance=1);
 // Description:
-//   Return a metric realization of a vertex figure. Edge-dependent rules use
-//   independent points on the incident edge rays and may be skew. The
-//   `centric` chooses a plane normal from the local vertex-figure centre,
-//   `radial` chooses it from the explicit parent-centre-to-vertex line, and
-//   `polar` uses an explicit reciprocal polar plane. These rules intersect
-//   that plane with the incident edge lines.
+//   Return a metric realization of a vertex figure. `t=0` is the source
+//   vertex and `t=1` is the rule's reference figure. Edge-dependent rules use
+//   independent points on the incident edge rays and may be skew. `centric`
+//   chooses a plane normal from the local vertex-figure centre, `radial`
+//   chooses one from the explicit parent-centre-to-vertex line, and `polar`
+//   uses an explicit reciprocal polar plane. Plane-first rules intersect that
+//   plane with the incident edge lines and are planar when defined. No rule
+//   projects points or changes topology to repair a skew result.
 //   .
 //   - Returns: ordered 3D points at realization parameter `t`
 // Arguments:
@@ -763,10 +769,12 @@ function ps_current_vertex_figure_points(
 //   result = ps_vertex_figure_points(poly, vertex_idx, t, cap_mode, edges,
 //       edge_faces, eps);
 // Description:
-//   Return one source vertex's raw edge-dependent fractional realization in
-//   source-poly coordinates.
+//   Return one source vertex's metric realization in source-poly coordinates.
+//   The abstract cyclic correspondence comes from `ps_vertex_figure(...)`;
+//   `cap_mode` chooses only the geometric realization rule. `t=0` places all
+//   points at the source vertex and `t=1` selects the rule's reference figure.
 //   .
-//   - Returns: ordered 3D points at fraction `t` along the incident edges
+//   - Returns: ordered 3D points corresponding to the incident source edges
 // Arguments:
 //   poly = source poly descriptor
 //   vertex_idx = source vertex index

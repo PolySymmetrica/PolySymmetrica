@@ -51,7 +51,9 @@ function _ps_vertex_realization_t1_plane(points, eps) =
 //   Realize an abstract vertex figure as ordered 3D points.  The abstract
 //   figure supplies the cyclic edge/neighbor correspondence; this function
 //   supplies the metric realization record.  The raw `edge_fraction` rule
-//   places each point at `vertex_pt + t * (neighbor - vertex_pt)`.
+//   places each point at `vertex_pt + t * (neighbor - vertex_pt)`. The record
+//   describes geometry for that existing abstract figure; it never selects
+//   topology or adds corrective faces.
 //
 //   `t=0` is the source vertex.  The record's reference points are always the
 //   points at `t=1`; edge-based rules derive their reference plane from those

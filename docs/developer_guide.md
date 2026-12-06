@@ -89,6 +89,7 @@ PolySymmetrica/
 └─ docs/
     ├─ developer_guide.md
     ├─ guides/
+    │   ├─ vertex_figures.md
     │   ├─ profile.md
     │   ├─ cantitruncation.md
     │   ├─ cantellation.md
@@ -110,6 +111,7 @@ Related deep-dive notes:
 - [Profile](guides/profile.md)
 - [Face attachment](guides/attach.md)
 - [Construction helpers](guides/construction.md)
+- [Vertex figures and realization rules](guides/vertex_figures.md)
 - [Placement data model](reference/placement_data_model.md)
 - [Provenance data model](reference/provenance_data_model.md)
 

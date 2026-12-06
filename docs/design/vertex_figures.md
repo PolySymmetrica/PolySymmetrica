@@ -1,7 +1,8 @@
 # Vertex figures and realization rules
 
-This is an internal design note for the vertex-realization work tracked by
-[#302](https://github.com/PolySymmetrica/PolySymmetrica/issues/302).
+This is the implementation design note for the vertex-realization work tracked
+by [#302](https://github.com/PolySymmetrica/PolySymmetrica/issues/302). The
+user-facing summary is the [vertex-figure guide](../guides/vertex_figures.md).
 
 ## Governing invariant
 
@@ -125,9 +126,9 @@ metric layer is `ps_vertex_figure_realize(...)` in
   and neighbor correspondence;
 - the source point, ordered neighbor points, signed requested `t`, and actual
   3D realization points;
-  - the exact reference points at `t=1`;
-  - a `t=1` plane `[normal, h]` using the absolute equation `normal · x = h`
-    when those reference points are planar, together
+- the exact reference points at `t=1`;
+- a `t=1` plane `[normal, h]` using the absolute equation `normal · x = h`
+  when those reference points are planar, together
   with the normal and `"planar"` status; otherwise it reports `"skew"` and
   leaves the normal and plane undefined.
 
@@ -160,12 +161,11 @@ the chosen reference plane, and any radial/centric alternative easy to compare.
 The edge orientation must be part of the fixture definition; it must not be
 inherited accidentally from face winding.
 
-The fixture constructor and pure realization assertions belong with this
-contract work in #304. A rendered `poly_truncate(...)` regression should wait
-for the transform-consumer work in #303: otherwise the snapshot would merely
-cement the current raw non-planar cap behavior before the new plane-selection
-rules are wired in. A temporary visual probe is still useful now to validate
-the geometry and camera choice.
+The fixture constructor, pure realization assertions, and rendered diagnostic
+case now implement this contract. The regression image is intentionally a
+diagnostic view of points, source-edge correspondence, selected planes, and
+normals; its markers are not part of the transform topology. Transform-specific
+face-count and topology tests remain with the transform work items.
 
 The reusable constructors live in
 `src/examples/experiments/vertex_figures/vertex_realization_fixtures.scad`.

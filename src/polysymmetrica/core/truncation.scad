@@ -456,7 +456,7 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 //   c = normalized truncation control mapped to `t` through the library default for this source poly; ignored when `t` is supplied.
 //   eps = geometric tolerance for zero-cut detection and transform construction.
 //   profile = optional vertex profile rows supporting `["t", value]`, `["c", value]`, and `["cap_mode", value]` overrides.
-//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, `"radial"`, or `"polar"`.
+//   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, `"radial"`, or `"polar"`. It chooses cap geometry only; it never adds faces or changes the transform topology.
 //   cleanup = whether to run structural cleanup on the result.
 //   cleanup_eps = cleanup tolerance used when `cleanup=true`.
 //   selected_vertices = internal selective-operation vertex indices; omitted

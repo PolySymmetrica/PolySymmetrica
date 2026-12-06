@@ -42,6 +42,9 @@ The important habit is to keep transforms separate from placed geometry. Build
 or transform the descriptor first, then pass the result into `place_on_faces`,
 `place_on_edges`, `place_on_vertices`, or `poly_render`.
 
+For the full vertex-figure vocabulary and realization-record API, see the
+[vertex-figure guide](../guides/vertex_figures.md).
+
 For star or otherwise self-crossing inputs, `poly_truncate(...)` and
 `poly_rectify(...)` build vertex caps from the source vertex figure. Those caps
 can legitimately be self-crossing faces. Use `poly_valid(p, "star_ok")` for
@@ -91,7 +94,7 @@ poly_truncate(poly, t=0.4, cap_mode="polar", reciprocation=sphere);
 The sphere drives the polar plane and the corresponding reciprocal dual. An
 explicit `[normal, offset]` plane through `polar_planes_by_vert` remains a
 low-level escape hatch for already-resolved geometry. `poly_dual(poly)` keeps
-its historical unit-edge normalization; `poly_dual(poly,
+its default unit-edge normalization; `poly_dual(poly,
 reciprocation=sphere)` preserves the sphere-defined reciprocal scale unless
 `normalize=true` is requested.
 
