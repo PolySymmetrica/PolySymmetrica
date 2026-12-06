@@ -25,6 +25,7 @@ documentation structure for the release documentation work tracked by #25.
 | `docs/guides/prisms.md` | Prism and antiprism notes | User guide |
 | `docs/guides/profile.md` | Profile row schema | User guide plus API companion |
 | `docs/guides/snubs.md` | Snub API, caveats, and usage | User guide |
+| `docs/guides/vertex_figures.md` | Inchbald vocabulary and realization API | User guide and API companion |
 
 ### Lower-Level Design Notes
 

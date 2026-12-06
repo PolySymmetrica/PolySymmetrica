@@ -143,6 +143,7 @@ Current guides and notes:
 - [Cantellation](docs/guides/cantellation.md)
 - [Cantitruncation](docs/guides/cantitruncation.md)
 - [Snubs](docs/guides/snubs.md)
+- [Vertex figures and realization rules](docs/guides/vertex_figures.md)
 
 Reference and design notes:
 
