@@ -468,7 +468,7 @@ function _ps_fr_vertex_clip_spec_fallback_point(spec) = spec[2];
 function _ps_fr_vertex_clip_spec_for_vertex(poly_faces_idx, poly_verts_local, edges, edge_faces, face_idx, vertex_idx, boundary_inset=0, eps=1e-8) =
     (is_undef(vertex_idx) || boundary_inset <= eps) ? undef :
     let(
-        poly_local = [poly_verts_local, poly_faces_idx, 1],
+        poly_local = _ps_poly_object(poly_verts_local, poly_faces_idx, 1),
         closed_fan = _ps_vertex_has_closed_fan(poly_faces_idx, edges, edge_faces, vertex_idx),
         fig = closed_fan ? ps_vertex_figure(poly_local, vertex_idx, edges, edge_faces) : undef,
         faces_idx = closed_fan ? ps_vertex_figure_faces_idx(fig) : [],

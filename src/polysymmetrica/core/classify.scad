@@ -318,7 +318,7 @@ function _ps_vert_keys_from(verts, faces, edges, edge_faces, detail, eps) =
     [
         for (vi = [0:1:len(verts)-1])
             let(
-                fc = ps_vertex_fan_faces_idx(ps_vertex_fan([verts, faces, 0], vi, edges, edge_faces)),
+                fc = ps_vertex_fan_faces_idx(ps_vertex_fan(_ps_poly_object(verts, faces, 0), vi, edges, edge_faces)),
                 ks = _ps_cyclic_canonical([for (fi = fc) len(faces[fi])], "max", false),
                 elens = [
                     for (e = edges)

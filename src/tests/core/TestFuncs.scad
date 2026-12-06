@@ -38,7 +38,7 @@ function _cube_with_cycle_noise() =
         f0_noisy = [f0[0], f0[1], f0[1], f0[2], f0[3], f0[0]],
         f_new = concat([f0_noisy], [for (i = [1:1:len(f)-1]) f[i]])
     )
-    [v, f_new, poly_e_over_ir(p)];
+    _ps_poly_object(v, f_new, poly_e_over_ir(p));
 
 function _cube_with_degenerate_extra_face() =
     let(
@@ -46,7 +46,7 @@ function _cube_with_degenerate_extra_face() =
         v = poly_verts(p),
         f = poly_faces(p)
     )
-    [v, concat(f, [[0,1,0]]), poly_e_over_ir(p)];
+    _ps_poly_object(v, concat(f, [[0,1,0]]), poly_e_over_ir(p));
 
 function _cube_with_collinear_extra_face() =
     let(
@@ -56,21 +56,21 @@ function _cube_with_collinear_extra_face() =
         base = len(v0),
         v = concat(v0, [[0,0,0], [1,0,1], [2,0,2], [3,0,3]])
     )
-    [v, concat(f, [[base, base + 1, base + 2, base + 3]]), poly_e_over_ir(p)];
+    _ps_poly_object(v, concat(f, [[base, base + 1, base + 2, base + 3]]), poly_e_over_ir(p));
 
 function _pyramid_with_nonplanar_base() =
     let(
         v = [[1,1,0],[-1,1,0],[-1,-1,0.2],[1,-1,0],[0,0,1]],
         f = [[0,1,2,3],[0,4,1],[1,4,2],[2,4,3],[3,4,0]]
     )
-    [v, f, 1];
+    _ps_poly_object(v, f, 1);
 
 function _folded_face_with_zero_boundary_area_vector() =
-    [
+    _ps_poly_object(
         [[-1,0,1],[-1,-1,-1],[1,0,1],[1,0,0],[1,-1,0],[-1,0,0]],
         [[0,1,2,3,4,5]],
         1
-    ];
+    );
 
 function _cube_with_bowtie_extra_face() =
     let(
@@ -80,7 +80,7 @@ function _cube_with_bowtie_extra_face() =
         base = len(v0),
         v = concat(v0, [[0,0,0], [1,1,0], [0,1,0], [1,0,0]])
     )
-    [v, concat(f, [[base, base + 1, base + 2, base + 3]]), poly_e_over_ir(p)];
+    _ps_poly_object(v, concat(f, [[base, base + 1, base + 2, base + 3]]), poly_e_over_ir(p));
 
 function _tetra_with_duplicate_vertex() =
     let(
@@ -89,7 +89,7 @@ function _tetra_with_duplicate_vertex() =
         v = concat(v0, [v0[0]]),
         f = [[4,1,2],[4,3,1],[4,2,3],[1,3,2]]
     )
-    [v, f, poly_e_over_ir(p)];
+    _ps_poly_object(v, f, poly_e_over_ir(p));
 
 function _poly_scaled(poly, s) =
     [for (v = poly_verts(poly)) v * s];
@@ -97,7 +97,10 @@ function _poly_scaled(poly, s) =
 
 // --- poly accessors ---
 module test_poly_accessors__basic() {
-    p = [[[0,0,0],[1,0,0],[0,1,0],[0,0,1]], [[0,1,2],[0,1,3],[0,2,3],[1,2,3]], 2.0];
+    p = poly_make([[0,0,0],[1,0,0],[0,1,0],[0,0,1]], [[0,1,2],[0,1,3],[0,2,3],[1,2,3]], 2.0);
+    assert(is_object(p), "poly descriptor should be an object");
+    assert(has_key(p, "verts") && has_key(p, "faces") && has_key(p, "e_over_ir"), "poly object fields");
+    assert(!has_key(p, "provenance"), "raw poly should omit provenance field");
     assert_int_eq(len(poly_verts(p)), 4, "poly_verts");
     assert_int_eq(len(poly_faces(p)), 4, "poly_faces");
     assert_near(poly_e_over_ir(p), 2.0, 0, "poly_e_over_ir");
@@ -146,7 +149,7 @@ module test_poly_fix_winding__repairs_edge_dirs() {
     verts = [[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]];
     // Two faces share edge (0,3) in the same direction -> winding mismatch.
     faces = [[0,2,1],[0,3,1],[0,3,2],[1,2,3]];
-    p = [verts, faces, 1];
+    p = _ps_poly_object(verts, faces, 1);
     assert(!poly_validate_winding(p), "winding mismatch");
     fixed = poly_fix_winding(p);
     assert(poly_validate_winding(fixed), "winding repaired");
@@ -533,7 +536,7 @@ module test_orient_all_faces_outward__translated_closed_mesh_keeps_consistent_wi
     verts = [for (v = poly_verts(p)) v + [10, 0, 0]];
     faces = poly_faces(p);
     out = ps_orient_all_faces_outward(verts, faces);
-    q = [verts, out, poly_e_over_ir(p)];
+    q = _ps_poly_object(verts, out, poly_e_over_ir(p));
 
     assert(out == faces, "translated outward shell should not be reoriented face-by-face");
     assert(poly_validate_winding(q), "translated shell winding remains consistent");
@@ -572,7 +575,7 @@ module test_orient_all_faces_outward__normalizes_volume_for_tiny_inward_shell() 
     faces = poly_faces(p);
     faces_in = [for (f = faces) _ps_reverse(f)];
     out = ps_orient_all_faces_outward(verts, faces_in);
-    q = [verts, out, poly_e_over_ir(p)];
+    q = _ps_poly_object(verts, out, poly_e_over_ir(p));
 
     assert(out == faces, "tiny inward shell should be reversed by normalized volume sign");
     assert(_ps_faces_signed_volume6_normalized_rhr(verts, out) < -EPS, "normalized volume sign is LHR outward");
@@ -585,7 +588,7 @@ module test_orient_all_faces_outward__normalizes_volume_for_high_aspect_inward_s
     faces = poly_faces(p);
     faces_in = [for (f = faces) _ps_reverse(f)];
     out = ps_orient_all_faces_outward(verts, faces_in);
-    q = [verts, out, poly_e_over_ir(p)];
+    q = _ps_poly_object(verts, out, poly_e_over_ir(p));
 
     assert(out == faces, "high-aspect inward shell should be reversed by normalized volume sign");
     assert(_ps_faces_signed_volume6_normalized_rhr(verts, out) < -EPS, "high-aspect normalized volume sign is LHR outward");
@@ -594,11 +597,11 @@ module test_orient_all_faces_outward__normalizes_volume_for_high_aspect_inward_s
 
 module test_poly_valid__accepts_high_aspect_outward_shell() {
     p = hexahedron();
-    q = [
+    q = _ps_poly_object(
         [for (v = poly_verts(p)) [v[0], v[1], v[2] * 1e6]],
         poly_faces(p),
         poly_e_over_ir(p)
-    ];
+    );
 
     assert(poly_valid(q, "convex"), "high-aspect outward shell should remain convex-valid");
 }
@@ -878,7 +881,7 @@ module test_poly_cleanup__tiny_uniform_scale_not_dropped_by_area_tol() {
     p = hexahedron();
     s = 1e-4;
     v = _poly_scaled(p, s);
-    tiny = [v, poly_faces(p), poly_e_over_ir(p)];
+    tiny = _ps_poly_object(v, poly_faces(p), poly_e_over_ir(p));
     q = poly_cleanup(tiny, eps=1e-8, fix_winding=true, drop_degenerate=true);
     assert_int_eq(len(poly_faces(q)), len(poly_faces(p)), "cleanup should not drop valid tiny faces");
     assert(poly_valid(q, "closed"), "cleanup tiny scale should remain closed-valid");

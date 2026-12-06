@@ -354,7 +354,7 @@ module test_ps_edge_sites__preserves_raw_edge_order_for_classify_ids() {
     p = hexahedron();
     verts = poly_verts(p);
     faces_rev = [for (f = poly_faces(p)) [for (i = [len(f)-1:-1:0]) f[i]]];
-    p_rev = [verts, faces_rev, poly_e_over_ir(p)];
+    p_rev = _ps_poly_object(verts, faces_rev, poly_e_over_ir(p));
     raw_edges = _ps_edges_from_faces(faces_rev);
     oriented_edges = _ps_edges_from_faces(ps_orient_all_faces_outward(verts, faces_rev));
     cls = poly_classify(p_rev, 1, 1e-6, 1, false);
@@ -574,7 +574,7 @@ module test_ps_vertex_site_from_local_poly__does_not_rebuild_local_poly() {
     // would reject these replay-local coordinates before fan traversal.
     verts = [[1,0,0], [-1,0,0], [0,1,0], [0,-1,0]];
     faces = [[0,1,2], [0,3,1], [0,2,3], [1,3,2]];
-    raw_poly = [verts, faces, 1];
+    raw_poly = _ps_poly_object(verts, faces, 1);
     edges = _ps_edges_from_faces(faces);
     edge_faces = ps_edge_faces_table(faces, edges);
     site = _ps_vertex_site_from_local_poly(0, faces, verts);

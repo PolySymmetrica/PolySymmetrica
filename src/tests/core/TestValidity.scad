@@ -34,7 +34,7 @@ function _star_pyramid_poly() =
             [3, 0, 5]
         ]
     )
-    [verts, faces, 1];
+    _ps_poly_object(verts, faces, 1);
 
 module test_validity__regulars_closed() {
     ps_assert_poly_valid_mode(tetrahedron(), "closed");
@@ -51,7 +51,7 @@ module test_validity__star_face_modes() {
 module test_validity__duplicate_indices() {
     verts = [[0,0,0],[1,0,0],[0,1,0],[0,0,1]];
     faces = [[0,1,2],[0,3,1],[0,2,3],[1,1,2]]; // duplicate index
-    p = [verts, faces, 1];
+    p = _ps_poly_object(verts, faces, 1);
     assert_false(poly_valid(p, "closed"), "duplicate indices should fail");
 }
 
@@ -63,7 +63,7 @@ module test_validity__winding_mismatch() {
         [0,3,2],
         [1,2,3]
     ];
-    p = [verts, faces, 1];
+    p = _ps_poly_object(verts, faces, 1);
     assert_false(poly_validate_winding(p), "winding mismatch should fail");
     assert_false(poly_valid(p, "closed"), "winding mismatch should fail closed");
 }

@@ -495,12 +495,10 @@ function poly_truncate(
             // Vertex realization must use the same coordinates as `verts`.
             // poly_make() would recenter an explicitly non-normalized dual,
             // separating polar planes and cap points from the source edges.
-            poly0 = is_undef(poly_provenance(poly))
-                ? [verts, faces, poly_e_over_ir(poly)]
-                : [verts, faces, poly_e_over_ir(poly), poly_provenance(poly)],
+            poly0 = _ps_poly_object(verts, faces, poly_e_over_ir(poly), poly_provenance(poly)),
             provenance = poly_has_provenance(poly)
                 ? poly_provenance(poly)
-                : (is_undef(selected_vertices) ? undef : poly_with_provenance(poly)[3]),
+                : (is_undef(selected_vertices) ? undef : poly_provenance(poly_with_provenance(poly))),
             _selected_ok = is_undef(selected_vertices)
                 ? 0
                 : assert(
@@ -731,7 +729,7 @@ function poly_chamfer(
         edges = base[2],
         edge_faces = base[3],
         face_n = base[4],
-        provenance = poly_with_provenance(poly)[3],
+        provenance = poly_provenance(poly_with_provenance(poly)),
         face_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "face"))
             ? ps_classify_face_ids(poly_classify(poly, 1, 1e-6, 1, false), len(faces0))
             : undef,

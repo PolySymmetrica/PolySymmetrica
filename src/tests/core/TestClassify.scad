@@ -23,14 +23,14 @@ function _classify_counts(poly, detail=0) =
 
 function _poly_with_rotated_face_starts(poly) =
     let(faces = poly_faces(poly))
-    [
+    _ps_poly_object(
         poly_verts(poly),
         [
             for (i = [0:1:len(faces)-1])
                 rotl(faces[i], i % len(faces[i]))
         ],
         poly_e_over_ir(poly)
-    ];
+    );
 
 function _classify_edge_ids_for_edges(poly, cls, target_edges) =
     let(

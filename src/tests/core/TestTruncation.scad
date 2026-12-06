@@ -200,11 +200,11 @@ module test_poly_truncate__tetra_counts_at_one_third() {
 module test_poly_truncate__miswound_input_uses_oriented_fan() {
     p = _tetra_poly();
     faces = poly_faces(p);
-    p_bad = [
+    p_bad = _ps_poly_object(
         poly_verts(p),
         concat([[faces[0][2], faces[0][1], faces[0][0]]], [for (i = [1:1:len(faces)-1]) faces[i]]),
         poly_e_over_ir(p)
-    ];
+    );
     q = poly_truncate(p_bad, 1/3);
 
     assert_poly_valid(q);

@@ -124,7 +124,7 @@ module test__ps_dual_unit_edge_and_e_over_ir__stable_under_face_rotation() {
 module test__ps_dual_unit_edge_and_e_over_ir__large_source_uses_scale_relative_tolerance() {
     s = 1e9;
     p0 = j1_square_pyramid();
-    p = [[for (v = poly_verts(p0)) v * s], poly_faces(p0), poly_e_over_ir(p0)];
+    p = _ps_poly_object([for (v = poly_verts(p0)) v * s], poly_faces(p0), poly_e_over_ir(p0));
     verts0 = poly_verts(p);
     faces0 = ps_orient_all_faces_outward(verts0, poly_faces(p));
     dual_vf_raw = poly_dual_polar_vf(verts0, faces0);
@@ -267,11 +267,11 @@ module test_poly_dual__tetra_self_dual_counts() {
 module test_poly_dual__miswound_input_uses_oriented_fan() {
     p = _tetra_poly();
     faces = poly_faces(p);
-    p_bad = [
+    p_bad = _ps_poly_object(
         poly_verts(p),
         concat([[faces[0][2], faces[0][1], faces[0][0]]], [for (i = [1:1:len(faces)-1]) faces[i]]),
         poly_e_over_ir(p)
-    ];
+    );
     d = poly_dual(p_bad);
 
     ps_assert_poly_valid_mode(d, "closed");

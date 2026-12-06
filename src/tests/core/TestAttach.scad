@@ -20,7 +20,7 @@ module assert_near(a, b, eps=EPS, msg="") {
 }
 
 function _poly_scaled(poly, s) =
-    [[for (v = poly_verts(poly)) v * s], poly_faces(poly), poly_e_over_ir(poly)];
+    _ps_poly_object([for (v = poly_verts(poly)) v * s], poly_faces(poly), poly_e_over_ir(poly));
 
 function _tetra_skew_apex() =
     let(
@@ -30,7 +30,7 @@ function _tetra_skew_apex() =
         apex = v[3] + [0.25, -0.1, 0.2],
         v2 = [v[0], v[1], v[2], apex]
     )
-    [v2, f, poly_e_over_ir(t)];
+    _ps_poly_object(v2, f, poly_e_over_ir(t));
 
 module test_poly_attach__tetra_to_tetra_counts() {
     p = poly_attach(tetrahedron(), tetrahedron(), f1=0, f2=0);
