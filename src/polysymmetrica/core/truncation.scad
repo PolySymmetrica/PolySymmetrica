@@ -492,7 +492,12 @@ function poly_truncate(
             faces = base[1],
             edges = base[2],
             edge_faces = base[3],
-            poly0 = base[5],
+            // Vertex realization must use the same coordinates as `verts`.
+            // poly_make() would recenter an explicitly non-normalized dual,
+            // separating polar planes and cap points from the source edges.
+            poly0 = is_undef(poly_provenance(poly))
+                ? [verts, faces, poly_e_over_ir(poly)]
+                : [verts, faces, poly_e_over_ir(poly), poly_provenance(poly)],
             provenance = poly_has_provenance(poly)
                 ? poly_provenance(poly)
                 : (is_undef(selected_vertices) ? undef : poly_with_provenance(poly)[3]),

@@ -405,6 +405,53 @@ module test_poly_truncate__polar_accepts_reciprocation_sphere() {
     );
 }
 
+module test_poly_truncate__polar_off_center_dual_keeps_coordinate_system() {
+    source = hexahedron();
+    sphere = ps_reciprocation_sphere([0.1, 0, 0], 1);
+    reciprocal = poly_dual(source, reciprocation=sphere);
+    verts = poly_verts(reciprocal);
+    faces = poly_faces(reciprocal);
+    edges = poly_edges(reciprocal);
+    edge_faces = ps_edge_faces_table(faces, edges);
+    positive_x_vertex = [
+        for (vi = [0:1:len(verts)-1])
+            if (verts[vi][0] > 0.2) vi
+    ][0];
+    planes = ps_reciprocation_vertex_polar_planes(verts, sphere);
+    edge_pts = _ps_truncate_edge_points_by_vert_cap_mode(
+        len(verts),
+        edges,
+        [for (vi = [0:1:len(verts)-1]) 0.1],
+        reciprocal,
+        edge_faces,
+        [for (vi = [0:1:len(verts)-1]) "polar"],
+        EPS,
+        1,
+        _ps_poly_mid_center(verts, faces),
+        planes,
+        sphere
+    );
+    incident_edge_indices = [
+        for (ei = [0:1:len(edges)-1])
+            if (search(positive_x_vertex, edges[ei]) != []) ei
+    ];
+    realized_fractions = [
+        for (ei = incident_edge_indices)
+            _ps_truncate_realized_edge_fraction(
+                verts,
+                edges[ei],
+                positive_x_vertex,
+                edge_pts[ei][positive_x_vertex == edges[ei][0] ? 0 : 1],
+                EPS
+            )
+    ];
+
+    assert(
+        min([for (fraction = realized_fractions) abs(fraction - 0.084) < 1e-6 ? 1 : 0]) == 1,
+        str("off-centre polar truncation should retain source coordinates, fractions=", realized_fractions)
+    );
+}
+
 module test_poly_truncate__cap_points_match_realization_record() {
     p = _irregular_valence4_bipyramid();
     verts = poly_verts(p);
@@ -1163,6 +1210,7 @@ module run_TestTruncation() {
     test_poly_truncate__radial_cuboid_caps_are_planar();
     test_poly_truncate__polar_cuboid_caps_use_reciprocal_faces();
     test_poly_truncate__polar_accepts_reciprocation_sphere();
+    test_poly_truncate__polar_off_center_dual_keeps_coordinate_system();
     test_poly_truncate__cap_points_match_realization_record();
     test_poly_rectify__star_prism_keeps_star_ok_output();
     test_poly_cantitruncate__tetra_counts();
