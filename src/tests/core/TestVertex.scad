@@ -6,6 +6,7 @@
 
 use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/duals.scad>
+use <../../polysymmetrica/core/reciprocation.scad>
 use <../../polysymmetrica/core/vertex.scad>
 use <../../polysymmetrica/core/vertex_realization.scad>
 use <../../examples/experiments/vertex_figures/vertex_realization_fixtures.scad>
@@ -273,6 +274,23 @@ module test_ps_vertex_figure_realize__polar_uses_explicit_reciprocal_face() {
     );
 }
 
+module test_ps_vertex_figure_points__polar_uses_explicit_reciprocation_sphere() {
+    p = ps_fixture_cuboid_4x1x2();
+    verts = poly_verts(p);
+    vi = 0;
+    sphere = ps_reciprocation_sphere([0, 0, 0], 1);
+    plane = ps_reciprocation_polar_plane(sphere, verts[vi]);
+    points = ps_vertex_figure_points(
+        p,
+        vi,
+        t=1,
+        cap_mode="polar",
+        reciprocation=sphere
+    );
+
+    assert(max([for (point = points) abs(v_dot(plane[0], point) - plane[1])]) <= EPS, "polar sphere points should lie on its polar plane");
+}
+
 function _count_near(values, target, eps=EPS) =
     len([for (value = values) if (abs(value - target) <= eps) value]);
 
@@ -452,6 +470,7 @@ module run_TestVertex() {
     test_ps_vertex_figure_realize__centric_chooses_a_planar_reference_plane();
     test_ps_vertex_figure_realize__radial_uses_parent_center_plane();
     test_ps_vertex_figure_realize__polar_uses_explicit_reciprocal_face();
+    test_ps_vertex_figure_points__polar_uses_explicit_reciprocation_sphere();
     test_vertex_realization_fixture__cuboid_has_three_edge_lengths();
     test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices();
     test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar();

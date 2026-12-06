@@ -12,6 +12,7 @@
 
 use <funcs.scad>
 use <vertex.scad>
+use <reciprocation.scad>
 
 _PS_VERTEX_REALIZATION_TAG = "ps_vertex_realization_v3";
 
@@ -72,7 +73,8 @@ function _ps_vertex_realization_t1_plane(points, eps) =
 //   eps = positive tolerance used to classify the `t=1` loop
 //   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`/`"radial"`; `"unit_edge"` uses 1
 //   parent_center = explicit parent-polyhedron centre required by `"radial"`
-//   polar_plane = explicit reciprocal polar plane required by `"polar"`
+//   polar_plane = optional precomputed reciprocal polar plane for `"polar"`
+//   reciprocation = explicit reciprocation sphere used when `polar_plane` is omitted
 function ps_vertex_figure_realize(
     vertex_figure,
     vertex_pt,
@@ -82,7 +84,8 @@ function ps_vertex_figure_realize(
     eps=1e-8,
     reference_distance=1,
     parent_center=undef,
-    polar_plane=undef
+    polar_plane=undef,
+    reciprocation=undef
 ) =
     let(
         _tag_ok = assert(!is_undef(vertex_figure), "vertex_figure is required"),
@@ -96,8 +99,11 @@ function ps_vertex_figure_realize(
             len(neighbors_idx) == len(neighbor_pts),
             str("neighbor_pts length must match vertex figure valence: ", len(neighbors_idx), " != ", len(neighbor_pts))
         ),
+        resolved_polar_plane = rule == "polar" && is_undef(polar_plane)
+            ? ps_vertex_figure_polar_plane_from_sphere(vertex_pt, reciprocation, eps)
+            : polar_plane,
         normalized_polar_plane = rule == "polar"
-            ? ps_vertex_figure_polar_plane_normalized(polar_plane, eps)
+            ? ps_vertex_figure_polar_plane_normalized(resolved_polar_plane, eps)
             : undef,
         plane_normal = rule == "centric"
             ? ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps)
@@ -114,7 +120,8 @@ function ps_vertex_figure_realize(
             eps=eps,
             reference_distance=reference_distance,
             parent_center=parent_center,
-            polar_plane=polar_plane
+            polar_plane=resolved_polar_plane,
+            reciprocation=reciprocation
         ),
         points = [for (reference_point = reference_points) vertex_pt + t * (reference_point - vertex_pt)],
         t1_plane = rule == "polar"

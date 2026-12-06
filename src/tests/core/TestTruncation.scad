@@ -11,6 +11,7 @@ use <../../polysymmetrica/core/transform.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/vertex.scad>
 use <../../polysymmetrica/core/vertex_realization.scad>
+use <../../polysymmetrica/core/reciprocation.scad>
 use <../../polysymmetrica/core/solvers.scad>
 use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
@@ -384,6 +385,24 @@ module test_poly_truncate__polar_cuboid_caps_use_reciprocal_faces() {
     assert_int_eq(len(cap), 3, "polar cuboid cap should remain triangular");
     assert_int_eq(len(poly_faces(q)), len(poly_faces(p)) + len(poly_verts(p)), "polar cuboid truncation should preserve face-cycle topology");
     assert(_ps_face_planarity_err(poly_verts(q), cap) <= 1e-7, "polar cuboid cap should be planar");
+}
+
+module test_poly_truncate__polar_accepts_reciprocation_sphere() {
+    p = ps_fixture_cuboid_4x1x2();
+    sphere = ps_reciprocation_sphere([0, 0, 0], 1);
+    planes = ps_reciprocation_vertex_polar_planes(poly_verts(p), sphere);
+    q_explicit = poly_truncate(p, t=0.4, cap_mode="polar", polar_planes_by_vert=planes);
+    q_sphere = poly_truncate(p, t=0.4, cap_mode="polar", reciprocation=sphere);
+
+    assert_int_eq(len(poly_verts(q_sphere)), len(poly_verts(q_explicit)), "sphere polar vertex count");
+    assert_int_eq(len(poly_faces(q_sphere)), len(poly_faces(q_explicit)), "sphere polar face count");
+    assert(
+        max([
+            for (i = [0:1:len(poly_verts(q_sphere))-1])
+                norm(poly_verts(q_sphere)[i] - poly_verts(q_explicit)[i])
+        ]) <= EPS,
+        "sphere polar realization should match explicit polar planes"
+    );
 }
 
 module test_poly_truncate__cap_points_match_realization_record() {
@@ -1143,6 +1162,7 @@ module run_TestTruncation() {
     test_poly_truncate__centric_cuboid_cap_is_planar();
     test_poly_truncate__radial_cuboid_caps_are_planar();
     test_poly_truncate__polar_cuboid_caps_use_reciprocal_faces();
+    test_poly_truncate__polar_accepts_reciprocation_sphere();
     test_poly_truncate__cap_points_match_realization_record();
     test_poly_rectify__star_prism_keeps_star_ok_output();
     test_poly_cantitruncate__tetra_counts();

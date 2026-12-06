@@ -67,6 +67,7 @@ PolySymmetrica/
 │   │   │   ├─ construction.scad    # delete/cap/slice construction helpers
 │   │   │   ├─ construction.scad    # slice/cap/attach construction helpers
 │   │   │   ├─ prisms.scad          # prism/antiprism generators
+│   │   │   ├─ reciprocation.scad    # spherical polar/dual geometry
 │   │   │   ├─ render.scad          # poly_describe, render helpers
 │   │   │   └─ duals.scad           # poly_dual and helpers
 │   │   │
