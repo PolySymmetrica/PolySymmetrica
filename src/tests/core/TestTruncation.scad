@@ -11,6 +11,7 @@ use <../../polysymmetrica/core/transform.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/vertex.scad>
 use <../../polysymmetrica/core/vertex_realization.scad>
+use <../../polysymmetrica/core/reciprocation.scad>
 use <../../polysymmetrica/core/solvers.scad>
 use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
@@ -371,6 +372,86 @@ module test_poly_truncate__radial_cuboid_caps_are_planar() {
     );
 }
 
+module test_poly_truncate__polar_cuboid_caps_use_reciprocal_faces() {
+    p = ps_fixture_cuboid_4x1x2();
+    reciprocal = poly_dual(p);
+    polar_planes = [
+        for (vi = [0:1:len(poly_verts(p))-1])
+            ps_vertex_figure_polar_plane_from_face(poly_verts(reciprocal), poly_faces(reciprocal)[vi])
+    ];
+    q = poly_truncate(p, t=0.4, cap_mode="polar", polar_planes_by_vert=polar_planes);
+    cap = poly_faces(q)[len(poly_faces(p))];
+
+    assert_int_eq(len(cap), 3, "polar cuboid cap should remain triangular");
+    assert_int_eq(len(poly_faces(q)), len(poly_faces(p)) + len(poly_verts(p)), "polar cuboid truncation should preserve face-cycle topology");
+    assert(_ps_face_planarity_err(poly_verts(q), cap) <= 1e-7, "polar cuboid cap should be planar");
+}
+
+module test_poly_truncate__polar_accepts_reciprocation_sphere() {
+    p = ps_fixture_cuboid_4x1x2();
+    sphere = ps_reciprocation_sphere([0, 0, 0], 1);
+    planes = ps_reciprocation_vertex_polar_planes(poly_verts(p), sphere);
+    q_explicit = poly_truncate(p, t=0.4, cap_mode="polar", polar_planes_by_vert=planes);
+    q_sphere = poly_truncate(p, t=0.4, cap_mode="polar", reciprocation=sphere);
+
+    assert_int_eq(len(poly_verts(q_sphere)), len(poly_verts(q_explicit)), "sphere polar vertex count");
+    assert_int_eq(len(poly_faces(q_sphere)), len(poly_faces(q_explicit)), "sphere polar face count");
+    assert(
+        max([
+            for (i = [0:1:len(poly_verts(q_sphere))-1])
+                norm(poly_verts(q_sphere)[i] - poly_verts(q_explicit)[i])
+        ]) <= EPS,
+        "sphere polar realization should match explicit polar planes"
+    );
+}
+
+module test_poly_truncate__polar_off_center_dual_keeps_coordinate_system() {
+    source = hexahedron();
+    sphere = ps_reciprocation_sphere([0.1, 0, 0], 1);
+    reciprocal = poly_dual(source, reciprocation=sphere);
+    verts = poly_verts(reciprocal);
+    faces = poly_faces(reciprocal);
+    edges = poly_edges(reciprocal);
+    edge_faces = ps_edge_faces_table(faces, edges);
+    positive_x_vertex = [
+        for (vi = [0:1:len(verts)-1])
+            if (verts[vi][0] > 0.2) vi
+    ][0];
+    planes = ps_reciprocation_vertex_polar_planes(verts, sphere);
+    edge_pts = _ps_truncate_edge_points_by_vert_cap_mode(
+        len(verts),
+        edges,
+        [for (vi = [0:1:len(verts)-1]) 0.1],
+        reciprocal,
+        edge_faces,
+        [for (vi = [0:1:len(verts)-1]) "polar"],
+        EPS,
+        1,
+        _ps_poly_mid_center(verts, faces),
+        planes,
+        sphere
+    );
+    incident_edge_indices = [
+        for (ei = [0:1:len(edges)-1])
+            if (search(positive_x_vertex, edges[ei]) != []) ei
+    ];
+    realized_fractions = [
+        for (ei = incident_edge_indices)
+            _ps_truncate_realized_edge_fraction(
+                verts,
+                edges[ei],
+                positive_x_vertex,
+                edge_pts[ei][positive_x_vertex == edges[ei][0] ? 0 : 1],
+                EPS
+            )
+    ];
+
+    assert(
+        min([for (fraction = realized_fractions) abs(fraction - 0.084) < 1e-6 ? 1 : 0]) == 1,
+        str("off-centre polar truncation should retain source coordinates, fractions=", realized_fractions)
+    );
+}
+
 module test_poly_truncate__cap_points_match_realization_record() {
     p = _irregular_valence4_bipyramid();
     verts = poly_verts(p);
@@ -378,6 +459,11 @@ module test_poly_truncate__cap_points_match_realization_record() {
     edge_faces = ps_edge_faces_table(poly_faces(p), edges);
     poly0 = p;
     parent_center = _ps_poly_mid_center(poly_verts(poly0), poly_faces(poly0));
+    reciprocal = poly_dual(poly0);
+    polar_planes = [
+        for (vi = [0:1:len(verts)-1])
+            ps_vertex_figure_polar_plane_from_face(poly_verts(reciprocal), poly_faces(reciprocal)[vi])
+    ];
     modes = ps_vertex_figure_cap_modes();
 
     for (mode = modes) {
@@ -390,7 +476,8 @@ module test_poly_truncate__cap_points_match_realization_record() {
             [for (vi = [0:1:len(verts)-1]) mode],
             EPS,
             1,
-            parent_center
+            parent_center,
+            polar_planes
         );
         fig = ps_vertex_figure(poly0, 0, edges, edge_faces);
         cap_edges = ps_vertex_figure_edges_idx(fig);
@@ -404,7 +491,8 @@ module test_poly_truncate__cap_points_match_realization_record() {
             t=0.22,
             rule=mode,
             eps=EPS,
-            parent_center=parent_center
+            parent_center=parent_center,
+            polar_plane=polar_planes[0]
         );
         expected = ps_vertex_realization_points(realization);
 
@@ -1120,6 +1208,9 @@ module run_TestTruncation() {
     test_poly_truncate__off_center_dual_retains_skew_quadrilateral_cap();
     test_poly_truncate__centric_cuboid_cap_is_planar();
     test_poly_truncate__radial_cuboid_caps_are_planar();
+    test_poly_truncate__polar_cuboid_caps_use_reciprocal_faces();
+    test_poly_truncate__polar_accepts_reciprocation_sphere();
+    test_poly_truncate__polar_off_center_dual_keeps_coordinate_system();
     test_poly_truncate__cap_points_match_realization_record();
     test_poly_rectify__star_prism_keeps_star_ok_output();
     test_poly_cantitruncate__tetra_counts();

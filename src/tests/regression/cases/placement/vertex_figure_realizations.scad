@@ -7,6 +7,7 @@
 include <../../common/regression_common.scad>
 
 use <../../../../polysymmetrica/core/funcs.scad>
+use <../../../../polysymmetrica/core/duals.scad>
 use <../../../../polysymmetrica/core/vertex.scad>
 use <../../../../polysymmetrica/core/vertex_realization.scad>
 use <../../../../examples/experiments/vertex_figures/vertex_realization_fixtures.scad>
@@ -42,6 +43,17 @@ function _points_centroid(points) =
         ps_sum([for (p = points) p[2]]) / len(points)
     ];
 
+function _figure_polar_plane(poly, vi, scale = 1) =
+    let(
+        reciprocal = poly_dual(poly),
+        plane = ps_vertex_figure_polar_plane_from_face(
+            poly_verts(reciprocal),
+            poly_faces(reciprocal)[vi]
+        ),
+        vertex_pt = poly_verts(poly)[vi]
+    )
+    [plane[0], scale * (plane[1] - v_dot(plane[0], vertex_pt))];
+
 module _figure_beam(a, b, r = 0.20, color_name = "black") {
     if (norm(b - a) > 1e-8)
         color(color_name)
@@ -57,6 +69,7 @@ module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 1, displ
     parent_center = rule == "radial"
         ? (_ps_poly_mid_center(poly_verts(poly), poly_faces(poly)) - vertex_pt) * scale
         : undef;
+    polar_plane = rule == "polar" ? _figure_polar_plane(poly, vi, scale) : undef;
     fig = let(
         edges = poly_edges(poly),
         edge_faces = ps_edge_faces_table(poly_faces(poly), edges)
@@ -68,7 +81,8 @@ module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 1, displ
         t = t,
         rule = rule,
         reference_distance = reference_distance,
-        parent_center = parent_center
+        parent_center = parent_center,
+        polar_plane = polar_plane
     );
     reference_points = [
         for (point = ps_vertex_realization_t1_points(realization)) point * display_scale
@@ -142,7 +156,16 @@ TESTS = [
     ["centered_dual_radial_t1", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 1, "radial", 1, 3],
     ["dual_radial_t0", DUAL, DUAL_VERTEX, 0, "radial", 1, 3],
     ["dual_radial_t0.4", DUAL, DUAL_VERTEX, 0.4, "radial", 1, 3],
-    ["dual_radial_t1", DUAL, DUAL_VERTEX, 1, "radial", 1, 3]
+    ["dual_radial_t1", DUAL, DUAL_VERTEX, 1, "radial", 1, 3],
+    ["cuboid_polar_t0", CUBOID, 0, 0, "polar", 1, 1],
+    ["cuboid_polar_t0.4", CUBOID, 0, 0.4, "polar", 1, 1],
+    ["cuboid_polar_t1", CUBOID, 0, 1, "polar", 1, 1],
+    ["centered_dual_polar_t0", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 0, "polar", 1, 3],
+    ["centered_dual_polar_t0.4", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 0.4, "polar", 1, 3],
+    ["centered_dual_polar_t1", CENTERED_DUAL, CENTERED_DUAL_VERTEX, 1, "polar", 1, 3],
+    ["dual_polar_t0", DUAL, DUAL_VERTEX, 0, "polar", 1, 3],
+    ["dual_polar_t0.4", DUAL, DUAL_VERTEX, 0.4, "polar", 1, 3],
+    ["dual_polar_t1", DUAL, DUAL_VERTEX, 1, "polar", 1, 3]
 ];
 
 T_MAX = len(TESTS);

@@ -7,6 +7,7 @@
 use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/vertex.scad>
 use <../../polysymmetrica/core/duals.scad>
+use <../../polysymmetrica/core/reciprocation.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/johnsons_all.scad>
@@ -174,6 +175,73 @@ module test_ps_face_polar_verts__first_three_collinear_face() {
     assert_near(qs[0][2], 0, 1e-12, "polar z should use robust full-loop normal");
 }
 
+module test_ps_reciprocation_sphere_auto__cube_has_exact_midsphere() {
+    sphere = ps_reciprocation_sphere_auto(hexahedron());
+
+    assert_near(norm(ps_reciprocation_sphere_center(sphere)), 0, 1e-9, "cube reciprocation centre");
+    assert_near(ps_reciprocation_sphere_radius(sphere), 1 / sqrt(2), 1e-9, "cube reciprocation radius");
+}
+
+module test_poly_dual__explicit_reciprocation_preserves_scale() {
+    p = octahedron();
+    unit_sphere = ps_reciprocation_sphere([0, 0, 0], 1);
+    double_sphere = ps_reciprocation_sphere([0, 0, 0], 2);
+    d1 = poly_dual(p, reciprocation=unit_sphere);
+    d2 = poly_dual(p, reciprocation=double_sphere);
+    e1 = norm(poly_verts(d1)[0] - poly_verts(d1)[1]);
+    e2 = norm(poly_verts(d2)[0] - poly_verts(d2)[1]);
+
+    assert_near(e2 / e1, 4, 1e-9, "reciprocation radius should scale reciprocal geometry quadratically");
+}
+
+module test_poly_dual__default_uses_unit_sphere_reciprocation() {
+    p = j1_square_pyramid();
+    unit_sphere = ps_reciprocation_sphere([0, 0, 0], 1);
+    default_dual = poly_dual(p);
+    explicit_dual = poly_dual(p, reciprocation=unit_sphere, normalize=true);
+
+    assert(len(poly_verts(default_dual)) == len(poly_verts(explicit_dual)), "default and explicit dual vertex counts");
+    for (i = [0 : len(poly_verts(default_dual)) - 1])
+        assert_near(
+            norm(poly_verts(default_dual)[i] - poly_verts(explicit_dual)[i]),
+            0,
+            1e-12,
+            "default dual should use the shared unit-sphere reciprocation path"
+        );
+}
+
+module test_poly_dual__explicit_reciprocation_matches_polar_planes() {
+    p = hexahedron();
+    sphere = ps_reciprocation_sphere_auto(p);
+    d = poly_dual(p, reciprocation=sphere);
+    source_vertex = poly_verts(p)[0];
+    expected = ps_reciprocation_polar_plane(sphere, source_vertex);
+    actual = ps_vertex_figure_polar_plane_from_face(poly_verts(d), poly_faces(d)[0]);
+
+    assert(norm(expected[0] - actual[0]) <= 1e-9, "explicit dual face normal should match its source polar plane");
+    assert_near(expected[1], actual[1], 1e-9, "explicit dual face plane should match its source polar plane");
+}
+
+module test_poly_dual__off_center_reciprocation_retains_coordinates() {
+    p = hexahedron();
+    sphere = ps_reciprocation_sphere([0.1, 0, 0], 1);
+    d = poly_dual(p, reciprocation=sphere);
+    q = poly_dual(d, reciprocation=sphere);
+    source_vertex = poly_verts(p)[0];
+    expected = ps_reciprocation_polar_plane(sphere, source_vertex);
+    actual = ps_vertex_figure_polar_plane_from_face(poly_verts(d), poly_faces(d)[0]);
+    returned_center = _ps_poly_mid_center(poly_verts(d), poly_faces(d));
+    round_trip_error = max([
+        for (source = poly_verts(p))
+            min([for (round_trip = poly_verts(q)) norm(source - round_trip)])
+    ]);
+
+    assert(norm(expected[0] - actual[0]) <= 1e-9, "off-centre reciprocal face normal should match its source polar plane");
+    assert_near(expected[1], actual[1], 1e-9, "off-centre reciprocal face plane should retain its absolute offset");
+    assert(norm(returned_center - [0, 0, 0]) > 1e-3, "off-centre reciprocal coordinates should not be recentered");
+    assert(round_trip_error <= 1e-9, str("off-centre reciprocation should round-trip coordinates error=", round_trip_error));
+}
+
 
 // poly_dual: octa -> cube combinatorics
 module test_poly_dual__octa_to_cube_counts() {
@@ -281,6 +349,11 @@ module run_TestDuals() {
     test__ps_dual_unit_edge_and_e_over_ir__large_source_uses_scale_relative_tolerance();
     test_ps_face_polar_verts__incidence_relation();
     test_ps_face_polar_verts__first_three_collinear_face();
+    test_ps_reciprocation_sphere_auto__cube_has_exact_midsphere();
+    test_poly_dual__explicit_reciprocation_preserves_scale();
+    test_poly_dual__default_uses_unit_sphere_reciprocation();
+    test_poly_dual__explicit_reciprocation_matches_polar_planes();
+    test_poly_dual__off_center_reciprocation_retains_coordinates();
     test_poly_dual__octa_to_cube_counts();
     test_poly_dual__tetra_self_dual_counts();
     test_poly_dual__miswound_input_uses_oriented_fan();

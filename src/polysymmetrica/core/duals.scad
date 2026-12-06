@@ -6,6 +6,7 @@
 
 // LibFile: polysymmetrica/core/duals.scad
 use <funcs.scad>
+use <reciprocation.scad>
 use <vertex.scad>
 use <profile.scad>
 
@@ -60,37 +61,41 @@ function _ps_dual_unit_edge_and_e_over_ir(verts, faces) =
 
 // Function: ps_face_polar_verts()
 // Usage:
-//   result = ps_face_polar_verts(verts, faces);
+//   result = ps_face_polar_verts(verts, faces, reciprocation=undef);
 // Description:
-//   Build polar-dual vertices from outward face planes.
+//   Build reciprocal vertices from outward face planes. With no
+//   `reciprocation`, use the default unit sphere; an explicit sphere
+//   preserves its geometric scale.
 // Arguments:
 //   verts = vertex positions in any consistent coordinate scale
 //   faces = outward-oriented face list
-function ps_face_polar_verts(verts, faces) =
+//   reciprocation = optional reciprocation sphere
+function ps_face_polar_verts(verts, faces, reciprocation=undef) =
+    let(
+        sphere = is_undef(reciprocation)
+            ? ps_reciprocation_sphere([0, 0, 0], 1)
+            : reciprocation
+    )
     [
-        for (fi = [0 : len(faces)-1])
-            let(
-                f = faces[fi],
-                n = ps_face_frame_normal(verts, f),  // unit outward normal
-                d = v_dot(n, verts[f[0]])         // plane offset along n
-            )
-            assert(d > 0, str("ps_face_polar_verts: d<=0 at face ", fi))
-            (n / d)
+        for (face = faces)
+            ps_reciprocation_face_pole(verts, face, sphere)
     ];
 
 
 // Function: poly_dual_polar_vf()
 // Usage:
-//   result = poly_dual_polar_vf(verts, faces);
+//   result = poly_dual_polar_vf(verts, faces, reciprocation=undef);
 // Description:
 //   Build raw polar-dual vertex and face lists in the same world-space units as
-//   the supplied geometry.
+//   the supplied geometry. An explicit reciprocation sphere controls the
+//   reciprocal geometry's centre and scale.
 // Arguments:
 //   verts = scaled vertex positions
 //   faces = outward-oriented face list
-function poly_dual_polar_vf(verts, faces) =
+//   reciprocation = optional reciprocation sphere
+function poly_dual_polar_vf(verts, faces, reciprocation=undef) =
     let(
-        dual_verts  = ps_face_polar_verts(verts, faces),
+        dual_verts  = ps_face_polar_verts(verts, faces, reciprocation),
         faces_raw   = _ps_dual_faces([verts, faces, 1, 1], dual_verts),
         faces_orient = ps_orient_all_faces_outward(dual_verts, faces_raw)
     )
@@ -405,17 +410,29 @@ function ps_dual_scale_face_radius(poly, dual, face_k=undef, dual_face_k=undef) 
 
 // Function: poly_dual()
 // Usage:
-//   result = poly_dual(poly, profile=undef);
+//   result = poly_dual(poly, profile=undef, reciprocation=undef, normalize=undef);
 // Description:
 //   Build the polar dual of a poly and return it as a normalized descriptor
-//   with unit edge length 1.
+//   with unit edge length 1 by default. Supplying `reciprocation` selects an
+//   explicit geometric reciprocal; unless `normalize` is explicitly true,
+//   that path preserves the sphere-defined scale.
 // Arguments:
 //   poly = source poly descriptor
 //   profile = reserved for future extensions; currently unsupported
-function poly_dual(poly, profile=undef) =
+//   reciprocation = `undef` for the default normalized unit-sphere dual,
+//       `"auto"` for a strict automatic sphere, or an explicit sphere record
+//   normalize = whether to apply unit-edge normalization;
+//       defaults to true only when `reciprocation` is omitted
+function poly_dual(poly, profile=undef, reciprocation=undef, normalize=undef) =
     let(
         _p_ok = assert(ps_profile_row_count(profile) == 0, "poly_dual: profile not supported"),
-        _prov_ok = ps_assert_no_provenance(poly, "poly_dual")
+        _prov_ok = ps_assert_no_provenance(poly, "poly_dual"),
+        sphere = is_undef(reciprocation)
+            ? ps_reciprocation_sphere([0, 0, 0], 1)
+            : ps_reciprocation_sphere_resolve(poly, reciprocation),
+        normalize_result = is_undef(normalize)
+            ? is_undef(reciprocation)
+            : normalize
     )
     let(
         // Ensure input faces are outward for correct polar normals
@@ -423,7 +440,7 @@ function poly_dual(poly, profile=undef) =
         faces0 = ps_orient_all_faces_outward(verts0, poly_faces(poly)),
 
         // Build raw polar dual in same coordinate system as verts0
-        dual_vf_raw = poly_dual_polar_vf(verts0, faces0),
+        dual_vf_raw = poly_dual_polar_vf(verts0, faces0, sphere),
         dv_raw = dual_vf_raw[0],
         df_raw = dual_vf_raw[1],
 
@@ -432,12 +449,17 @@ function poly_dual(poly, profile=undef) =
         unit_e_raw = ue_eir_raw[0],
         e_over_ir_raw = ue_eir_raw[1],
 
-        // Renormalise so returned descriptor follows convention unit_edge = 1
+        // Preserve explicit reciprocation scale unless normalization was
+        // requested. The no-argument path remains unit-edge normalized.
         k = 1 / unit_e_raw,
-        dv = dv_raw * k,
-
-        // Recompute metrics after renormalisation
-        ue_eir = _ps_dual_unit_edge_and_e_over_ir(dv, df_raw),
-        e_over_ir = ue_eir[1]
+        dv = normalize_result ? dv_raw * k : dv_raw,
+        e_over_ir = normalize_result
+            ? _ps_dual_unit_edge_and_e_over_ir(dv, df_raw)[1]
+            : e_over_ir_raw
     )
-    poly_make(dv, df_raw, e_over_ir);
+    normalize_result
+        ? poly_make(dv, df_raw, e_over_ir)
+        // Explicit reciprocal coordinates are meaningful in the supplied
+        // sphere's coordinate system. Do not let poly_make recenter them when
+        // normalization is disabled.
+        : [dv, df_raw, e_over_ir];

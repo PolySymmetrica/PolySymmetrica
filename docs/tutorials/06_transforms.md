@@ -74,6 +74,27 @@ construction. It is deliberately distinct from `centric`: on an elongated or
 otherwise asymmetric polyhedron, the parent-centre radial and local figure
 centre directions need not agree.
 
+`cap_mode="polar"` is driven by a reciprocation sphere. For ordinary solids,
+the strict automatic choice is convenient:
+
+```scad
+poly_truncate(poly, t=0.4, cap_mode="polar");
+```
+
+For an irregular or asymmetric model, provide the sphere explicitly:
+
+```scad
+sphere = ps_reciprocation_sphere([0, 0, 0], radius);
+poly_truncate(poly, t=0.4, cap_mode="polar", reciprocation=sphere);
+```
+
+The sphere drives the polar plane and the corresponding reciprocal dual. An
+explicit `[normal, offset]` plane through `polar_planes_by_vert` remains a
+low-level escape hatch for already-resolved geometry. `poly_dual(poly)` keeps
+its historical unit-edge normalization; `poly_dual(poly,
+reciprocation=sphere)` preserves the sphere-defined reciprocal scale unless
+`normalize=true` is requested.
+
 Truncation overlap checks use the realized distances along each source edge,
 not the raw `t` parameter. A crossing is retained as hyper-truncation only
 when both endpoint cuts lie beyond the edge midpoint; a mixed crossing is

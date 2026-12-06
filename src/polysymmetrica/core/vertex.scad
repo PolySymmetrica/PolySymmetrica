@@ -6,8 +6,9 @@
 
 // LibFile: polysymmetrica/core/vertex.scad
 use <funcs.scad>
+use <reciprocation.scad>
 
-_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction", "edge_intrinsic", "unit_edge", "centric", "radial"];
+_PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction", "edge_intrinsic", "unit_edge", "centric", "radial", "polar"];
 
 // Function: _ps_face_vertex_count()
 // Usage:
@@ -428,7 +429,8 @@ function ps_vertex_figure_cap_mode_is_valid(cap_mode) =
         cap_mode == "edge_intrinsic" ||
         cap_mode == "unit_edge" ||
         cap_mode == "centric" ||
-        cap_mode == "radial"
+        cap_mode == "radial" ||
+        cap_mode == "polar"
     );
 
 function _ps_vertex_figure_cap_mode_ok(cap_mode) =
@@ -499,13 +501,68 @@ function ps_vertex_figure_radial_normal(vertex_pt, parent_center, eps=1e-8) =
     )
     v_norm(radial);
 
+// Function: ps_vertex_figure_polar_plane_from_face()
+// Usage:
+//   plane = ps_vertex_figure_polar_plane_from_face(reciprocal_verts, reciprocal_face);
+// Description:
+//   Return an explicit polar plane `[unit_normal, offset]` from a supplied
+//   reciprocal dual face. The caller supplies the face corresponding to the
+//   source vertex and consistently oriented reciprocal geometry.
+// Arguments:
+//   reciprocal_verts = vertices of the explicit reciprocal geometry
+//   reciprocal_face = face loop defining the polar plane
+//   eps = positive validation tolerance
+function ps_vertex_figure_polar_plane_from_face(reciprocal_verts, reciprocal_face, eps=1e-8) =
+    let(
+        _verts_ok = assert(!is_undef(reciprocal_verts) && len(reciprocal_verts) > 0, "reciprocal_verts are required"),
+        _face_ok = assert(!is_undef(reciprocal_face) && len(reciprocal_face) >= 3, "reciprocal_face must contain at least three vertices"),
+        normal = ps_face_frame_normal(reciprocal_verts, reciprocal_face, eps),
+        _normal_ok = assert(norm(normal) > eps, "reciprocal_face has no defined polar normal"),
+        offset = v_dot(normal, reciprocal_verts[reciprocal_face[0]])
+    )
+    [v_norm(normal), offset];
+
+// Function: ps_vertex_figure_polar_plane_from_sphere()
+// Usage:
+//   plane = ps_vertex_figure_polar_plane_from_sphere(vertex_pt, sphere);
+// Description:
+//   Derive the polar plane of a source vertex from an explicit reciprocation
+//   sphere. This is the preferred high-level polar input; explicit planes are
+//   retained as a low-level escape hatch.
+// Arguments:
+//   vertex_pt = source vertex point
+//   sphere = reciprocation sphere
+function ps_vertex_figure_polar_plane_from_sphere(vertex_pt, sphere, eps=1e-8) =
+    ps_reciprocation_polar_plane(sphere, vertex_pt, eps);
+
+// Function: ps_vertex_figure_polar_plane_normalized()
+// Usage:
+//   plane = ps_vertex_figure_polar_plane_normalized(polar_plane, eps=1e-8);
+// Description:
+//   Validate and normalize an explicit polar plane `[normal, offset]`.
+// Arguments:
+//   polar_plane = explicit polar plane `[normal, offset]`
+//   eps = positive validation tolerance
+function ps_vertex_figure_polar_plane_normalized(polar_plane, eps=1e-8) =
+    let(
+        _plane_ok = is_undef(polar_plane)
+            ? assert(false, "polar_plane is required for the polar rule")
+            : assert(len(polar_plane) == 2, "polar_plane must be [normal, offset]"),
+        raw_normal = polar_plane[0],
+        _normal_shape_ok = assert(len(raw_normal) == 3, "polar_plane normal must be a 3D vector"),
+        _offset_ok = assert(is_num(polar_plane[1]), "polar_plane offset must be numeric"),
+        raw_length = norm(raw_normal),
+        _normal_length_ok = assert(raw_length > eps, "polar_plane normal must be non-zero")
+    )
+    [v_norm(raw_normal), polar_plane[1] / raw_length];
+
 function _ps_vertex_figure_fixed_distance_points(vertex_pt, neighbor_pts, t, distance, eps) =
     let(directions = _ps_vertex_figure_unit_directions(vertex_pt, neighbor_pts, eps))
     [for (direction = directions) vertex_pt + t * distance * direction];
 
 function _ps_vertex_figure_plane_points(vertex_pt, neighbor_pts, t, normal, distance, eps) =
     let(
-        _distance_ok = assert(is_num(distance) && distance > 0, "reference_distance must be positive"),
+        _distance_ok = assert(is_num(distance) && abs(distance) > eps, "selected plane must not pass through the source vertex"),
         directions = _ps_vertex_figure_unit_directions(vertex_pt, neighbor_pts, eps)
     )
     [
@@ -549,9 +606,10 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 // Description:
 //   Return a metric realization of a vertex figure. Edge-dependent rules use
 //   independent points on the incident edge rays and may be skew. The
-//   `centric` chooses a plane normal from the local vertex-figure centre, and
-//   `radial` chooses it from the explicit parent-centre-to-vertex line. Both
-//   rules intersect that plane with the incident edge lines.
+//   `centric` chooses a plane normal from the local vertex-figure centre,
+//   `radial` chooses it from the explicit parent-centre-to-vertex line, and
+//   `polar` uses an explicit reciprocal polar plane. These rules intersect
+//   that plane with the incident edge lines.
 //   .
 //   - Returns: ordered 3D points at realization parameter `t`
 // Arguments:
@@ -559,10 +617,12 @@ function ps_vertex_figure_points_from_raw(vertex_pt, raw_pts, cap_mode="edge_fra
 //   neighbor_pts = cyclic adjacent vertex points
 //   t = signed realization parameter measured from `vertex_pt`; for edge-based
 //       rules this is a fraction of the selected edge distance
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, `"radial"`, or `"polar"`
 //   eps = positive validation tolerance
 //   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`/`"radial"`; `"unit_edge"` uses 1
 //   parent_center = explicit parent-polyhedron centre required by `"radial"`
+//   polar_plane = optional precomputed reciprocal polar plane for `"polar"`
+//   reciprocation = explicit reciprocation sphere used when `polar_plane` is omitted
 function ps_vertex_figure_points_from_neighbors(
     vertex_pt,
     neighbor_pts,
@@ -570,7 +630,9 @@ function ps_vertex_figure_points_from_neighbors(
     cap_mode="edge_fraction",
     eps=1e-8,
     reference_distance=1,
-    parent_center=undef
+    parent_center=undef,
+    polar_plane=undef,
+    reciprocation=undef
 ) =
     let(
         _t_ok = assert(!is_undef(t), "ps_vertex_figure_points_from_neighbors: t is required"),
@@ -584,19 +646,30 @@ function ps_vertex_figure_points_from_neighbors(
         _parent_center_ok = cap_mode == "radial"
             ? assert(!is_undef(parent_center), "parent_center is required for the radial rule")
             : 0,
+        resolved_polar_plane = cap_mode == "polar" && is_undef(polar_plane)
+            ? ps_vertex_figure_polar_plane_from_sphere(vertex_pt, reciprocation, eps)
+            : polar_plane,
+        normalized_polar_plane = cap_mode == "polar"
+            ? ps_vertex_figure_polar_plane_normalized(resolved_polar_plane, eps)
+            : undef,
         normal = cap_mode == "centric"
             ? ps_vertex_figure_centric_normal(vertex_pt, neighbor_pts, eps)
             : cap_mode == "radial"
             ? ps_vertex_figure_radial_normal(vertex_pt, parent_center, eps)
-            : undef
+            : cap_mode == "polar"
+            ? normalized_polar_plane[0]
+            : undef,
+        plane_distance = cap_mode == "polar"
+            ? normalized_polar_plane[1] - v_dot(normal, vertex_pt)
+            : reference_distance
     )
-    (cap_mode == "centric" || cap_mode == "radial")
+    (cap_mode == "centric" || cap_mode == "radial" || cap_mode == "polar")
         ? _ps_vertex_figure_plane_points(
             vertex_pt,
             neighbor_pts,
             t,
             normal,
-            reference_distance,
+            plane_distance,
             eps
         )
         : (cap_mode == "edge_fraction")
@@ -621,17 +694,21 @@ function ps_vertex_figure_points_from_neighbors(
 // Arguments:
 //   neighbor_pts_local = cyclic adjacent points in vertex-local coordinates
 //   t = signed realization parameter measured from the local origin
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, `"radial"`, or `"polar"`
 //   eps = positive validation tolerance
 //   reference_distance = positive edge distance used by `"edge_intrinsic"`, or positive normal offset for `"centric"`/`"radial"`; `"unit_edge"` uses 1
 //   parent_center = explicit parent-polyhedron centre in local coordinates, required by `"radial"`
+//   polar_plane = optional precomputed reciprocal polar plane for `"polar"`
+//   reciprocation = explicit reciprocation sphere used when `polar_plane` is omitted
 function ps_vertex_figure_points_local(
     neighbor_pts_local,
     t=undef,
     cap_mode="edge_fraction",
     eps=1e-8,
     reference_distance=1,
-    parent_center=undef
+    parent_center=undef,
+    polar_plane=undef,
+    reciprocation=undef
 ) =
     ps_vertex_figure_points_from_neighbors(
         [0, 0, 0],
@@ -640,7 +717,9 @@ function ps_vertex_figure_points_local(
         cap_mode,
         eps,
         reference_distance,
-        parent_center
+        parent_center,
+        polar_plane,
+        reciprocation
     );
 
 // Function: ps_current_vertex_figure_points()
@@ -655,11 +734,13 @@ function ps_vertex_figure_points_local(
 //   - Returns: ordered local 3D points at realization parameter `t`
 // Arguments:
 //   t = signed realization parameter measured from the current vertex
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, `"radial"`, or `"polar"`
 //   eps = positive validation tolerance
 //   vertex_figure = current abstract vertex figure; defaults to `$ps_vertex_figure`
 //   neighbor_pts_local = current neighbor points; defaults to `$ps_vertex_neighbor_pts_local`
 //   parent_center = explicit parent-polyhedron centre in local coordinates, required by `"radial"`
+//   polar_plane = optional precomputed reciprocal polar plane for `"polar"`
+//   reciprocation = explicit reciprocation sphere used when `polar_plane` is omitted
 function ps_current_vertex_figure_points(
     t=undef,
     cap_mode="edge_fraction",
@@ -667,13 +748,15 @@ function ps_current_vertex_figure_points(
     vertex_figure=$ps_vertex_figure,
     neighbor_pts_local=$ps_vertex_neighbor_pts_local,
     reference_distance=1,
-    parent_center=undef
+    parent_center=undef,
+    polar_plane=undef,
+    reciprocation=undef
 ) =
     let(
         _fig_ok = assert(!is_undef(vertex_figure), "ps_current_vertex_figure_points: current vertex has no closed simple vertex figure"),
         _pts_ok = assert(!is_undef(neighbor_pts_local), "ps_current_vertex_figure_points: neighbor_pts_local is undefined")
     )
-    ps_vertex_figure_points_local(neighbor_pts_local, t, cap_mode, eps, reference_distance, parent_center);
+    ps_vertex_figure_points_local(neighbor_pts_local, t, cap_mode, eps, reference_distance, parent_center, polar_plane, reciprocation);
 
 // Function: ps_vertex_figure_points()
 // Usage:
@@ -688,11 +771,13 @@ function ps_current_vertex_figure_points(
 //   poly = source poly descriptor
 //   vertex_idx = source vertex index
 //   t = signed realization parameter measured from the source vertex
-//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, or `"radial"`
+//   cap_mode = realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, `"radial"`, or `"polar"`
 //   edges = optional precomputed edge list
 //   edge_faces = optional precomputed edge-face table; retained for vertex-figure lookup
 //   eps = positive validation tolerance
 //   parent_center = explicit parent-polyhedron centre required by `"radial"`
+//   polar_plane = optional precomputed reciprocal polar plane for `"polar"`
+//   reciprocation = explicit reciprocation sphere used when `polar_plane` is omitted
 function ps_vertex_figure_points(
     poly,
     vertex_idx,
@@ -702,14 +787,23 @@ function ps_vertex_figure_points(
     edge_faces=undef,
     eps=1e-8,
     reference_distance=1,
-    parent_center=undef
+    parent_center=undef,
+    polar_plane=undef,
+    reciprocation=undef
 ) =
     let(
         verts = poly_verts(poly),
         fig = ps_vertex_figure(poly, vertex_idx, edges, edge_faces),
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
         vertex_pt = verts[vertex_idx],
-        neighbor_pts = [for (ni = neighbors_idx) verts[ni]]
+        neighbor_pts = [for (ni = neighbors_idx) verts[ni]],
+        resolved_polar_plane = cap_mode == "polar" && is_undef(polar_plane)
+            ? ps_vertex_figure_polar_plane_from_sphere(
+                vertex_pt,
+                ps_reciprocation_sphere_resolve(poly, reciprocation),
+                eps
+            )
+            : polar_plane
     )
     ps_vertex_figure_points_from_neighbors(
         vertex_pt,
@@ -718,5 +812,7 @@ function ps_vertex_figure_points(
         cap_mode,
         eps,
         reference_distance,
-        parent_center
+        parent_center,
+        resolved_polar_plane,
+        reciprocation
     );
