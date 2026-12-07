@@ -61,7 +61,8 @@ the repo root. Do not commit `.tmp/` artifacts.
 ## Data Model
 
 - Poly descriptors are immutable OpenSCAD objects with `verts`, `faces`, and
-  `e_over_ir` members plus an optional private `provenance` member. Positional
+  `e_over_ir` members plus a private `provenance` member (`undef` for raw
+  descriptors). Positional
   three- and four-slot descriptors are no longer valid inputs. Use the named
   descriptor and provenance accessors from `core/funcs.scad`, and preserve
   provenance when rebuilding a descriptor. Faces are the sole topology

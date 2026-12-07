@@ -15,7 +15,7 @@
 //   .
 //   - Returns: vertex list
 // Arguments:
-//   poly = object with `verts`, `faces`, `e_over_ir`, and optional `provenance`
+//   poly = object with `verts`, `faces`, `e_over_ir`, and `provenance` (`undef` for raw descriptors)
 function poly_verts(poly)      = poly["verts"];
 
 // Function: poly_faces()
@@ -26,7 +26,7 @@ function poly_verts(poly)      = poly["verts"];
 //   .
 //   - Returns: face list
 // Arguments:
-//   poly = object with `verts`, `faces`, `e_over_ir`, and optional `provenance`
+//   poly = object with `verts`, `faces`, `e_over_ir`, and `provenance` (`undef` for raw descriptors)
 function poly_faces(poly)      = poly["faces"];
 
 // Function: poly_e_over_ir()
@@ -37,7 +37,7 @@ function poly_faces(poly)      = poly["faces"];
 //   .
 //   - Returns: positive scalar ratio
 // Arguments:
-//   poly = object with `verts`, `faces`, `e_over_ir`, and optional `provenance`
+//   poly = object with `verts`, `faces`, `e_over_ir`, and `provenance` (`undef` for raw descriptors)
 function poly_e_over_ir(poly)  = poly["e_over_ir"];
 
 // Function: poly_provenance()
@@ -73,7 +73,8 @@ function _ps_prov_validate(prov) =
     )
     prov;
 
-function poly_provenance(poly) = has_key(poly, "provenance") ? _ps_prov_validate(poly["provenance"]) : undef;
+function poly_provenance(poly) =
+    is_undef(poly["provenance"]) ? undef : _ps_prov_validate(poly["provenance"]);
 
 // Function: poly_has_provenance()
 // Usage:
@@ -308,9 +309,15 @@ function _ps_prov_replace_face_records(prov, face_records) =
     );
 
 function _ps_poly_object(verts, faces, e_over_ir, provenance=undef) =
-    is_undef(provenance)
-        ? object(verts=verts, faces=faces, e_over_ir=e_over_ir)
-        : object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=provenance);
+    object(
+        verts=verts,
+        faces=faces,
+        e_over_ir=e_over_ir,
+        provenance=provenance,
+        edges=function(this) _ps_edges_from_faces(this["faces"]),
+        has_provenance=function(this) !is_undef(this["provenance"]),
+        edge_provenance=function(edge, this) poly_edge_provenance(this, edge)
+    );
 
 // Function: poly_edge_provenance()
 // Usage:
