@@ -17,16 +17,16 @@ they are needed.
 
 ## Descriptor shape
 
-The ordinary descriptor remains a three-element list:
+The ordinary descriptor is an OpenSCAD object:
 
 ```scad
-[verts, faces, e_over_ir]
+object(verts=verts, faces=faces, e_over_ir=e_over_ir)
 ```
 
-A provenance-bearing descriptor appends one optional element:
+A provenance-bearing descriptor adds one optional member:
 
 ```scad
-[verts, faces, e_over_ir, provenance]
+object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=provenance)
 ```
 
 The first three fields have their existing meanings:
@@ -35,11 +35,11 @@ The first three fields have their existing meanings:
 - `faces` is the current list of ordered vertex-index cycles.
 - `e_over_ir` is the edge-length/inter-radius scale ratio. It is unrelated to
   provenance semantics and may be removed or replaced independently.
-- `provenance` is an implementation-private list-backed record.
+- `provenance` is an implementation-private record.
 
-Raw three-element descriptors are valid and remain intentionally cheap. Do not
-append an empty placeholder yourself: absence of the fourth element means
-that provenance has not been initialized.
+Positional three- and four-element descriptors are not valid inputs. Use
+`poly_provenance(poly)` and the other named accessors instead of reaching into
+the object or its private provenance record directly.
 
 Use the accessors in `core/funcs.scad` rather than depending on list positions:
 
@@ -152,9 +152,10 @@ separation is important: users should be able to ask what operation was
 performed without treating the internal construction steps as separate public
 history entries.
 
-The list layout above is documented to make debugging possible. It is not a
-stable application-facing ABI. In particular, do not write `poly[3][1][i]`
-in user code or in a new core module; add or use a named accessor instead.
+The object members and private provenance layout are documented to make
+debugging possible, but the private provenance record is not a stable
+application-facing ABI. Add or use a named accessor rather than reaching into
+private fields in user code or a new core module.
 
 ## Lineage rules
 
@@ -293,15 +294,14 @@ The internal site events can be more detailed than that history.
 
 ### Raw behavior and `e_over_ir`
 
-Raw three-slot inputs and ordinary raw transforms remain supported. Where an
-operator has not entered a provenance-aware path, it should return the same
-three-slot shape it returned before this feature. `e_over_ir` is copied or
-recomputed according to the existing geometry contract; it is not a source
-identity and must not be used for lineage decisions.
+Object descriptors without provenance and provenance-bearing object
+descriptors are both supported. `e_over_ir` is copied or recomputed according
+to the existing geometry contract; it is not a source identity and must not be
+used for lineage decisions.
 
 ## Current limitations and things to be careful of
 
-- The fourth slot is private metadata, not a general predicate or history API.
+- The `provenance` member is private metadata, not a general predicate or history API.
   Keep application code on named accessors.
 - Current root IDs are local to the descriptor that was first initialized.
   They are not yet globally unique across independently constructed polys.
@@ -416,8 +416,9 @@ Stage B should map all currently guarded or partially supported operations:
 - any construction helper that creates, removes, or rewrites topology.
 
 Pure geometry queries, rendering, classification, placement, and validation do
-not need to rewrite provenance. They should accept a fourth slot without
-silently dropping it when they pass a poly through to another operation.
+not need to rewrite provenance. They should preserve the optional `provenance`
+member without silently dropping it when they pass a poly through to another
+operation.
 
 ### Read-only query surface
 
@@ -461,7 +462,7 @@ closed, star, convexity, orientation, adjacency, and geometry tests.
 
 ### Implemented and working well
 
-- Optional fourth-slot descriptors with raw three-slot compatibility.
+- Object descriptors with optional provenance.
 - Lazy source initialization.
 - Vertex and face root/event lineage for Stage-A site transforms.
 - Selective truncation of retained source vertices after chamfer.

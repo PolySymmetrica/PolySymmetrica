@@ -20,8 +20,16 @@ tetra_skew = let(
     v = poly_verts(tetra),
     f = poly_faces(tetra),
     apex = v[3] + [0.28, -0.12, 0.22]
-) [[v[0], v[1], v[2], apex], f, poly_e_over_ir(tetra)];
-tetra_skew_scaled = [[for (v = poly_verts(tetra_skew)) v * 1.6], poly_faces(tetra_skew), poly_e_over_ir(tetra_skew)];
+) object(
+    verts=[v[0], v[1], v[2], apex],
+    faces=f,
+    e_over_ir=poly_e_over_ir(tetra)
+);
+tetra_skew_scaled = object(
+    verts=[for (v = poly_verts(tetra_skew)) v * 1.6],
+    faces=poly_faces(tetra_skew),
+    e_over_ir=poly_e_over_ir(tetra_skew)
+);
 
 trunc_dod = poly_truncate(dodecahedron());
 // Face-size selection only; topology detail is sufficient here.

@@ -129,10 +129,10 @@ This does three things:
 
 **Poly descriptor**
 
-A polyhedron is a compact descriptor:
+A polyhedron is a compact object descriptor:
 
 ```scad
-[verts, faces, e_over_ir]
+object(verts=verts, faces=faces, e_over_ir=e_over_ir)
 ```
 
 Most users do not need to build this list by hand. Start with model constructors

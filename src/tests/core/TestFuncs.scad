@@ -97,7 +97,9 @@ function _poly_scaled(poly, s) =
 
 // --- poly accessors ---
 module test_poly_accessors__basic() {
-    p = poly_make([[0,0,0],[1,0,0],[0,1,0],[0,0,1]], [[0,1,2],[0,1,3],[0,2,3],[1,2,3]], 2.0);
+    verts = [[0,0,0],[1,0,0],[0,1,0],[0,0,1]];
+    faces = [[0,1,2],[0,1,3],[0,2,3],[1,2,3]];
+    p = poly_make(verts, faces, 2.0);
     assert(is_object(p), "poly descriptor should be an object");
     assert(has_key(p, "verts") && has_key(p, "faces") && has_key(p, "e_over_ir"), "poly object fields");
     assert(!has_key(p, "provenance"), "raw poly should omit provenance field");

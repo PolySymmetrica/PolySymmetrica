@@ -124,17 +124,17 @@ Related deep-dive notes:
 Every polyhedron in PolySymmetrica is defined as:
 
 ```
-[ verts, faces, e_over_ir ]
+object(verts=verts, faces=faces, e_over_ir=e_over_ir)
 ```
 
-Provenance-aware transforms may append a fourth slot:
+Provenance-aware transforms may add an optional member:
 
 ```scad
-[ verts, faces, e_over_ir, provenance ]
+object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=provenance)
 ```
 
-The fourth slot is optional and private-layout metadata. Raw three-slot
-descriptors remain valid. Use the named provenance accessors in
+The `provenance` member is private-layout metadata. Positional descriptors are
+not valid inputs. Use the named provenance accessors in
 `core/funcs.scad` (`poly_with_provenance()`, `poly_vertex_provenance()`,
 `poly_face_provenance()`, `poly_edge_source_ids()`, and
 `poly_provenance_history()`) instead of indexing it directly. Faces remain the

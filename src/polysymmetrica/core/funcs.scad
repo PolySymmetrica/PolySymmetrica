@@ -47,7 +47,7 @@ function poly_e_over_ir(poly)  = poly["e_over_ir"];
 //   Return the optional provenance record, or `undef` for a raw descriptor.
 //   The record layout is private; use the named query functions below.
 // Arguments:
-//   poly = poly descriptor, with or without the optional provenance member
+//   poly = poly descriptor object
 function poly_provenance(poly) = has_key(poly, "provenance") ? poly["provenance"] : undef;
 
 // Function: poly_has_provenance()
