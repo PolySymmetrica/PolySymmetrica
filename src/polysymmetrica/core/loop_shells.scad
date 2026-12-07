@@ -148,6 +148,34 @@ function _ps_ls_side_faces(n, loop_area_sign) =
                 : [i, j, n + j, n + i]
     ];
 
+function _ps_loop_shell_record(
+    points,
+    faces,
+    bottom_loop2d,
+    top_loop2d,
+    z0,
+    z1,
+    source_kind,
+    source_idx,
+    lineage,
+    capped_count,
+    exposure_sign
+) =
+    object(
+        record_kind="loop_shell",
+        points=points,
+        faces=faces,
+        bottom_loop2d=bottom_loop2d,
+        top_loop2d=top_loop2d,
+        z0=z0,
+        z1=z1,
+        source_kind=source_kind,
+        source_idx=source_idx,
+        lineage=lineage,
+        capped_count=capped_count,
+        exposure_sign=exposure_sign
+    );
+
 // Function: ps_loop_shell_from_loops()
 // Usage:
 //   result = ps_loop_shell_from_loops(bottom_loop2d, top_loop2d, z0, z1, source_kind, source_idx, lineage, capped_count, exposure_sign, eps);
@@ -198,8 +226,7 @@ function ps_loop_shell_from_loops(
             _ps_ls_side_faces(n, area_sign)
         )
     )
-    [
-        "loop_shell",
+    _ps_loop_shell_record(
         points,
         faces,
         bottom,
@@ -211,7 +238,7 @@ function ps_loop_shell_from_loops(
         lineage,
         capped_count,
         exposure_sign
-    ];
+    );
 
 // Function: ps_loop_shell_from_projected_lines()
 // Usage:
@@ -260,7 +287,7 @@ function ps_loop_shell_from_projected_lines(
 //   - Returns: point list
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_points(shell) = shell[1];
+function ps_loop_shell_points(shell) = shell["points"];
 
 // Function: ps_loop_shell_faces()
 // Usage:
@@ -271,7 +298,7 @@ function ps_loop_shell_points(shell) = shell[1];
 //   - Returns: face index list
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_faces(shell) = shell[2];
+function ps_loop_shell_faces(shell) = shell["faces"];
 
 // Function: ps_loop_shell_bottom_loop2d()
 // Usage:
@@ -282,7 +309,7 @@ function ps_loop_shell_faces(shell) = shell[2];
 //   - Returns: 2D loop at `z0`
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_bottom_loop2d(shell) = shell[3];
+function ps_loop_shell_bottom_loop2d(shell) = shell["bottom_loop2d"];
 
 // Function: ps_loop_shell_top_loop2d()
 // Usage:
@@ -293,7 +320,7 @@ function ps_loop_shell_bottom_loop2d(shell) = shell[3];
 //   - Returns: 2D loop at `z1`
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_top_loop2d(shell) = shell[4];
+function ps_loop_shell_top_loop2d(shell) = shell["top_loop2d"];
 
 // Function: ps_loop_shell_z0()
 // Usage:
@@ -304,7 +331,7 @@ function ps_loop_shell_top_loop2d(shell) = shell[4];
 //   - Returns: `z0`
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_z0(shell) = shell[5];
+function ps_loop_shell_z0(shell) = shell["z0"];
 
 // Function: ps_loop_shell_z1()
 // Usage:
@@ -315,7 +342,7 @@ function ps_loop_shell_z0(shell) = shell[5];
 //   - Returns: `z1`
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_z1(shell) = shell[6];
+function ps_loop_shell_z1(shell) = shell["z1"];
 
 // Function: ps_loop_shell_source_kind()
 // Usage:
@@ -326,7 +353,7 @@ function ps_loop_shell_z1(shell) = shell[6];
 //   - Returns: source kind string
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_source_kind(shell) = shell[7];
+function ps_loop_shell_source_kind(shell) = shell["source_kind"];
 
 // Function: ps_loop_shell_source_idx()
 // Usage:
@@ -337,7 +364,7 @@ function ps_loop_shell_source_kind(shell) = shell[7];
 //   - Returns: source index
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_source_idx(shell) = shell[8];
+function ps_loop_shell_source_idx(shell) = shell["source_idx"];
 
 // Function: ps_loop_shell_lineage()
 // Usage:
@@ -348,7 +375,7 @@ function ps_loop_shell_source_idx(shell) = shell[8];
 //   - Returns: lineage value
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_lineage(shell) = shell[9];
+function ps_loop_shell_lineage(shell) = shell["lineage"];
 
 // Function: ps_loop_shell_capped_count()
 // Usage:
@@ -359,7 +386,7 @@ function ps_loop_shell_lineage(shell) = shell[9];
 //   - Returns: capped projection count
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_capped_count(shell) = shell[10];
+function ps_loop_shell_capped_count(shell) = shell["capped_count"];
 
 // Function: ps_loop_shell_exposure_sign()
 // Usage:
@@ -370,7 +397,7 @@ function ps_loop_shell_capped_count(shell) = shell[10];
 //   - Returns: exposure sign, or `undef`
 // Arguments:
 //   shell = `ps_loop_shell` record
-function ps_loop_shell_exposure_sign(shell) = shell[11];
+function ps_loop_shell_exposure_sign(shell) = shell["exposure_sign"];
 
 // Function: ps_loop_shell_describe_str()
 // Usage:
@@ -433,7 +460,7 @@ module ps_loop_shell_describe(shell, detail=0, kvpair_to_str=undef, field_sep=",
 //   shell = `ps_loop_shell` record
 //   convexity = OpenSCAD hint
 module ps_loop_shell(shell, convexity=6) {
-    assert(shell[0] == "loop_shell", "ps_loop_shell: bad shell kind");
+    assert(shell["record_kind"] == "loop_shell", "ps_loop_shell: bad shell kind");
     polyhedron(
         points = ps_loop_shell_points(shell),
         faces = ps_loop_shell_faces(shell),

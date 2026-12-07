@@ -726,12 +726,12 @@ function _ps_face_foreign_proxy_replay_sites_from_records_context(face_idx, face
         edge_records = [
             for (r = face_records)
                 for (edge_idx = _ps_proxy_edge_ids_from_face_record(r, ctx_faces_idx, ctx_verts_local, eps))
-                    ["face_plane_cut_candidate", face_idx, "edge", edge_idx, ps_intrusion_segment2d_local(r), ps_intrusion_dihedral(r), "candidate"]
+                    _ps_intrusion_record("face_plane_cut_candidate", face_idx, "edge", edge_idx, ps_intrusion_segment2d_local(r), ps_intrusion_dihedral(r), "candidate")
         ],
         vertex_records = [
             for (r = face_records)
                 for (vertex_idx = _ps_proxy_vertex_ids_from_face_record(r, ctx_faces_idx, ctx_verts_local, eps))
-                    ["face_plane_cut_candidate", face_idx, "vertex", vertex_idx, ps_intrusion_segment2d_local(r), ps_intrusion_dihedral(r), "candidate"]
+                    _ps_intrusion_record("face_plane_cut_candidate", face_idx, "vertex", vertex_idx, ps_intrusion_segment2d_local(r), ps_intrusion_dihedral(r), "candidate")
         ],
         candidate_records = _ps_proxy_candidate_records_dedupe(concat(edge_records, vertex_records)),
         records = concat(face_records, candidate_records)

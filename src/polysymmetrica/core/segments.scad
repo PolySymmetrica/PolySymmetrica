@@ -606,7 +606,7 @@ function _ps_seg_boundary_span_kind_matches(public_kind, kind="all") =
 // Description:
 //   Build internal dihedral-aware boundary-span site records for the current face.
 //   .
-//   - Returns: list of boundary-span site records `[span_idx, frame, span_len, seg2d, loop_idx, source_edge_idx, source_t0, source_t1, raw_kind, filled_cell_idx, other_cell_idx, adj_face_idx, dihedral, adj_face_normal_local, filled_side, adj_face_dir_span_local, public_kind]`
+//   - Returns: list of named `boundary_span_site` object records
 //   .
 //   - Limitations/Gotchas: internal helper for `place_on_face_boundary_spans(...)`; `filled_side` is `+1` when the filled region lies on the left side of `seg2d`, `-1` on the right, and `0` only for degenerate/ambiguous cases
 // Arguments:
