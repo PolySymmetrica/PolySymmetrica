@@ -91,7 +91,11 @@ module test_ps_placement_frame__accessors_and_matrix_match_raw_frame() {
     ez = [0, 0, 1];
     frame = ps_placement_frame(center, ex, ey, ez);
 
-    assert(frame == [center, ex, ey, ez], "placement frame record layout");
+    assert(is_object(frame), "placement frame should be an object");
+    assert(frame["center"] == center, "placement frame center member");
+    assert(frame["ex"] == ex, "placement frame ex member");
+    assert(frame["ey"] == ey, "placement frame ey member");
+    assert(frame["ez"] == ez, "placement frame ez member");
     assert(ps_placement_frame_center(frame) == center, "placement frame center accessor");
     assert(ps_placement_frame_ex(frame) == ex, "placement frame ex accessor");
     assert(ps_placement_frame_ey(frame) == ey, "placement frame ey accessor");
@@ -115,6 +119,8 @@ module test_ps_target_local_poly_context__accessors_and_default_center() {
     ctx = ps_target_local_poly_context(faces, verts_local, center_local);
     ctx_default = ps_target_local_poly_context(faces, verts_local);
 
+    assert(is_object(ctx), "target-local context should be an object");
+    assert(has_key(ctx, "faces_idx") && has_key(ctx, "verts_local") && has_key(ctx, "center_local"), "target-local context schema");
     assert(ps_target_local_poly_context_faces_idx(ctx) == faces, "target-local context faces");
     assert(ps_target_local_poly_context_verts_local(ctx) == verts_local, "target-local context vertices");
     assert(ps_target_local_poly_context_center_local(ctx) == center_local, "target-local context center");
@@ -138,6 +144,8 @@ module test_ps_face_local_context_describe_str__summary() {
         [90, 90, 90]
     );
     s = ps_face_local_context_describe_str(ctx);
+    assert(is_object(ctx), "face-local context should be an object");
+    assert(has_key(ctx, "pts3d_local") && has_key(ctx, "pts2d") && has_key(ctx, "target_local_poly_context"), "face-local context schema");
     assert(s == "FaceLocalContext(face_idx=4, vertex_count=3, neighbor_count=3, dihedral_count=3)", "face-local context summary string");
 }
 
@@ -152,19 +160,19 @@ module test_ps_face_sites__cube_records_match_face_structure() {
     assert_int_eq(len(sites), len(faces), "face site count should match face count");
 
     for (site = sites) {
-        fi = site[0];
+        fi = ps_face_site_idx(site);
         face = faces[fi];
 
-        assert_int_eq(len(site), 13, str("face site should store the compact frame/context tail fi=", fi));
-        assert_int_eq(site[2], len(face), "site vertex count should match face arity");
-        assert(site[11] == ps_face_site_frame(site), str("face site stored frame mismatch fi=", fi));
-        assert(site[12] == ps_face_site_face_local_context(site), str("face site stored face-local context mismatch fi=", fi));
-        assert(site[6], str("cube face site should be planar fi=", fi));
-        assert(abs(site[5]) < 1e-9, str("cube face planarity err should be ~0 fi=", fi, " err=", site[5]));
-        assert_int_eq(site[7], ids[fi], "site face family id");
-        assert_int_eq(site[8], counts[0], "site face family count");
-        assert_int_eq(site[9], counts[1], "site edge family count");
-        assert_int_eq(site[10], counts[2], "site vertex family count");
+        assert(is_object(site), str("face site should be an object fi=", fi));
+        assert_int_eq(ps_face_site_vertex_count(site), len(face), "site vertex count should match face arity");
+        assert(site["frame"] == ps_face_site_frame(site), str("face site stored frame mismatch fi=", fi));
+        assert(site["face_local_context"] == ps_face_site_face_local_context(site), str("face site stored face-local context mismatch fi=", fi));
+        assert(ps_face_site_is_planar(site), str("cube face site should be planar fi=", fi));
+        assert(abs(ps_face_site_planarity_err(site)) < 1e-9, str("cube face planarity err should be ~0 fi=", fi, " err=", ps_face_site_planarity_err(site)));
+        assert_int_eq(ps_face_site_family_id(site), ids[fi], "site face family id");
+        assert_int_eq(ps_face_site_face_family_count(site), counts[0], "site face family count");
+        assert_int_eq(ps_face_site_edge_family_count(site), counts[1], "site edge family count");
+        assert_int_eq(ps_face_site_vertex_family_count(site), counts[2], "site vertex family count");
     }
 }
 
@@ -176,19 +184,19 @@ module test_ps_face_site_accessors__match_record_layout() {
     for (site = sites) {
         face_ctx = ps_face_site_face_local_context(site);
         fields = [
-            ["idx", ps_face_site_idx(site), site[0]],
-            ["edge_len", ps_face_site_edge_len(site), site[1]],
-            ["vertex_count", ps_face_site_vertex_count(site), site[2]],
-            ["midradius", ps_face_site_midradius(site), site[3]],
-            ["radius", ps_face_site_radius(site), site[4]],
-            ["planarity_err", ps_face_site_planarity_err(site), site[5]],
-            ["is_planar", ps_face_site_is_planar(site), site[6]],
-            ["family_id", ps_face_site_family_id(site), site[7]],
-            ["face_family_count", ps_face_site_face_family_count(site), site[8]],
-            ["edge_family_count", ps_face_site_edge_family_count(site), site[9]],
-            ["vertex_family_count", ps_face_site_vertex_family_count(site), site[10]],
-            ["frame", ps_face_site_frame(site), site[11]],
-            ["face_local_context", ps_face_site_face_local_context(site), site[12]],
+            ["idx", ps_face_site_idx(site), site["idx"]],
+            ["edge_len", ps_face_site_edge_len(site), site["edge_len"]],
+            ["vertex_count", ps_face_site_vertex_count(site), site["vertex_count"]],
+            ["midradius", ps_face_site_midradius(site), site["midradius"]],
+            ["radius", ps_face_site_radius(site), site["radius"]],
+            ["planarity_err", ps_face_site_planarity_err(site), site["planarity_err"]],
+            ["is_planar", ps_face_site_is_planar(site), site["is_planar"]],
+            ["family_id", ps_face_site_family_id(site), site["family_id"]],
+            ["face_family_count", ps_face_site_face_family_count(site), site["face_family_count"]],
+            ["edge_family_count", ps_face_site_edge_family_count(site), site["edge_family_count"]],
+            ["vertex_family_count", ps_face_site_vertex_family_count(site), site["vertex_family_count"]],
+            ["frame", ps_face_site_frame(site), site["frame"]],
+            ["face_local_context", ps_face_site_face_local_context(site), site["face_local_context"]],
             ["poly_center_local", ps_face_site_poly_center_local(site), ps_face_local_context_poly_center_local(face_ctx)],
             ["pts2d", ps_face_site_pts2d(site), ps_face_local_context_pts2d(face_ctx)],
             ["pts3d_local", ps_face_site_pts3d_local(site), ps_face_local_context_pts3d_local(face_ctx)],
@@ -199,7 +207,7 @@ module test_ps_face_site_accessors__match_record_layout() {
         ];
 
         for (field = fields)
-            assert(field[1] == field[2], str("face site accessor mismatch field=", field[0], " site=", site[0]));
+            assert(field[1] == field[2], str("face site accessor mismatch field=", field[0], " site=", ps_face_site_idx(site)));
     }
 }
 
@@ -210,16 +218,16 @@ module test_ps_face_site_frame_and_context__match_site_accessors() {
     ctx = ps_face_site_target_local_poly_context(site);
     face_ctx = ps_face_site_face_local_context(site);
 
-    assert(frame == site[11], "face site should store its frame object");
+    assert(frame == site["frame"], "face site should store its frame object");
     assert(ps_placement_frame_center(frame) == ps_face_site_center(site), "face site frame center");
     assert(ps_placement_frame_ex(frame) == ps_face_site_ex(site), "face site frame ex");
     assert(ps_placement_frame_ey(frame) == ps_face_site_ey(site), "face site frame ey");
     assert(ps_placement_frame_ez(frame) == ps_face_site_ez(site), "face site frame ez");
-    assert(ps_placement_frame_matrix(frame) == ps_placement_frame_matrix(site[11]), "face site frame matrix");
+    assert(ps_placement_frame_matrix(frame) == ps_placement_frame_matrix(site["frame"]), "face site frame matrix");
     assert(ps_target_local_poly_context_faces_idx(ctx) == ps_face_site_poly_faces_idx(site), "face site context faces");
     assert(ps_target_local_poly_context_verts_local(ctx) == ps_face_site_poly_verts_local(site), "face site context vertices");
     assert(ps_target_local_poly_context_center_local(ctx) == ps_face_site_poly_center_local(site), "face site context center");
-    assert(face_ctx == site[12], "face site should store the face-local context object");
+    assert(face_ctx == site["face_local_context"], "face site should store the face-local context object");
     assert(ps_face_local_context_pts3d_local(face_ctx) == ps_face_site_pts3d_local(site), "face site face-local context pts3d");
     assert(ps_face_local_context_pts2d(face_ctx) == ps_face_site_pts2d(site), "face site face-local context pts2d");
     assert(ps_face_local_context_idx(face_ctx) == ps_face_site_idx(site), "face site face-local context idx");
@@ -253,7 +261,7 @@ module test_place_on_faces__exposes_stored_context_objects() {
     site = ps_face_sites(p)[0];
 
     place_on_faces(p) {
-        if ($ps_face_idx == site[0]) {
+        if ($ps_face_idx == ps_face_site_idx(site)) {
             assert($ps_face_frame == ps_face_site_frame(site), "place_on_faces face frame");
             assert($ps_face_local_context == ps_face_site_face_local_context(site), "place_on_faces face-local context");
             assert($ps_target_local_poly_context == ps_face_site_target_local_poly_context(site), "place_on_faces target-local context");
@@ -273,19 +281,19 @@ module test_ps_edge_sites__cube_records_match_edge_structure() {
     assert_int_eq(len(sites), len(edges), "edge site count should match edge count");
 
     for (site = sites) {
-        ei = site[0];
+        ei = ps_edge_site_idx(site);
 
-        assert_int_eq(len(site), 12, str("edge site should store only the compact frame tail ei=", ei));
-        assert_vec3_near(site[4][0], [-site[1] / 2, 0, 0], 1e-9, "edge local start point");
-        assert_vec3_near(site[4][1], [site[1] / 2, 0, 0], 1e-9, "edge local end point");
-        assert_int_eq(len(site[5]), 2, "edge vertex pair should have arity 2");
-        assert_int_eq(len(site[6]), 2, "cube edges should have two adjacent faces");
-        assert(abs(norm(ps_edge_site_center(site)) - site[2]) < 1e-9, str("edge center/midradius mismatch ei=", ei));
-        assert_int_eq(site[7], ids[ei], "site edge family id");
-        assert_int_eq(site[8], counts[0], "site face family count");
-        assert_int_eq(site[9], counts[1], "site edge family count");
-        assert_int_eq(site[10], counts[2], "site vertex family count");
-        assert(site[11] == ps_edge_site_frame(site), str("edge site stored frame mismatch ei=", ei));
+        assert(is_object(site), str("edge site should be an object ei=", ei));
+        assert_vec3_near(ps_edge_site_pts_local(site)[0], [-ps_edge_site_edge_len(site) / 2, 0, 0], 1e-9, "edge local start point");
+        assert_vec3_near(ps_edge_site_pts_local(site)[1], [ps_edge_site_edge_len(site) / 2, 0, 0], 1e-9, "edge local end point");
+        assert_int_eq(len(ps_edge_site_verts_idx(site)), 2, "edge vertex pair should have arity 2");
+        assert_int_eq(len(ps_edge_site_adj_faces_idx(site)), 2, "cube edges should have two adjacent faces");
+        assert(abs(norm(ps_edge_site_center(site)) - ps_edge_site_midradius(site)) < 1e-9, str("edge center/midradius mismatch ei=", ei));
+        assert_int_eq(ps_edge_site_family_id(site), ids[ei], "site edge family id");
+        assert_int_eq(ps_edge_site_face_family_count(site), counts[0], "site face family count");
+        assert_int_eq(ps_edge_site_edge_family_count(site), counts[1], "site edge family count");
+        assert_int_eq(ps_edge_site_vertex_family_count(site), counts[2], "site vertex family count");
+        assert(site["frame"] == ps_edge_site_frame(site), str("edge site stored frame mismatch ei=", ei));
     }
 }
 
@@ -296,22 +304,22 @@ module test_ps_edge_site_accessors__match_record_layout() {
 
     for (site = sites) {
         fields = [
-            ["idx", ps_edge_site_idx(site), site[0]],
-            ["edge_len", ps_edge_site_edge_len(site), site[1]],
-            ["midradius", ps_edge_site_midradius(site), site[2]],
-            ["poly_center_local", ps_edge_site_poly_center_local(site), site[3]],
-            ["pts_local", ps_edge_site_pts_local(site), site[4]],
-            ["verts_idx", ps_edge_site_verts_idx(site), site[5]],
-            ["adj_faces_idx", ps_edge_site_adj_faces_idx(site), site[6]],
-            ["family_id", ps_edge_site_family_id(site), site[7]],
-            ["face_family_count", ps_edge_site_face_family_count(site), site[8]],
-            ["edge_family_count", ps_edge_site_edge_family_count(site), site[9]],
-            ["vertex_family_count", ps_edge_site_vertex_family_count(site), site[10]],
-            ["frame", ps_edge_site_frame(site), site[11]]
+            ["idx", ps_edge_site_idx(site), site["idx"]],
+            ["edge_len", ps_edge_site_edge_len(site), site["edge_len"]],
+            ["midradius", ps_edge_site_midradius(site), site["midradius"]],
+            ["poly_center_local", ps_edge_site_poly_center_local(site), site["poly_center_local"]],
+            ["pts_local", ps_edge_site_pts_local(site), site["pts_local"]],
+            ["verts_idx", ps_edge_site_verts_idx(site), site["verts_idx"]],
+            ["adj_faces_idx", ps_edge_site_adj_faces_idx(site), site["adj_faces_idx"]],
+            ["family_id", ps_edge_site_family_id(site), site["family_id"]],
+            ["face_family_count", ps_edge_site_face_family_count(site), site["face_family_count"]],
+            ["edge_family_count", ps_edge_site_edge_family_count(site), site["edge_family_count"]],
+            ["vertex_family_count", ps_edge_site_vertex_family_count(site), site["vertex_family_count"]],
+            ["frame", ps_edge_site_frame(site), site["frame"]]
         ];
 
         for (field = fields)
-            assert(field[1] == field[2], str("edge site accessor mismatch field=", field[0], " site=", site[0]));
+            assert(field[1] == field[2], str("edge site accessor mismatch field=", field[0], " site=", ps_edge_site_idx(site)));
     }
 }
 
@@ -320,12 +328,12 @@ module test_ps_edge_site_frame__matches_site_accessors() {
     site = ps_edge_sites(p)[0];
     frame = ps_edge_site_frame(site);
 
-    assert(frame == site[11], "edge site should store its frame object");
+    assert(frame == site["frame"], "edge site should store its frame object");
     assert(ps_placement_frame_center(frame) == ps_edge_site_center(site), "edge site frame center");
     assert(ps_placement_frame_ex(frame) == ps_edge_site_ex(site), "edge site frame ex");
     assert(ps_placement_frame_ey(frame) == ps_edge_site_ey(site), "edge site frame ey");
     assert(ps_placement_frame_ez(frame) == ps_edge_site_ez(site), "edge site frame ez");
-    assert(ps_placement_frame_matrix(frame) == ps_placement_frame_matrix(site[11]), "edge site frame matrix");
+    assert(ps_placement_frame_matrix(frame) == ps_placement_frame_matrix(site["frame"]), "edge site frame matrix");
 }
 
 module test_ps_edge_sites__cube_uses_adjacent_face_normal_bisector() {
@@ -339,7 +347,7 @@ module test_ps_edge_sites__cube_uses_adjacent_face_normal_bisector() {
     sites = ps_edge_sites(p);
 
     for (site = sites) {
-        ei = site[0];
+        ei = ps_edge_site_idx(site);
         adj = edge_faces[ei];
         nsum = face_n[adj[0]] + face_n[adj[1]];
         expected = v_norm(nsum);
@@ -365,9 +373,9 @@ module test_ps_edge_sites__preserves_raw_edge_order_for_classify_ids() {
     assert_int_eq(len(sites), len(raw_edges), "reversed poly edge site count");
 
     for (site = sites) {
-        ei = site[0];
-        assert(site[5] == raw_edges[ei], str("edge site should preserve raw edge order ei=", ei, " got=", site[5], " expected=", raw_edges[ei]));
-        assert_int_eq(site[7], ids[ei], "edge family id should match raw-order classify ids");
+        ei = ps_edge_site_idx(site);
+        assert(ps_edge_site_verts_idx(site) == raw_edges[ei], str("edge site should preserve raw edge order ei=", ei, " got=", ps_edge_site_verts_idx(site), " expected=", raw_edges[ei]));
+        assert_int_eq(ps_edge_site_family_id(site), ids[ei], "edge family id should match raw-order classify ids");
     }
 }
 
@@ -382,22 +390,22 @@ module test_ps_vertex_sites__cube_records_match_vertex_structure() {
     assert_int_eq(len(sites), len(verts), "vertex site count should match vertex count");
 
     for (site = sites) {
-        vi = site[0];
+        vi = ps_vertex_site_idx(site);
 
-        assert_int_eq(len(site), 13, str("vertex site should store the compact frame and vertex-figure tail vi=", vi));
-        assert_int_eq(site[4], 3, "cube vertex valence should be 3");
-        assert_int_eq(len(site[5]), site[4], "neighbor index count should match valence");
-        assert_int_eq(len(site[6]), site[4], "neighbor point count should match valence");
-        assert(abs(norm(ps_vertex_site_center(site)) - site[2]) < 1e-9, str("vertex center/radius mismatch vi=", vi));
-        assert_vec3_near(site[3], [0, 0, -site[2]], 1e-9, "vertex poly-center local");
-        for (p_local = site[6])
-            assert(abs(norm(p_local) - site[1]) < 1e-9, str("vertex neighbor edge length mismatch vi=", vi, " p=", p_local));
-        assert_int_eq(site[7], ids[vi], "site vertex family id");
-        assert_int_eq(site[8], counts[0], "site face family count");
-        assert_int_eq(site[9], counts[1], "site edge family count");
-        assert_int_eq(site[10], counts[2], "site vertex family count");
-        assert(site[11] == ps_vertex_site_frame(site), str("vertex site stored frame mismatch vi=", vi));
-        assert(site[12] == ps_vertex_site_vertex_figure(site), str("vertex site stored vertex figure mismatch vi=", vi));
+        assert(is_object(site), str("vertex site should be an object vi=", vi));
+        assert_int_eq(ps_vertex_site_valence(site), 3, "cube vertex valence should be 3");
+        assert_int_eq(len(ps_vertex_site_neighbors_idx(site)), ps_vertex_site_valence(site), "neighbor index count should match valence");
+        assert_int_eq(len(ps_vertex_site_neighbor_pts_local(site)), ps_vertex_site_valence(site), "neighbor point count should match valence");
+        assert(abs(norm(ps_vertex_site_center(site)) - ps_vertex_site_radius(site)) < 1e-9, str("vertex center/radius mismatch vi=", vi));
+        assert_vec3_near(ps_vertex_site_poly_center_local(site), [0, 0, -ps_vertex_site_radius(site)], 1e-9, "vertex poly-center local");
+        for (p_local = ps_vertex_site_neighbor_pts_local(site))
+            assert(abs(norm(p_local) - ps_vertex_site_edge_len(site)) < 1e-9, str("vertex neighbor edge length mismatch vi=", vi, " p=", p_local));
+        assert_int_eq(ps_vertex_site_family_id(site), ids[vi], "site vertex family id");
+        assert_int_eq(ps_vertex_site_face_family_count(site), counts[0], "site face family count");
+        assert_int_eq(ps_vertex_site_edge_family_count(site), counts[1], "site edge family count");
+        assert_int_eq(ps_vertex_site_vertex_family_count(site), counts[2], "site vertex family count");
+        assert(site["frame"] == ps_vertex_site_frame(site), str("vertex site stored frame mismatch vi=", vi));
+        assert(site["vertex_figure"] == ps_vertex_site_vertex_figure(site), str("vertex site stored vertex figure mismatch vi=", vi));
         assert(!is_undef(ps_vertex_site_vertex_figure(site)), str("closed cube vertex should expose a vertex figure vi=", vi));
     }
 }
@@ -614,23 +622,23 @@ module test_ps_vertex_site_accessors__match_record_layout() {
 
     for (site = sites) {
         fields = [
-            ["idx", ps_vertex_site_idx(site), site[0]],
-            ["edge_len", ps_vertex_site_edge_len(site), site[1]],
-            ["radius", ps_vertex_site_radius(site), site[2]],
-            ["poly_center_local", ps_vertex_site_poly_center_local(site), site[3]],
-            ["valence", ps_vertex_site_valence(site), site[4]],
-            ["neighbors_idx", ps_vertex_site_neighbors_idx(site), site[5]],
-            ["neighbor_pts_local", ps_vertex_site_neighbor_pts_local(site), site[6]],
-            ["family_id", ps_vertex_site_family_id(site), site[7]],
-            ["face_family_count", ps_vertex_site_face_family_count(site), site[8]],
-            ["edge_family_count", ps_vertex_site_edge_family_count(site), site[9]],
-            ["vertex_family_count", ps_vertex_site_vertex_family_count(site), site[10]],
-            ["frame", ps_vertex_site_frame(site), site[11]],
-            ["vertex_figure", ps_vertex_site_vertex_figure(site), site[12]]
+            ["idx", ps_vertex_site_idx(site), site["idx"]],
+            ["edge_len", ps_vertex_site_edge_len(site), site["edge_len"]],
+            ["radius", ps_vertex_site_radius(site), site["radius"]],
+            ["poly_center_local", ps_vertex_site_poly_center_local(site), site["poly_center_local"]],
+            ["valence", ps_vertex_site_valence(site), site["valence"]],
+            ["neighbors_idx", ps_vertex_site_neighbors_idx(site), site["neighbors_idx"]],
+            ["neighbor_pts_local", ps_vertex_site_neighbor_pts_local(site), site["neighbor_pts_local"]],
+            ["family_id", ps_vertex_site_family_id(site), site["family_id"]],
+            ["face_family_count", ps_vertex_site_face_family_count(site), site["face_family_count"]],
+            ["edge_family_count", ps_vertex_site_edge_family_count(site), site["edge_family_count"]],
+            ["vertex_family_count", ps_vertex_site_vertex_family_count(site), site["vertex_family_count"]],
+            ["frame", ps_vertex_site_frame(site), site["frame"]],
+            ["vertex_figure", ps_vertex_site_vertex_figure(site), site["vertex_figure"]]
         ];
 
         for (field = fields)
-            assert(field[1] == field[2], str("vertex site accessor mismatch field=", field[0], " site=", site[0]));
+            assert(field[1] == field[2], str("vertex site accessor mismatch field=", field[0], " site=", ps_vertex_site_idx(site)));
     }
 }
 
@@ -639,12 +647,12 @@ module test_ps_vertex_site_frame__matches_site_accessors() {
     site = ps_vertex_sites(p)[0];
     frame = ps_vertex_site_frame(site);
 
-    assert(frame == site[11], "vertex site should store its frame object");
+    assert(frame == site["frame"], "vertex site should store its frame object");
     assert(ps_placement_frame_center(frame) == ps_vertex_site_center(site), "vertex site frame center");
     assert(ps_placement_frame_ex(frame) == ps_vertex_site_ex(site), "vertex site frame ex");
     assert(ps_placement_frame_ey(frame) == ps_vertex_site_ey(site), "vertex site frame ey");
     assert(ps_placement_frame_ez(frame) == ps_vertex_site_ez(site), "vertex site frame ez");
-    assert(ps_placement_frame_matrix(frame) == ps_placement_frame_matrix(site[11]), "vertex site frame matrix");
+    assert(ps_placement_frame_matrix(frame) == ps_placement_frame_matrix(site["frame"]), "vertex site frame matrix");
 }
 
 module test_ps_vertex_sites__truncated_tetrahedron_frames_are_orthonormal() {

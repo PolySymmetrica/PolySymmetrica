@@ -292,21 +292,21 @@ function _ps_face_site_from_local_poly(face_idx, faces, verts_local, poly_center
             poly_center_local
         )
     )
-    [
-        face_idx,
-        edge_len,
-        len(face_pts2d),
-        face_midradius,
-        face_radius,
-        face_planarity_err,
-        face_planarity_err <= eps,
-        undef,
-        undef,
-        undef,
-        undef,
-        frame,
-        face_local_context
-    ];
+    object(
+        idx=face_idx,
+        edge_len=edge_len,
+        vertex_count=len(face_pts2d),
+        midradius=face_midradius,
+        radius=face_radius,
+        planarity_err=face_planarity_err,
+        is_planar=face_planarity_err <= eps,
+        family_id=undef,
+        face_family_count=undef,
+        edge_family_count=undef,
+        vertex_family_count=undef,
+        frame=frame,
+        face_local_context=face_local_context
+    );
 
 // Function: _ps_edge_site_from_local_poly()
 // Usage:
@@ -363,20 +363,20 @@ function _ps_edge_site_from_local_poly(edge_idx, faces, verts_local, poly_center
         edge_pts_local = [[-edge_len_actual / 2, 0, 0], [edge_len_actual / 2, 0, 0]],
         frame = ps_placement_frame(center, ex, ey, ez)
     )
-    [
-        edge_idx,
-        edge_len_actual,
-        edge_midradius,
-        poly_center_local,
-        edge_pts_local,
-        e,
-        adj_faces_idx,
-        undef,
-        undef,
-        undef,
-        undef,
-        frame
-    ];
+    object(
+        idx=edge_idx,
+        edge_len=edge_len_actual,
+        midradius=edge_midradius,
+        poly_center_local=poly_center_local,
+        pts_local=edge_pts_local,
+        verts_idx=e,
+        adj_faces_idx=adj_faces_idx,
+        family_id=undef,
+        face_family_count=undef,
+        edge_family_count=undef,
+        vertex_family_count=undef,
+        frame=frame
+    );
 
 // Function: _ps_vertex_site_from_local_poly()
 // Usage:
@@ -430,21 +430,21 @@ function _ps_vertex_site_from_local_poly(vertex_idx, faces, verts_local, poly_ce
         ],
         frame = ps_placement_frame(center, ex, ey, ez)
     )
-    [
-        vertex_idx,
-        edge_len,
-        norm(radial_raw),
-        poly_center_local,
-        valence,
-        neighbors_idx,
-        neighbor_pts_local,
-        undef,
-        undef,
-        undef,
-        undef,
-        frame,
-        vertex_figure
-    ];
+    object(
+        idx=vertex_idx,
+        edge_len=edge_len,
+        radius=norm(radial_raw),
+        poly_center_local=poly_center_local,
+        valence=valence,
+        neighbors_idx=neighbors_idx,
+        neighbor_pts_local=neighbor_pts_local,
+        family_id=undef,
+        face_family_count=undef,
+        edge_family_count=undef,
+        vertex_family_count=undef,
+        frame=frame,
+        vertex_figure=vertex_figure
+    );
 
 // Function: _ps_proxy_edge_ids_from_face_record()
 // Usage:
@@ -560,24 +560,24 @@ function _ps_face_foreign_face_replay_site(replay_idx, record, ctx, eps=1e-12) =
         face_site_faces_idx = ps_face_site_poly_faces_idx(face_site),
         frame = ps_face_site_frame(face_site)
     )
-    [
-        replay_idx,
-        record,
-        frame,
-        foreign_face_idx,
-        ps_face_site_pts2d(face_site),
-        ps_face_site_pts3d_local(face_site),
-        ps_face_site_poly_verts_local(face_site),
-        ps_face_site_poly_center_local(face_site),
-        face_site_faces_idx[foreign_face_idx],
-        ps_intrusion_foreign_kind(record),
-        ps_intrusion_segment2d_local(record),
-        ps_intrusion_dihedral(record),
-        ps_intrusion_confidence(record),
-        face_site,
-        undef,
-        undef
-    ];
+    object(
+        idx=replay_idx,
+        intrusion_record=record,
+        frame=frame,
+        foreign_idx=foreign_face_idx,
+        face_pts2d=ps_face_site_pts2d(face_site),
+        face_pts3d_local=ps_face_site_pts3d_local(face_site),
+        poly_verts_local=ps_face_site_poly_verts_local(face_site),
+        poly_center_local=ps_face_site_poly_center_local(face_site),
+        face_verts_idx=face_site_faces_idx[foreign_face_idx],
+        foreign_kind=ps_intrusion_foreign_kind(record),
+        intrusion_segment2d_local=ps_intrusion_segment2d_local(record),
+        intrusion_dihedral=ps_intrusion_dihedral(record),
+        intrusion_confidence=ps_intrusion_confidence(record),
+        face_site=face_site,
+        edge_site=undef,
+        vertex_site=undef
+    );
 
 // Function: _ps_face_foreign_edge_replay_site()
 // Usage:
@@ -600,24 +600,24 @@ function _ps_face_foreign_edge_replay_site(replay_idx, record, ctx, eps=1e-12) =
         edge_site = _ps_edge_site_from_local_poly(foreign_edge_idx, ctx_faces_idx, ctx_verts_local, ctx_center_local, eps),
         frame = ps_edge_site_frame(edge_site)
     )
-    [
-        replay_idx,
-        record,
-        frame,
-        foreign_edge_idx,
-        undef,
-        undef,
-        undef,
-        ps_edge_site_poly_center_local(edge_site),
-        undef,
-        ps_intrusion_foreign_kind(record),
-        ps_intrusion_segment2d_local(record),
-        ps_intrusion_dihedral(record),
-        ps_intrusion_confidence(record),
-        undef,
-        edge_site,
-        undef
-    ];
+    object(
+        idx=replay_idx,
+        intrusion_record=record,
+        frame=frame,
+        foreign_idx=foreign_edge_idx,
+        face_pts2d=undef,
+        face_pts3d_local=undef,
+        poly_verts_local=undef,
+        poly_center_local=ps_edge_site_poly_center_local(edge_site),
+        face_verts_idx=undef,
+        foreign_kind=ps_intrusion_foreign_kind(record),
+        intrusion_segment2d_local=ps_intrusion_segment2d_local(record),
+        intrusion_dihedral=ps_intrusion_dihedral(record),
+        intrusion_confidence=ps_intrusion_confidence(record),
+        face_site=undef,
+        edge_site=edge_site,
+        vertex_site=undef
+    );
 
 // Function: _ps_face_foreign_vertex_replay_site()
 // Usage:
@@ -640,24 +640,24 @@ function _ps_face_foreign_vertex_replay_site(replay_idx, record, ctx, eps=1e-12)
         vertex_site = _ps_vertex_site_from_local_poly(foreign_vertex_idx, ctx_faces_idx, ctx_verts_local, ctx_center_local, eps),
         frame = ps_vertex_site_frame(vertex_site)
     )
-    [
-        replay_idx,
-        record,
-        frame,
-        foreign_vertex_idx,
-        undef,
-        undef,
-        undef,
-        ps_vertex_site_poly_center_local(vertex_site),
-        undef,
-        ps_intrusion_foreign_kind(record),
-        ps_intrusion_segment2d_local(record),
-        ps_intrusion_dihedral(record),
-        ps_intrusion_confidence(record),
-        undef,
-        undef,
-        vertex_site
-    ];
+    object(
+        idx=replay_idx,
+        intrusion_record=record,
+        frame=frame,
+        foreign_idx=foreign_vertex_idx,
+        face_pts2d=undef,
+        face_pts3d_local=undef,
+        poly_verts_local=undef,
+        poly_center_local=ps_vertex_site_poly_center_local(vertex_site),
+        face_verts_idx=undef,
+        foreign_kind=ps_intrusion_foreign_kind(record),
+        intrusion_segment2d_local=ps_intrusion_segment2d_local(record),
+        intrusion_dihedral=ps_intrusion_dihedral(record),
+        intrusion_confidence=ps_intrusion_confidence(record),
+        face_site=undef,
+        edge_site=undef,
+        vertex_site=vertex_site
+    );
 
 // Function: _ps_face_foreign_face_replay_sites_from_context()
 // Usage:
@@ -951,7 +951,7 @@ function _ps_proxy_group_support_face_ids(group_face_ids, faces, target_face_idx
 // Description:
 //   Build one foreign proxy volume-group record.
 //   .
-//   - Returns: volume-group record `["foreign_proxy_volume_group", target_face_idx, group_idx, face_idxs, record_idxs, records, edge_idxs, vertex_idxs, support_face_idxs]`
+//   - Returns: named volume-group object with kind, target-face, index, source-index, record, and support-index members
 // Arguments:
 //   group_idx = group index
 //   target_face_idx = target face
@@ -977,17 +977,17 @@ function _ps_proxy_volume_group_record(group_idx, target_face_idx, group_face_id
         ]),
         support_face_idxs = _ps_proxy_group_support_face_ids(group_face_ids, ctx_faces_idx, target_face_idx)
     )
-    [
-        "foreign_proxy_volume_group",
-        target_face_idx,
-        group_idx,
-        group_face_ids,
-        record_idxs,
-        records,
-        edge_idxs,
-        vertex_idxs,
-        support_face_idxs
-    ];
+    object(
+        kind="foreign_proxy_volume_group",
+        target_face_idx=target_face_idx,
+        idx=group_idx,
+        face_idxs=group_face_ids,
+        record_idxs=record_idxs,
+        records=records,
+        edge_idxs=edge_idxs,
+        vertex_idxs=vertex_idxs,
+        support_face_idxs=support_face_idxs
+    );
 
 // Function: _ps_face_foreign_proxy_volume_groups_from_records_context()
 // Usage:
@@ -1122,9 +1122,9 @@ function ps_proxy_volume_group_face_replay_sites(group, ctx, eps=1e-8) =
 // Description:
 //   Build face placement site records for `place_on_faces(...)`.
 //   .
-//   - Returns: list of face site records `[face_idx, edge_len, vertex_count, face_midradius, face_radius, face_planarity_err, face_is_planar, face_family_id, face_family_count, edge_family_count, vertex_family_count, frame, face_local_context]`
+//   - Returns: list of named face-site objects
 //   .
-//   - Limitations/Gotchas: record shape is currently positional; keep the semantics stable even if the internal representation changes later
+//   - Limitations/Gotchas: use `placement_data.scad` accessors rather than relying on object member names
 // Arguments:
 //   poly = source poly descriptor.
 //   inter_radius = target interradius scale used when `edge_len` is `undef`.
@@ -1185,20 +1185,20 @@ function _ps_face_sites_from_base(base) =
                 face_neighbors_idx = _ps_face_site_neighbors_idx(f, fi, faces0, edges, edge_faces),
                 face_dihedrals = _ps_face_site_dihedrals(f, fi, faces0, edges, edge_faces, face_n)
             )
-            [
-                fi,
-                exp_edge_len,
-                len(face_pts2d),
-                face_midradius,
-                face_radius,
-                face_planarity_err,
-                face_planarity_err <= 1e-8,
-                is_undef(cls) ? undef : face_family_ids[fi],
-                is_undef(family_counts) ? undef : family_counts[0],
-                edge_family_count,
-                vert_family_count,
-                frame,
-                ps_face_local_context(
+            object(
+                idx=fi,
+                edge_len=exp_edge_len,
+                vertex_count=len(face_pts2d),
+                midradius=face_midradius,
+                radius=face_radius,
+                planarity_err=face_planarity_err,
+                is_planar=face_planarity_err <= 1e-8,
+                family_id=is_undef(cls) ? undef : face_family_ids[fi],
+                face_family_count=is_undef(family_counts) ? undef : family_counts[0],
+                edge_family_count=edge_family_count,
+                vertex_family_count=vert_family_count,
+                frame=frame,
+                face_local_context=ps_face_local_context(
                     face_pts3d_local,
                     face_pts2d,
                     fi,
@@ -1208,7 +1208,7 @@ function _ps_face_sites_from_base(base) =
                     face_dihedrals,
                     poly_center_local
                 )
-            ]
+            )
     ];
 
 function ps_face_sites(poly, inter_radius = 1, edge_len = undef, classify = undef, classify_opts = undef) =
@@ -1744,7 +1744,7 @@ module _ps_place_on_face_foreign_proxy_volume_group_hull(group, group_idx, group
 // Description:
 //   Build edge placement site records for `place_on_edges(...)`.
 //   .
-//   - Returns: list of edge site records `[edge_idx, edge_len, edge_midradius, poly_center_local, edge_pts_local, edge_verts_idx, edge_adj_faces_idx, edge_family_id, face_family_count, edge_family_count, vertex_family_count, frame]`
+//   - Returns: list of named edge-site objects
 //   .
 //   - Limitations/Gotchas: uses an adjacent-face normal bisector for `+Z` when a usable face pair exists, with radial fallback on boundary or degenerate edges
 // Arguments:
@@ -1804,20 +1804,20 @@ function _ps_edge_sites_from_base(base) =
                 frame = ps_placement_frame(center, ex, ey, ez),
                 edge_pts_local = [[-edge_len_actual/2, 0, 0], [edge_len_actual/2, 0, 0]]
             )
-            [
-                ei,
-                edge_len_actual,
-                edge_midradius,
-                poly_center_local,
-                edge_pts_local,
-                e,
-                adj_faces_idx,
-                is_undef(cls) ? undef : edge_family_ids[ei],
-                face_family_count,
-                edge_family_count,
-                vert_family_count,
-                frame
-            ]
+            object(
+                idx=ei,
+                edge_len=edge_len_actual,
+                midradius=edge_midradius,
+                poly_center_local=poly_center_local,
+                pts_local=edge_pts_local,
+                verts_idx=e,
+                adj_faces_idx=adj_faces_idx,
+                family_id=is_undef(cls) ? undef : edge_family_ids[ei],
+                face_family_count=face_family_count,
+                edge_family_count=edge_family_count,
+                vertex_family_count=vert_family_count,
+                frame=frame
+            )
     ];
 
 function ps_edge_sites(poly, inter_radius = 1, edge_len = undef, classify = undef, classify_opts = undef) =
@@ -1829,7 +1829,7 @@ function ps_edge_sites(poly, inter_radius = 1, edge_len = undef, classify = unde
 // Description:
 //   Build vertex placement site records for `place_on_vertices(...)`.
 //   .
-//   - Returns: list of vertex site records `[vertex_idx, edge_len, vert_radius, poly_center_local, vertex_valence, vertex_neighbors_idx, vertex_neighbor_pts_local, vertex_family_id, face_family_count, edge_family_count, vertex_family_count, frame, vertex_figure]`
+//   - Returns: list of named vertex-site objects
 //   .
 //   - Limitations/Gotchas: simple closed-manifold vertices use cyclic fan order anchored at the lowest neighbour index; boundary and singular vertices keep edge-scan neighbour order so open construction outputs and degenerate construction results remain placeable
 // Arguments:
@@ -1881,21 +1881,21 @@ function ps_vertex_sites(poly, inter_radius = 1, edge_len = undef, classify = un
                 ],
                 frame = ps_placement_frame(center, ex, ey, ez)
             )
-            [
-                vi,
-                exp_edge_len,
-                vert_radius,
-                [0, 0, -vert_radius],
-                valence,
-                neighbors_idx,
-                neighbor_pts_local,
-                is_undef(cls) ? undef : vert_family_ids[vi],
-                face_family_count,
-                edge_family_count,
-                vert_family_count,
-                frame,
-                vertex_figure
-            ]
+            object(
+                idx=vi,
+                edge_len=exp_edge_len,
+                radius=vert_radius,
+                poly_center_local=[0, 0, -vert_radius],
+                valence=valence,
+                neighbors_idx=neighbors_idx,
+                neighbor_pts_local=neighbor_pts_local,
+                family_id=is_undef(cls) ? undef : vert_family_ids[vi],
+                face_family_count=face_family_count,
+                edge_family_count=edge_family_count,
+                vertex_family_count=vert_family_count,
+                frame=frame,
+                vertex_figure=vertex_figure
+            )
     ];
 
 // Module: place_on_vertices()

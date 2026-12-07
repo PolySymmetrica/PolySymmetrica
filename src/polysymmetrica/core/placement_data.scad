@@ -21,7 +21,7 @@ use <funcs.scad>
 //   - Returns: `"foreign_proxy_volume_group"`
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_kind(group) = group[0];
+function ps_proxy_volume_group_kind(group) = group["kind"];
 
 // Function: ps_proxy_volume_group_target_face_idx()
 // Usage:
@@ -32,7 +32,7 @@ function ps_proxy_volume_group_kind(group) = group[0];
 //   - Returns: target face index
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_target_face_idx(group) = group[1];
+function ps_proxy_volume_group_target_face_idx(group) = group["target_face_idx"];
 
 // Function: ps_proxy_volume_group_idx()
 // Usage:
@@ -43,7 +43,7 @@ function ps_proxy_volume_group_target_face_idx(group) = group[1];
 //   - Returns: group index
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_idx(group) = group[2];
+function ps_proxy_volume_group_idx(group) = group["idx"];
 
 // Function: ps_proxy_volume_group_face_idxs()
 // Usage:
@@ -54,7 +54,7 @@ function ps_proxy_volume_group_idx(group) = group[2];
 //   - Returns: source face ids
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_face_idxs(group) = group[3];
+function ps_proxy_volume_group_face_idxs(group) = group["face_idxs"];
 
 // Function: ps_proxy_volume_group_record_idxs()
 // Usage:
@@ -65,7 +65,7 @@ function ps_proxy_volume_group_face_idxs(group) = group[3];
 //   - Returns: indices into the exact face-record list used to build the group
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_record_idxs(group) = group[4];
+function ps_proxy_volume_group_record_idxs(group) = group["record_idxs"];
 
 // Function: ps_proxy_volume_group_records()
 // Usage:
@@ -76,7 +76,7 @@ function ps_proxy_volume_group_record_idxs(group) = group[4];
 //   - Returns: intrusion records
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_records(group) = group[5];
+function ps_proxy_volume_group_records(group) = group["records"];
 
 // Function: ps_proxy_volume_group_edge_idxs()
 // Usage:
@@ -87,7 +87,7 @@ function ps_proxy_volume_group_records(group) = group[5];
 //   - Returns: source edge ids from grouped exact foreign faces
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_edge_idxs(group) = group[6];
+function ps_proxy_volume_group_edge_idxs(group) = group["edge_idxs"];
 
 // Function: ps_proxy_volume_group_vertex_idxs()
 // Usage:
@@ -98,7 +98,7 @@ function ps_proxy_volume_group_edge_idxs(group) = group[6];
 //   - Returns: source vertex ids from grouped exact foreign faces
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_vertex_idxs(group) = group[7];
+function ps_proxy_volume_group_vertex_idxs(group) = group["vertex_idxs"];
 
 // Function: ps_proxy_volume_group_support_face_idxs()
 // Usage:
@@ -109,7 +109,7 @@ function ps_proxy_volume_group_vertex_idxs(group) = group[7];
 //   - Returns: adjacent source face ids, excluding seed faces and the target face
 // Arguments:
 //   group = proxy volume-group record
-function ps_proxy_volume_group_support_face_idxs(group) = group[8];
+function ps_proxy_volume_group_support_face_idxs(group) = group["support_face_idxs"];
 
 // Function: ps_replay_site_idx()
 // Usage:
@@ -120,7 +120,7 @@ function ps_proxy_volume_group_support_face_idxs(group) = group[8];
 //   - Returns: zero-based replay site index
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_idx(site) = site[0];
+function ps_replay_site_idx(site) = site["idx"];
 
 // Function: ps_replay_site_intrusion_record()
 // Usage:
@@ -131,7 +131,7 @@ function ps_replay_site_idx(site) = site[0];
 //   - Returns: foreign intrusion record
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_intrusion_record(site) = site[1];
+function ps_replay_site_intrusion_record(site) = site["intrusion_record"];
 
 // Function: ps_replay_site_frame()
 // Usage:
@@ -142,7 +142,7 @@ function ps_replay_site_intrusion_record(site) = site[1];
 //   - Returns: placement frame in current target face-local coordinates
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_frame(site) = site[2];
+function ps_replay_site_frame(site) = site["frame"];
 
 // Function: ps_replay_site_center_local()
 // Usage:
@@ -197,7 +197,7 @@ function ps_replay_site_ez_local(site) = ps_placement_frame_ez(ps_replay_site_fr
 //   - Returns: foreign face/edge/vertex index, depending on `ps_replay_site_foreign_kind(site)`
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_foreign_idx(site) = site[3];
+function ps_replay_site_foreign_idx(site) = site["foreign_idx"];
 
 // Function: ps_replay_site_face_pts2d()
 // Usage:
@@ -208,7 +208,7 @@ function ps_replay_site_foreign_idx(site) = site[3];
 //   - Returns: `pts2d` for face sites in replay local coordinates, or `undef`
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_face_pts2d(site) = site[4];
+function ps_replay_site_face_pts2d(site) = site["face_pts2d"];
 
 // Function: ps_replay_site_face_pts3d_local()
 // Usage:
@@ -219,7 +219,7 @@ function ps_replay_site_face_pts2d(site) = site[4];
 //   - Returns: `pts3d` for face sites in replay local coordinates, or `undef`
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_face_pts3d_local(site) = site[5];
+function ps_replay_site_face_pts3d_local(site) = site["face_pts3d_local"];
 
 // Function: ps_replay_site_poly_verts_local()
 // Usage:
@@ -230,7 +230,7 @@ function ps_replay_site_face_pts3d_local(site) = site[5];
 //   - Returns: vertex list transformed into the replay frame
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_poly_verts_local(site) = site[6];
+function ps_replay_site_poly_verts_local(site) = site["poly_verts_local"];
 
 // Function: ps_replay_site_poly_center_local()
 // Usage:
@@ -241,7 +241,7 @@ function ps_replay_site_poly_verts_local(site) = site[6];
 //   - Returns: vector from replay origin to poly center in replay local coordinates
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_poly_center_local(site) = site[7];
+function ps_replay_site_poly_center_local(site) = site["poly_center_local"];
 
 // Function: ps_replay_site_face_verts_idx()
 // Usage:
@@ -252,7 +252,7 @@ function ps_replay_site_poly_center_local(site) = site[7];
 //   - Returns: face vertex index loop for face sites, or `undef`
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_face_verts_idx(site) = site[8];
+function ps_replay_site_face_verts_idx(site) = site["face_verts_idx"];
 
 // Function: ps_replay_site_foreign_kind()
 // Usage:
@@ -263,7 +263,7 @@ function ps_replay_site_face_verts_idx(site) = site[8];
 //   - Returns: foreign element kind (`"face"`, `"edge"`, or `"vertex"`)
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_foreign_kind(site) = site[9];
+function ps_replay_site_foreign_kind(site) = site["foreign_kind"];
 
 // Function: ps_replay_site_intrusion_segment2d_local()
 // Usage:
@@ -274,7 +274,7 @@ function ps_replay_site_foreign_kind(site) = site[9];
 //   - Returns: `seg2d` in target face-local coordinates
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_intrusion_segment2d_local(site) = site[10];
+function ps_replay_site_intrusion_segment2d_local(site) = site["intrusion_segment2d_local"];
 
 // Function: ps_replay_site_intrusion_dihedral()
 // Usage:
@@ -285,7 +285,7 @@ function ps_replay_site_intrusion_segment2d_local(site) = site[10];
 //   - Returns: face-plane cut dihedral
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_intrusion_dihedral(site) = site[11];
+function ps_replay_site_intrusion_dihedral(site) = site["intrusion_dihedral"];
 
 // Function: ps_replay_site_intrusion_confidence()
 // Usage:
@@ -296,7 +296,7 @@ function ps_replay_site_intrusion_dihedral(site) = site[11];
 //   - Returns: confidence string
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_intrusion_confidence(site) = site[12];
+function ps_replay_site_intrusion_confidence(site) = site["intrusion_confidence"];
 
 // Function: ps_replay_site_face_site()
 // Usage:
@@ -307,7 +307,7 @@ function ps_replay_site_intrusion_confidence(site) = site[12];
 //   - Returns: face site record matching `ps_face_sites(...)`, or `undef`
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_face_site(site) = site[13];
+function ps_replay_site_face_site(site) = site["face_site"];
 
 // Function: ps_replay_site_edge_site()
 // Usage:
@@ -318,7 +318,7 @@ function ps_replay_site_face_site(site) = site[13];
 //   - Returns: edge site record matching `ps_edge_sites(...)`, or `undef`
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_edge_site(site) = site[14];
+function ps_replay_site_edge_site(site) = site["edge_site"];
 
 // Function: ps_replay_site_vertex_site()
 // Usage:
@@ -329,7 +329,7 @@ function ps_replay_site_edge_site(site) = site[14];
 //   - Returns: vertex site record matching `ps_vertex_sites(...)`, or `undef`
 // Arguments:
 //   site = foreign replay site
-function ps_replay_site_vertex_site(site) = site[15];
+function ps_replay_site_vertex_site(site) = site["vertex_site"];
 
 // Function: ps_face_site_idx()
 // Usage:
@@ -340,7 +340,7 @@ function ps_replay_site_vertex_site(site) = site[15];
 //   - Returns: source face index
 // Arguments:
 //   site = face placement site record
-function ps_face_site_idx(site) = site[0];
+function ps_face_site_idx(site) = site["idx"];
 
 // Function: ps_face_site_center()
 // Usage:
@@ -395,7 +395,7 @@ function ps_face_site_ez(site) = ps_placement_frame_ez(ps_face_site_frame(site))
 //   - Returns: edge length scale used to build the site
 // Arguments:
 //   site = face placement site record
-function ps_face_site_edge_len(site) = site[1];
+function ps_face_site_edge_len(site) = site["edge_len"];
 
 // Function: ps_face_site_vertex_count()
 // Usage:
@@ -406,7 +406,7 @@ function ps_face_site_edge_len(site) = site[1];
 //   - Returns: number of vertices in the source face loop
 // Arguments:
 //   site = face placement site record
-function ps_face_site_vertex_count(site) = site[2];
+function ps_face_site_vertex_count(site) = site["vertex_count"];
 
 // Function: ps_face_site_midradius()
 // Usage:
@@ -417,7 +417,7 @@ function ps_face_site_vertex_count(site) = site[2];
 //   - Returns: distance from parent origin to face center
 // Arguments:
 //   site = face placement site record
-function ps_face_site_midradius(site) = site[3];
+function ps_face_site_midradius(site) = site["midradius"];
 
 // Function: ps_face_site_radius()
 // Usage:
@@ -428,7 +428,7 @@ function ps_face_site_midradius(site) = site[3];
 //   - Returns: mean distance from face center to face vertices
 // Arguments:
 //   site = face placement site record
-function ps_face_site_radius(site) = site[4];
+function ps_face_site_radius(site) = site["radius"];
 
 // Function: ps_face_site_poly_center_local()
 // Usage:
@@ -494,7 +494,7 @@ function ps_face_site_poly_faces_idx(site) = ps_face_local_context_poly_faces_id
 //   - Returns: maximum local Z deviation from the face plane
 // Arguments:
 //   site = face placement site record
-function ps_face_site_planarity_err(site) = site[5];
+function ps_face_site_planarity_err(site) = site["planarity_err"];
 
 // Function: ps_face_site_is_planar()
 // Usage:
@@ -505,7 +505,7 @@ function ps_face_site_planarity_err(site) = site[5];
 //   - Returns: true when the face is planar within placement tolerance
 // Arguments:
 //   site = face placement site record
-function ps_face_site_is_planar(site) = site[6];
+function ps_face_site_is_planar(site) = site["is_planar"];
 
 // Function: ps_face_site_family_id()
 // Usage:
@@ -516,7 +516,7 @@ function ps_face_site_is_planar(site) = site[6];
 //   - Returns: classification family id, or `undef`
 // Arguments:
 //   site = face placement site record
-function ps_face_site_family_id(site) = site[7];
+function ps_face_site_family_id(site) = site["family_id"];
 
 // Function: ps_face_site_face_family_count()
 // Usage:
@@ -527,7 +527,7 @@ function ps_face_site_family_id(site) = site[7];
 //   - Returns: number of face families in the classification context, or `undef`
 // Arguments:
 //   site = face placement site record
-function ps_face_site_face_family_count(site) = site[8];
+function ps_face_site_face_family_count(site) = site["face_family_count"];
 
 // Function: ps_face_site_edge_family_count()
 // Usage:
@@ -538,7 +538,7 @@ function ps_face_site_face_family_count(site) = site[8];
 //   - Returns: number of edge families in the classification context, or `undef`
 // Arguments:
 //   site = face placement site record
-function ps_face_site_edge_family_count(site) = site[9];
+function ps_face_site_edge_family_count(site) = site["edge_family_count"];
 
 // Function: ps_face_site_vertex_family_count()
 // Usage:
@@ -549,7 +549,7 @@ function ps_face_site_edge_family_count(site) = site[9];
 //   - Returns: number of vertex families in the classification context, or `undef`
 // Arguments:
 //   site = face placement site record
-function ps_face_site_vertex_family_count(site) = site[10];
+function ps_face_site_vertex_family_count(site) = site["vertex_family_count"];
 
 // Function: ps_face_site_neighbors_idx()
 // Usage:
@@ -579,10 +579,10 @@ function ps_face_site_dihedrals(site) = ps_face_local_context_dihedrals(ps_face_
 // Description:
 //   Get placement frame from a face placement site.
 //   .
-//   - Returns: stored placement frame `[center, ex, ey, ez]`
+//   - Returns: stored placement-frame object
 // Arguments:
 //   site = face placement site record
-function ps_face_site_frame(site) = site[11];
+function ps_face_site_frame(site) = site["frame"];
 
 // Function: ps_face_site_face_local_context()
 // Usage:
@@ -593,7 +593,7 @@ function ps_face_site_frame(site) = site[11];
 //   - Returns: stored face-local context record
 // Arguments:
 //   site = face placement site record
-function ps_face_site_face_local_context(site) = site[12];
+function ps_face_site_face_local_context(site) = site["face_local_context"];
 
 // Function: ps_face_site_target_local_poly_context()
 // Usage:
@@ -616,7 +616,7 @@ function ps_face_site_target_local_poly_context(site) =
 //   - Returns: source edge index
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_idx(site) = site[0];
+function ps_edge_site_idx(site) = site["idx"];
 
 // Function: ps_edge_site_center()
 // Usage:
@@ -671,7 +671,7 @@ function ps_edge_site_ez(site) = ps_placement_frame_ez(ps_edge_site_frame(site))
 //   - Returns: placed edge length
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_edge_len(site) = site[1];
+function ps_edge_site_edge_len(site) = site["edge_len"];
 
 // Function: ps_edge_site_midradius()
 // Usage:
@@ -682,7 +682,7 @@ function ps_edge_site_edge_len(site) = site[1];
 //   - Returns: distance from parent origin to edge midpoint
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_midradius(site) = site[2];
+function ps_edge_site_midradius(site) = site["midradius"];
 
 // Function: ps_edge_site_poly_center_local()
 // Usage:
@@ -693,7 +693,7 @@ function ps_edge_site_midradius(site) = site[2];
 //   - Returns: poly center in edge-local coordinates
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_poly_center_local(site) = site[3];
+function ps_edge_site_poly_center_local(site) = site["poly_center_local"];
 
 // Function: ps_edge_site_pts_local()
 // Usage:
@@ -704,7 +704,7 @@ function ps_edge_site_poly_center_local(site) = site[3];
 //   - Returns: two edge endpoints in edge-local coordinates
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_pts_local(site) = site[4];
+function ps_edge_site_pts_local(site) = site["pts_local"];
 
 // Function: ps_edge_site_verts_idx()
 // Usage:
@@ -715,7 +715,7 @@ function ps_edge_site_pts_local(site) = site[4];
 //   - Returns: source edge vertex pair
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_verts_idx(site) = site[5];
+function ps_edge_site_verts_idx(site) = site["verts_idx"];
 
 // Function: ps_edge_site_adj_faces_idx()
 // Usage:
@@ -726,7 +726,7 @@ function ps_edge_site_verts_idx(site) = site[5];
 //   - Returns: face indices adjacent to the source edge
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_adj_faces_idx(site) = site[6];
+function ps_edge_site_adj_faces_idx(site) = site["adj_faces_idx"];
 
 // Function: ps_edge_site_family_id()
 // Usage:
@@ -737,7 +737,7 @@ function ps_edge_site_adj_faces_idx(site) = site[6];
 //   - Returns: classification family id, or `undef`
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_family_id(site) = site[7];
+function ps_edge_site_family_id(site) = site["family_id"];
 
 // Function: ps_edge_site_face_family_count()
 // Usage:
@@ -748,7 +748,7 @@ function ps_edge_site_family_id(site) = site[7];
 //   - Returns: number of face families in the classification context, or `undef`
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_face_family_count(site) = site[8];
+function ps_edge_site_face_family_count(site) = site["face_family_count"];
 
 // Function: ps_edge_site_edge_family_count()
 // Usage:
@@ -759,7 +759,7 @@ function ps_edge_site_face_family_count(site) = site[8];
 //   - Returns: number of edge families in the classification context, or `undef`
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_edge_family_count(site) = site[9];
+function ps_edge_site_edge_family_count(site) = site["edge_family_count"];
 
 // Function: ps_edge_site_vertex_family_count()
 // Usage:
@@ -770,7 +770,7 @@ function ps_edge_site_edge_family_count(site) = site[9];
 //   - Returns: number of vertex families in the classification context, or `undef`
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_vertex_family_count(site) = site[10];
+function ps_edge_site_vertex_family_count(site) = site["vertex_family_count"];
 
 // Function: ps_edge_site_frame()
 // Usage:
@@ -778,10 +778,10 @@ function ps_edge_site_vertex_family_count(site) = site[10];
 // Description:
 //   Get placement frame from an edge placement site.
 //   .
-//   - Returns: stored placement frame `[center, ex, ey, ez]`
+//   - Returns: stored placement-frame object
 // Arguments:
 //   site = edge placement site record
-function ps_edge_site_frame(site) = site[11];
+function ps_edge_site_frame(site) = site["frame"];
 
 // Function: ps_vertex_site_idx()
 // Usage:
@@ -792,7 +792,7 @@ function ps_edge_site_frame(site) = site[11];
 //   - Returns: source vertex index
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_idx(site) = site[0];
+function ps_vertex_site_idx(site) = site["idx"];
 
 // Function: ps_vertex_site_center()
 // Usage:
@@ -847,7 +847,7 @@ function ps_vertex_site_ez(site) = ps_placement_frame_ez(ps_vertex_site_frame(si
 //   - Returns: edge length scale used to build the site
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_edge_len(site) = site[1];
+function ps_vertex_site_edge_len(site) = site["edge_len"];
 
 // Function: ps_vertex_site_radius()
 // Usage:
@@ -858,7 +858,7 @@ function ps_vertex_site_edge_len(site) = site[1];
 //   - Returns: distance from parent origin to vertex
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_radius(site) = site[2];
+function ps_vertex_site_radius(site) = site["radius"];
 
 // Function: ps_vertex_site_poly_center_local()
 // Usage:
@@ -869,7 +869,7 @@ function ps_vertex_site_radius(site) = site[2];
 //   - Returns: poly center in vertex-local coordinates
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_poly_center_local(site) = site[3];
+function ps_vertex_site_poly_center_local(site) = site["poly_center_local"];
 
 // Function: ps_vertex_site_valence()
 // Usage:
@@ -880,7 +880,7 @@ function ps_vertex_site_poly_center_local(site) = site[3];
 //   - Returns: number of incident source edges
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_valence(site) = site[4];
+function ps_vertex_site_valence(site) = site["valence"];
 
 // Function: ps_vertex_site_neighbors_idx()
 // Usage:
@@ -893,7 +893,7 @@ function ps_vertex_site_valence(site) = site[4];
 //   - Limitations/Gotchas: closed vertex fans use cyclic order anchored at the lowest neighbour index; boundary or partial proxy/replay sites use edge-scan order
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_neighbors_idx(site) = site[5];
+function ps_vertex_site_neighbors_idx(site) = site["neighbors_idx"];
 
 // Function: ps_vertex_site_neighbor_pts_local()
 // Usage:
@@ -904,7 +904,7 @@ function ps_vertex_site_neighbors_idx(site) = site[5];
 //   - Returns: adjacent vertex positions in vertex-local coordinates
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_neighbor_pts_local(site) = site[6];
+function ps_vertex_site_neighbor_pts_local(site) = site["neighbor_pts_local"];
 
 // Function: ps_vertex_site_family_id()
 // Usage:
@@ -915,7 +915,7 @@ function ps_vertex_site_neighbor_pts_local(site) = site[6];
 //   - Returns: classification family id, or `undef`
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_family_id(site) = site[7];
+function ps_vertex_site_family_id(site) = site["family_id"];
 
 // Function: ps_vertex_site_face_family_count()
 // Usage:
@@ -926,7 +926,7 @@ function ps_vertex_site_family_id(site) = site[7];
 //   - Returns: number of face families in the classification context, or `undef`
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_face_family_count(site) = site[8];
+function ps_vertex_site_face_family_count(site) = site["face_family_count"];
 
 // Function: ps_vertex_site_edge_family_count()
 // Usage:
@@ -937,7 +937,7 @@ function ps_vertex_site_face_family_count(site) = site[8];
 //   - Returns: number of edge families in the classification context, or `undef`
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_edge_family_count(site) = site[9];
+function ps_vertex_site_edge_family_count(site) = site["edge_family_count"];
 
 // Function: ps_vertex_site_vertex_family_count()
 // Usage:
@@ -948,7 +948,7 @@ function ps_vertex_site_edge_family_count(site) = site[9];
 //   - Returns: number of vertex families in the classification context, or `undef`
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_vertex_family_count(site) = site[10];
+function ps_vertex_site_vertex_family_count(site) = site["vertex_family_count"];
 
 // Function: ps_vertex_site_frame()
 // Usage:
@@ -956,10 +956,10 @@ function ps_vertex_site_vertex_family_count(site) = site[10];
 // Description:
 //   Get placement frame from a vertex placement site.
 //   .
-//   - Returns: stored placement frame `[center, ex, ey, ez]`
+//   - Returns: stored placement-frame object
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_frame(site) = site[11];
+function ps_vertex_site_frame(site) = site["frame"];
 
 // Function: ps_vertex_site_vertex_figure()
 // Usage:
@@ -970,7 +970,7 @@ function ps_vertex_site_frame(site) = site[11];
 //   - Returns: vertex figure record, or `undef` for boundary, singular, or partial replay sites
 // Arguments:
 //   site = vertex placement site record
-function ps_vertex_site_vertex_figure(site) = site[12];
+function ps_vertex_site_vertex_figure(site) = site["vertex_figure"];
 
 // Function: ps_proxy_volume_group_describe_str()
 // Usage:

@@ -2130,7 +2130,7 @@ function ps_frame_matrix(center, ex, ey, ez) = [
 // Description:
 //   Build a semantic placement-frame record.
 //   .
-//   - Returns: placement frame `[center, ex, ey, ez]`
+//   - Returns: placement-frame object with `center`, `ex`, `ey`, and `ez`
 //   .
 //   - Limitations/Gotchas: stores axes as supplied; callers remain responsible for orthonormal frame construction
 // Arguments:
@@ -2138,7 +2138,8 @@ function ps_frame_matrix(center, ex, ey, ez) = [
 //   ex = orthonormal axes in parent coordinates
 //   ey = orthonormal axes in parent coordinates
 //   ez = orthonormal axes in parent coordinates
-function ps_placement_frame(center, ex, ey, ez) = [center, ex, ey, ez];
+function ps_placement_frame(center, ex, ey, ez) =
+    object(center=center, ex=ex, ey=ey, ez=ez);
 
 // Function: ps_placement_frame_center()
 // Usage:
@@ -2149,7 +2150,7 @@ function ps_placement_frame(center, ex, ey, ez) = [center, ex, ey, ez];
 //   - Returns: origin in parent coordinates
 // Arguments:
 //   frame = placement frame
-function ps_placement_frame_center(frame) = frame[0];
+function ps_placement_frame_center(frame) = frame["center"];
 
 // Function: ps_placement_frame_ex()
 // Usage:
@@ -2160,7 +2161,7 @@ function ps_placement_frame_center(frame) = frame[0];
 //   - Returns: unit X axis in parent coordinates
 // Arguments:
 //   frame = placement frame
-function ps_placement_frame_ex(frame) = frame[1];
+function ps_placement_frame_ex(frame) = frame["ex"];
 
 // Function: ps_placement_frame_ey()
 // Usage:
@@ -2171,7 +2172,7 @@ function ps_placement_frame_ex(frame) = frame[1];
 //   - Returns: unit Y axis in parent coordinates
 // Arguments:
 //   frame = placement frame
-function ps_placement_frame_ey(frame) = frame[2];
+function ps_placement_frame_ey(frame) = frame["ey"];
 
 // Function: ps_placement_frame_ez()
 // Usage:
@@ -2182,7 +2183,7 @@ function ps_placement_frame_ey(frame) = frame[2];
 //   - Returns: unit Z axis in parent coordinates
 // Arguments:
 //   frame = placement frame
-function ps_placement_frame_ez(frame) = frame[3];
+function ps_placement_frame_ez(frame) = frame["ez"];
 
 // Function: ps_placement_frame_matrix()
 // Usage:
@@ -2249,17 +2250,17 @@ module ps_placement_frame_describe(frame, detail=0, kvpair_to_str=undef, field_s
 // Description:
 //   Build a target-local poly context record.
 //   .
-//   - Returns: target-local poly context `[poly_faces_idx, poly_verts_local, poly_center_local]`
+//   - Returns: target-local poly-context object with named members
 // Arguments:
 //   poly_faces_idx = poly face index loops
 //   poly_verts_local = poly vertices in target-local coordinates
 //   poly_center_local = optional poly center in target-local coordinates
 function ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local=undef) =
-    [
-        poly_faces_idx,
-        poly_verts_local,
-        is_undef(poly_center_local) ? [0, 0, 0] : poly_center_local
-    ];
+    object(
+        faces_idx=poly_faces_idx,
+        verts_local=poly_verts_local,
+        center_local=is_undef(poly_center_local) ? [0, 0, 0] : poly_center_local
+    );
 
 // Function: ps_target_local_poly_context_faces_idx()
 // Usage:
@@ -2270,7 +2271,7 @@ function ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_cen
 //   - Returns: poly face index loops
 // Arguments:
 //   ctx = target-local poly context
-function ps_target_local_poly_context_faces_idx(ctx) = ctx[0];
+function ps_target_local_poly_context_faces_idx(ctx) = ctx["faces_idx"];
 
 // Function: ps_target_local_poly_context_verts_local()
 // Usage:
@@ -2281,7 +2282,7 @@ function ps_target_local_poly_context_faces_idx(ctx) = ctx[0];
 //   - Returns: poly vertices in target-local coordinates
 // Arguments:
 //   ctx = target-local poly context
-function ps_target_local_poly_context_verts_local(ctx) = ctx[1];
+function ps_target_local_poly_context_verts_local(ctx) = ctx["verts_local"];
 
 // Function: ps_target_local_poly_context_center_local()
 // Usage:
@@ -2292,7 +2293,7 @@ function ps_target_local_poly_context_verts_local(ctx) = ctx[1];
 //   - Returns: poly center in target-local coordinates
 // Arguments:
 //   ctx = target-local poly context
-function ps_target_local_poly_context_center_local(ctx) = ctx[2];
+function ps_target_local_poly_context_center_local(ctx) = ctx["center_local"];
 
 // Function: ps_target_local_poly_context_describe_str()
 // Usage:
@@ -2344,7 +2345,7 @@ module ps_target_local_poly_context_describe(ctx, detail=0, kvpair_to_str=undef,
 // Description:
 //   Build a face-local context record for nested face operations.
 //   .
-//   - Returns: face-local context `[face_pts3d_local, face_pts2d, face_idx, target_ctx, face_neighbors_idx, face_dihedrals]`
+//   - Returns: face-local context object with named members
 // Arguments:
 //   face_pts3d_local = face vertices in target face-local 3D
 //   face_pts2d = face vertices in target face-local XY
@@ -2364,14 +2365,14 @@ function ps_face_local_context(
     face_dihedrals=undef,
     poly_center_local=undef
 ) =
-    [
-        face_pts3d_local,
-        face_pts2d,
-        face_idx,
-        ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local),
-        face_neighbors_idx,
-        face_dihedrals
-    ];
+    object(
+        pts3d_local=face_pts3d_local,
+        pts2d=face_pts2d,
+        idx=face_idx,
+        target_local_poly_context=ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local),
+        neighbors_idx=face_neighbors_idx,
+        dihedrals=face_dihedrals
+    );
 
 // Function: ps_face_local_context_pts3d_local()
 // Usage:
@@ -2382,7 +2383,7 @@ function ps_face_local_context(
 //   - Returns: face vertices in target face-local 3D
 // Arguments:
 //   ctx = face-local context
-function ps_face_local_context_pts3d_local(ctx) = ctx[0];
+function ps_face_local_context_pts3d_local(ctx) = ctx["pts3d_local"];
 
 // Function: ps_face_local_context_pts2d()
 // Usage:
@@ -2393,7 +2394,7 @@ function ps_face_local_context_pts3d_local(ctx) = ctx[0];
 //   - Returns: face vertices in target face-local XY
 // Arguments:
 //   ctx = face-local context
-function ps_face_local_context_pts2d(ctx) = ctx[1];
+function ps_face_local_context_pts2d(ctx) = ctx["pts2d"];
 
 // Function: ps_face_local_context_idx()
 // Usage:
@@ -2404,7 +2405,7 @@ function ps_face_local_context_pts2d(ctx) = ctx[1];
 //   - Returns: source face index
 // Arguments:
 //   ctx = face-local context
-function ps_face_local_context_idx(ctx) = ctx[2];
+function ps_face_local_context_idx(ctx) = ctx["idx"];
 
 // Function: ps_face_local_context_target_local_poly_context()
 // Usage:
@@ -2415,7 +2416,7 @@ function ps_face_local_context_idx(ctx) = ctx[2];
 //   - Returns: nested target-local poly context
 // Arguments:
 //   ctx = face-local context
-function ps_face_local_context_target_local_poly_context(ctx) = ctx[3];
+function ps_face_local_context_target_local_poly_context(ctx) = ctx["target_local_poly_context"];
 
 // Function: ps_face_local_context_poly_faces_idx()
 // Usage:
@@ -2462,7 +2463,7 @@ function ps_face_local_context_poly_center_local(ctx) =
 //   - Returns: adjacent face index per source face edge, or `undef`
 // Arguments:
 //   ctx = face-local context
-function ps_face_local_context_neighbors_idx(ctx) = ctx[4];
+function ps_face_local_context_neighbors_idx(ctx) = ctx["neighbors_idx"];
 
 // Function: ps_face_local_context_dihedrals()
 // Usage:
@@ -2473,7 +2474,7 @@ function ps_face_local_context_neighbors_idx(ctx) = ctx[4];
 //   - Returns: dihedral metadata per source face edge, or `undef`
 // Arguments:
 //   ctx = face-local context
-function ps_face_local_context_dihedrals(ctx) = ctx[5];
+function ps_face_local_context_dihedrals(ctx) = ctx["dihedrals"];
 
 // Function: ps_face_local_context_describe_str()
 // Usage:
