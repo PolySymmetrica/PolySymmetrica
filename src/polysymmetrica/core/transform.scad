@@ -183,7 +183,12 @@ function _ps_poly_from_face_points(
             uniq_verts / unit_e,
             faces_out,
             e_over_ir,
-            ["ps_provenance_v1", point_lineages, face_lineages, is_undef(provenance_history) ? [] : provenance_history]
+            object(
+                version="ps_provenance_v1",
+                vertex_records=point_lineages,
+                face_records=face_lineages,
+                history=is_undef(provenance_history) ? [] : provenance_history
+            )
         );
 
 // Function: ps_poly_transform_from_sites()
@@ -260,7 +265,7 @@ function ps_poly_transform_from_sites(
             ],
         provenance_history = is_undef(provenance)
             ? undef
-            : (is_undef(operation) ? provenance[3] : concat(provenance[3], [[operation]]))
+            : (is_undef(operation) ? _ps_prov_history(provenance) : concat(_ps_prov_history(provenance), [[operation]]))
     )
     _ps_poly_from_face_points(
         faces_pts_all,

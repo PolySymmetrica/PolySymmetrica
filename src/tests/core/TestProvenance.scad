@@ -15,8 +15,12 @@ module test_provenance__raw_descriptors_are_lazy() {
     assert(!poly_has_provenance(p), "raw descriptor should not carry provenance");
     q = poly_with_provenance(p);
     assert(poly_has_provenance(q), "initializer should add provenance");
-    assert(len(poly_provenance(q)[1]) == len(poly_verts(p)), "source vertex record count");
-    assert(len(poly_provenance(q)[2]) == len(poly_faces(p)), "source face record count");
+    assert(len(_ps_prov_vertices(poly_provenance(q))) == len(poly_verts(p)), "source vertex record count");
+    assert(len(_ps_prov_faces(poly_provenance(q))) == len(poly_faces(p)), "source face record count");
+    assert(is_object(poly_provenance(q)), "provenance envelope should be an object");
+    assert(is_object(poly_vertex_provenance(q, 0)), "vertex provenance should be an object");
+    assert(has_key(poly_vertex_provenance(q, 0), "derivation_events"), "vertex record schema");
+    assert(is_object(poly_edge_provenance(q, [0, 1])), "edge provenance should be an object");
 }
 
 module test_provenance__chamfer_keeps_source_vertices_and_history() {
@@ -44,8 +48,8 @@ module test_provenance__edge_queries_are_undirected() {
     forward = poly_edge_provenance(p, e);
     reverse = poly_edge_provenance(p, reverse_e);
     assert(poly_edge_source_ids(p, reverse_e) == poly_edge_source_ids(p, e), "reversed edge source query");
-    assert(reverse[1] == forward[1], "reversed edge endpoint lineage");
-    assert(reverse[2] == forward[2], "reversed edge incident-face lineage");
+    assert(_ps_prov_vertex_roots(reverse) == _ps_prov_vertex_roots(forward), "reversed edge endpoint lineage");
+    assert(_ps_prov_face_roots(reverse) == _ps_prov_face_roots(forward), "reversed edge incident-face lineage");
 }
 
 module test_provenance__edge_queries_require_source_adjacency() {
@@ -57,18 +61,18 @@ module test_provenance__edge_queries_require_source_adjacency() {
         ],
         [[0, 1, 2]],
         undef,
-        [
-            "ps_provenance_v1",
-            [
+        object(
+            version="ps_provenance_v1",
+            vertex_records=[
                 _ps_prov_record([["vertex", 0], ["vertex", 1]], [], []),
                 _ps_prov_record([["vertex", 1], ["vertex", 2]], [], []),
                 _ps_prov_record([["vertex", 0]], [], [])
             ],
-            [
+            face_records=[
                 _ps_prov_record([], [["face", 0]], [["source_face", 0, [0, 1, 2, 3]]])
             ],
-            []
-        ]
+            history=[]
+        )
     );
     ids = poly_edge_source_ids(p, [0, 1]);
     assert(len([for (id = ids) if (id == ["edge", 0, 1]) id]) == 1, "source-adjacent edge lineage");
@@ -128,7 +132,7 @@ module test_provenance__cantellate_maps_face_vertex_sites() {
     assert(
         len([
             for (i = site_vertices)
-                if (len(poly_vertex_provenance(q, i)[1]) > 0) i
+                if (len(_ps_prov_face_roots(poly_vertex_provenance(q, i))) > 0) i
         ]) > 0,
         "cantellate site retains source-face ancestry"
     );
@@ -143,8 +147,8 @@ module test_provenance__snub_maps_split_faces() {
     ];
     assert(poly_has_provenance(q), "snub provenance");
     assert(poly_provenance_history(q) == [["snub"]], "snub semantic history");
-    assert(len(poly_provenance(q)[1]) == len(poly_verts(q)), "snub vertex record count");
-    assert(len(poly_provenance(q)[2]) == len(poly_faces(q)), "snub face record count");
+    assert(len(_ps_prov_vertices(poly_provenance(q))) == len(poly_verts(q)), "snub vertex record count");
+    assert(len(_ps_prov_faces(poly_provenance(q))) == len(poly_faces(q)), "snub face record count");
     assert(len(split_faces) == 2 * len(poly_edges(p)), "snub split-face lineage");
     assert(
         len([
@@ -159,7 +163,7 @@ module test_provenance__strict_rectify_preserves_site_lineage() {
     p = poly_with_provenance(hexahedron());
     q = poly_rectify(p);
     edge_ids = [for (ei = [0:1:len(poly_edges(q))-1]) poly_edge_source_ids(q, ei)];
-    face_roots = [for (fi = [0:1:len(poly_faces(q))-1]) poly_face_provenance(q, fi)[1]];
+    face_roots = [for (fi = [0:1:len(poly_faces(q))-1]) _ps_prov_face_roots(poly_face_provenance(q, fi))];
     assert(poly_has_provenance(q), "strict rectify provenance");
     assert(len(poly_source_vertex_indices(q)) == 0, "rectify creates edge-midpoint vertices");
     assert(len([for (i = [0:1:len(poly_verts(q))-1]) if (poly_vertex_descends_from(q, i, 0)) i]) > 0, "rectify vertex descendants");
@@ -169,7 +173,7 @@ module test_provenance__strict_rectify_preserves_site_lineage() {
 
 module test_provenance__truncation_preserves_source_face_lineage() {
     q = poly_truncate(poly_with_provenance(hexahedron()), t=0.08);
-    face_roots = [for (fi = [0:1:len(poly_faces(q))-1]) poly_face_provenance(q, fi)[1]];
+    face_roots = [for (fi = [0:1:len(poly_faces(q))-1]) _ps_prov_face_roots(poly_face_provenance(q, fi))];
     edge_ids = [for (ei = [0:1:len(poly_edges(q))-1]) poly_edge_source_ids(q, ei)];
     assert(len([for (xs = face_roots) if (len(xs) > 0) xs]) == len(face_roots), "truncation source face lineage");
     assert(len([for (xs = edge_ids) if (len(xs) > 0) xs]) > 0, "truncation edge lineage");
@@ -204,8 +208,8 @@ module test_provenance__cleanup_remaps_lineage() {
     q = poly_chamfer(hexahedron(), t=0.1);
     r = poly_cleanup(q, merge_vertices=true, remove_unreferenced=true);
     assert(poly_has_provenance(r), "cleanup preserves provenance");
-    assert(len(poly_provenance(r)[1]) == len(poly_verts(r)), "cleanup vertex remap");
-    assert(len(poly_provenance(r)[2]) == len(poly_faces(r)), "cleanup face remap");
+    assert(len(_ps_prov_vertices(poly_provenance(r))) == len(poly_verts(r)), "cleanup vertex remap");
+    assert(len(_ps_prov_faces(poly_provenance(r))) == len(poly_faces(r)), "cleanup face remap");
 }
 
 module test_provenance__cleanup_only_records_actual_vertex_merges() {
