@@ -259,7 +259,7 @@ module _visible_winding_panel(poly, face_idx, label_s) {
     bm = ps_face_boundary_model(face_pts3d_local, 1e-4);
     visible = ps_face_visible_segments(
         face_pts3d_local,
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         1e-4,
