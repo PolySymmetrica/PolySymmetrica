@@ -64,7 +64,7 @@ function _ps_vertex_realization_t1_plane(points, eps) =
 //   the realization; radial and polar inputs are never inferred from one
 //   another.
 //   .
-//   - Returns: private-layout realization record; use the accessors below
+//   - Returns: realization object; use the accessors below
 // Arguments:
 //   vertex_figure = abstract figure from `ps_vertex_figure(...)`
 //   vertex_pt = source vertex point
@@ -134,21 +134,21 @@ function ps_vertex_figure_realize(
         status = is_undef(t1_plane) ? "skew" : "planar",
         normal = is_undef(t1_plane) ? undef : t1_plane[0]
     )
-    [
-        _PS_VERTEX_REALIZATION_TAG,
-        rule,
-        vertex_figure,
-        vertex_pt,
-        neighbor_pts,
-        t,
-        reference_points,
-        points,
-        status,
-        normal,
-        t1_plane,
-        parent_center,
-        normalized_polar_plane
-    ];
+    object(
+        version=_PS_VERTEX_REALIZATION_TAG,
+        rule=rule,
+        figure=vertex_figure,
+        vertex_pt=vertex_pt,
+        neighbor_pts=neighbor_pts,
+        t=t,
+        t1_points=reference_points,
+        points=points,
+        status=status,
+        normal=normal,
+        t1_plane=t1_plane,
+        parent_center=parent_center,
+        polar_plane=normalized_polar_plane
+    );
 
 // Function: ps_vertex_realization_is_valid()
 // Usage:
@@ -158,10 +158,29 @@ function ps_vertex_figure_realize(
 //   `ps_vertex_figure_realize(...)`.
 // Arguments:
 //   realization = candidate realization record
+function _ps_vertex_realization_shape_ok(realization) =
+    is_object(realization)
+    && has_key(realization, "version")
+    && has_key(realization, "rule")
+    && has_key(realization, "figure")
+    && has_key(realization, "vertex_pt")
+    && has_key(realization, "neighbor_pts")
+    && has_key(realization, "t")
+    && has_key(realization, "t1_points")
+    && has_key(realization, "points")
+    && has_key(realization, "status")
+    && has_key(realization, "normal")
+    && has_key(realization, "t1_plane")
+    && has_key(realization, "parent_center")
+    && has_key(realization, "polar_plane")
+    && realization["version"] == _PS_VERTEX_REALIZATION_TAG;
+
+function _ps_vertex_realization_valid(realization) =
+    assert(_ps_vertex_realization_shape_ok(realization), "invalid vertex realization record")
+    realization;
+
 function ps_vertex_realization_is_valid(realization) =
-    is_list(realization)
-        && len(realization) == 13
-        && realization[0] == _PS_VERTEX_REALIZATION_TAG;
+    _ps_vertex_realization_shape_ok(realization);
 
 // Function: ps_vertex_realization_rule()
 // Usage:
@@ -170,7 +189,7 @@ function ps_vertex_realization_is_valid(realization) =
 //   Return the realization rule identity.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_rule(realization) = realization[1];
+function ps_vertex_realization_rule(realization) = _ps_vertex_realization_valid(realization)["rule"];
 
 // Function: ps_vertex_realization_figure()
 // Usage:
@@ -179,7 +198,7 @@ function ps_vertex_realization_rule(realization) = realization[1];
 //   Return the abstract vertex figure used for correspondence.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_figure(realization) = realization[2];
+function ps_vertex_realization_figure(realization) = _ps_vertex_realization_valid(realization)["figure"];
 
 // Function: ps_vertex_realization_vertex_idx()
 // Usage:
@@ -218,7 +237,7 @@ function ps_vertex_realization_neighbors_idx(realization) =
 //   Return the source vertex point.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_vertex_pt(realization) = realization[3];
+function ps_vertex_realization_vertex_pt(realization) = _ps_vertex_realization_valid(realization)["vertex_pt"];
 
 // Function: ps_vertex_realization_neighbor_pts()
 // Usage:
@@ -227,7 +246,7 @@ function ps_vertex_realization_vertex_pt(realization) = realization[3];
 //   Return ordered neighbor points used by the rule.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_neighbor_pts(realization) = realization[4];
+function ps_vertex_realization_neighbor_pts(realization) = _ps_vertex_realization_valid(realization)["neighbor_pts"];
 
 // Function: ps_vertex_realization_t()
 // Usage:
@@ -236,7 +255,7 @@ function ps_vertex_realization_neighbor_pts(realization) = realization[4];
 //   Return the signed fraction used for the actual points.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_t(realization) = realization[5];
+function ps_vertex_realization_t(realization) = _ps_vertex_realization_valid(realization)["t"];
 
 // Function: ps_vertex_realization_t1_points()
 // Usage:
@@ -245,7 +264,7 @@ function ps_vertex_realization_t(realization) = realization[5];
 //   Return the rule's exact reference points at `t=1`.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_t1_points(realization) = realization[6];
+function ps_vertex_realization_t1_points(realization) = _ps_vertex_realization_valid(realization)["t1_points"];
 
 // Function: ps_vertex_realization_points()
 // Usage:
@@ -254,7 +273,7 @@ function ps_vertex_realization_t1_points(realization) = realization[6];
 //   Return the actual ordered 3D points at the requested signed `t`.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_points(realization) = realization[7];
+function ps_vertex_realization_points(realization) = _ps_vertex_realization_valid(realization)["points"];
 
 // Function: ps_vertex_realization_status()
 // Usage:
@@ -263,7 +282,7 @@ function ps_vertex_realization_points(realization) = realization[7];
 //   Return `"planar"` or `"skew"` for the `t=1` reference loop.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_status(realization) = realization[8];
+function ps_vertex_realization_status(realization) = _ps_vertex_realization_valid(realization)["status"];
 
 // Function: ps_vertex_realization_normal()
 // Usage:
@@ -272,7 +291,7 @@ function ps_vertex_realization_status(realization) = realization[8];
 //   Return the reference-plane normal, or `undef` when the `t=1` loop is skew.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_normal(realization) = realization[9];
+function ps_vertex_realization_normal(realization) = _ps_vertex_realization_valid(realization)["normal"];
 
 // Function: ps_vertex_realization_t1_plane()
 // Usage:
@@ -282,7 +301,7 @@ function ps_vertex_realization_normal(realization) = realization[9];
 //   `t=1`, or `undef` when the reference loop is skew.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_t1_plane(realization) = realization[10];
+function ps_vertex_realization_t1_plane(realization) = _ps_vertex_realization_valid(realization)["t1_plane"];
 
 // Function: ps_vertex_realization_parent_center()
 // Usage:
@@ -292,7 +311,7 @@ function ps_vertex_realization_t1_plane(realization) = realization[10];
 //   or `undef` for rules that do not depend on one.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_parent_center(realization) = realization[11];
+function ps_vertex_realization_parent_center(realization) = _ps_vertex_realization_valid(realization)["parent_center"];
 
 // Function: ps_vertex_realization_polar_plane()
 // Usage:
@@ -302,5 +321,5 @@ function ps_vertex_realization_parent_center(realization) = realization[11];
 //   or `undef` for rules that do not depend on reciprocal geometry.
 // Arguments:
 //   realization = vertex realization record
-function ps_vertex_realization_polar_plane(realization) = realization[12];
+function ps_vertex_realization_polar_plane(realization) = _ps_vertex_realization_valid(realization)["polar_plane"];
 
