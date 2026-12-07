@@ -214,7 +214,7 @@ module test_ps_face_region_loop_shells__site_context_matches_raw_context_builder
     face_ctx_raw = ps_face_local_context(
         ps_face_site_pts3d_local(site),
         ps_face_site_pts2d(site),
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         ps_face_site_neighbors_idx(site),
@@ -244,7 +244,7 @@ module test_ps_face_region_loop_shells__side_inset_compensates_face_offset() {
     cell_winding_signs = _ps_fr_cell_winding_signs(face_pts3d_local, arr[4], EPS);
     span_sites = _ps_face_boundary_span_sites(
         face_pts3d_local,
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         ps_face_site_neighbors_idx(site),

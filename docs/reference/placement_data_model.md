@@ -2,11 +2,12 @@
 
 `src/polysymmetrica/core/placement.scad`,
 `src/polysymmetrica/core/placement_data.scad`, and sibling core modules use
-small list-backed records for placement and proxy replay data.
+named OpenSCAD-object records for placement and proxy replay data.
 `placement.scad` owns the site/replay construction logic; `placement_data.scad`
 owns the public accessors for the placement-site and proxy record families.
-The public contract is the accessor functions, not the numeric list positions.
-Treat raw indexing into these records as an implementation detail.
+The public contract is the accessor functions and named object members, not
+numeric positions. Persistent placement records are not valid positional lists;
+transient geometry tuples elsewhere in the placement algorithms remain lists.
 
 This document describes the semantic model: what the records mean, which
 coordinate space each field belongs to, and how they relate to the `$ps_*`
@@ -20,7 +21,7 @@ Each semantic record family also has:
 ## Definitions
 
 - `placement frame`
-  A semantic frame record `[center, ex, ey, ez]`.
+  A semantic object with `center`, `ex`, `ey`, and `ez` members.
   `center` is the child origin in the parent coordinate system. `ex`, `ey`, and
   `ez` are the local unit axes expressed in the parent coordinate system.
   Use `ps_placement_frame_matrix(frame)` to turn it into a `multmatrix(...)`
@@ -29,21 +30,21 @@ Each semantic record family also has:
 - `site`
   A canonical placement target record for one face, edge, or vertex. Site
   records are built by `ps_face_sites(...)`, `ps_edge_sites(...)`, and
-  `ps_vertex_sites(...)`. Each site record stores a compact semantic payload
-  plus a trailing `ps_placement_frame(...)` subrecord. The `center`/`ex`/`ey`/
-  `ez` accessors are derived from that frame and are not separate stored site
+  `ps_vertex_sites(...)`. Each site object stores a compact semantic payload
+  plus a `ps_placement_frame(...)` member. The `center`/`ex`/`ey`/`ez`
+  accessors are derived from that frame and are not separate stored site
   fields.
 
 - `target-local poly context`
-  A compact record for "the whole source poly, but expressed in the current
-  target frame": `[poly_faces_idx, poly_verts_local, poly_center_local]`.
+  A compact object for "the whole source poly, but expressed in the current
+  target frame", with `faces_idx`, `verts_local`, and `center_local` members.
   This is used by nested replay/proxy code when it needs to reconstruct a
   foreign face/edge/vertex frame inside an already placed target face.
 
 - `face-local context`
-  A compact record for "the current face plus the whole source poly, expressed
-  in the current face frame": `[face_pts3d_local, face_pts2d, face_idx,
-  target_ctx, face_neighbors_idx, face_dihedrals]`. This is the preferred
+  A compact object for "the current face plus the whole source poly, expressed
+  in the current face frame", with `pts3d_local`, `pts2d`, `idx`,
+  `target_local_poly_context`, `neighbors_idx`, and `dihedrals` members. This is the preferred
   argument shape for nested face iterators.
 
 - `replay site`
@@ -136,7 +137,8 @@ Accessors:
 - `ps_target_local_poly_context_verts_local(ctx)`
 - `ps_target_local_poly_context_center_local(ctx)`
 
-If the center is omitted, `ps_target_local_poly_context(...)` stores `[0, 0, 0]`.
+If the center is omitted, `ps_target_local_poly_context(...)` stores
+`[0, 0, 0]` in its `center_local` member.
 
 Describe example:
 
@@ -228,10 +230,10 @@ Face site accessors:
 `place_on_faces(...)` exposes the same semantic data as `$ps_face_*`,
 `$ps_face_frame`, `$ps_face_local_context`, `$ps_target_local_poly_context`,
 `$ps_poly_*`, and family-count variables. The accessor layer is the function
-form of that public metadata contract. `ps_face_sites(...)` appends a
-`ps_placement_frame(...)` tail element to each site record; the stored frame
-is the primary placement contract, and the center/axis accessors derive from
-it. The stored face-local context is the next-level shared object for nested
+form of that public metadata contract. `ps_face_sites(...)` returns named
+face-site objects; each stores a `ps_placement_frame(...)` member as the
+primary placement contract, and the center/axis accessors derive from it. The
+stored face-local context is the next-level shared object for nested
 face helpers; the face-local geometry/topology accessors are derived from that
 context rather than duplicated in the outer site record.
 
@@ -274,9 +276,9 @@ Edge site accessors:
 For closed manifold edges, the edge frame uses the adjacent-face normal bisector
 when it can. Boundary or degenerate edges fall back to a radial frame.
 `place_on_edges(...)` exposes the same semantic data as `$ps_edge_*` and
-`$ps_edge_frame`. `ps_edge_sites(...)` appends a stored
-`ps_placement_frame(...)` tail element to each site record; the frame is the
-stored source of truth for edge center/axis accessors.
+`$ps_edge_frame`. `ps_edge_sites(...)` returns named edge-site objects; each
+stores a `ps_placement_frame(...)` member as the source of truth for edge
+center/axis accessors.
 
 For edge-owned CSG regions, `polysymmetrica/core/edge_regions.scad` provides
 `ps_edge_region_shells(...)` and `ps_edge_region_volume(...)`. These derive
@@ -329,8 +331,8 @@ Vertex site accessors:
 | `ps_vertex_site_edge_family_count(site)` | Number of edge families, or `undef`. |
 | `ps_vertex_site_vertex_family_count(site)` | Number of vertex families, or `undef`. |
 
-`ps_vertex_sites(...)` appends a stored `ps_placement_frame(...)` tail element
-to each site record. `place_on_vertices(...)` exposes the same semantic data as
+`ps_vertex_sites(...)` returns named vertex-site objects, including stored
+`ps_placement_frame(...)` and `vertex_figure` members. `place_on_vertices(...)` exposes the same semantic data as
 `$ps_vertex_*` and `$ps_vertex_frame`; center/axis accessors derive from the
 stored frame.
 
@@ -756,26 +758,25 @@ place_on_faces(poly, indices = target_face_idx)
 When adding code that consumes any of these records:
 
 - use the named accessor functions;
-- pass `ps_placement_frame_matrix(ps_*_site_frame(site))` to `multmatrix(...)`
-  instead of rebuilding a matrix from raw list positions;
+- pass `ps_placement_frame_matrix(ps_*_site_frame(site))` to `multmatrix(...)`;
 - pass `ps_target_local_poly_context(...)` when a nested builder needs the whole
   source poly in the current target-local frame;
 - pass `ps_face_local_context(...)` when a nested builder needs current-face
   points, face id, neighboring faces, dihedrals, and the target-local poly;
 - do not compare or persist family ids across independently computed
   classifications.
-- raw indexing is only acceptable inside the constructor or accessor that owns
-  the record layout.
+- direct member access is reserved for schema tests and the constructor/accessor
+  that owns the record layout; ordinary consumers use named accessors.
 
-Raw list positions may change as the data model evolves. Accessors are the
-stable compatibility surface.
+Object members and accessors are the stable semantic surface; there is no
+positional-list compatibility contract for these persistent records.
 
 ## Record Boundaries
 
 Not every list-shaped value in the codebase is a semantic record. Plain vertex
 lists, edge loops, face loops, arrangement cells, and other local geometry
 tuples remain free to use positional indexing when that is the natural
-representation. The audit target is the list-backed values that cross helper or
+representation. The audit target is the semantic values that cross helper or
 module boundaries with stable meaning: placement frames, contexts, sites,
 replay/proxy records, boundary spans, seam segments, intrusion records, and
 anti-interference shells.
@@ -785,10 +786,10 @@ anti-interference shells.
 The audit has identified a few record-shape issues that should be tracked for
 later cleanup rather than silently papered over:
 
-- Replay sites still carry both their own frame fields and embedded canonical
-  face/edge/vertex site records. This is a deliberate compatibility bridge, but
-  it is a candidate for future deduplication once callers have fully moved to
-  the accessors.
+- Replay sites carry both their own frame fields and embedded canonical
+  face/edge/vertex site records. The two levels describe different coordinate
+  contexts, so this is semantic nesting rather than positional-record
+  compatibility.
 - Boundary span and seam segment sites expose frame-derived center/axis fields
   alongside their stored frame record. Boundary spans already store the frame
   directly; seam segments now do too, so these records are in the preferred

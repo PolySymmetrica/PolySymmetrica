@@ -247,7 +247,7 @@ module test_ps_face_geom_cut_entries__7_3_15_triangle_records_foreign_cutters() 
     site = _test_face_site(_test_punch_poly(), TRI_FACE_IDX);
     cuts = ps_face_geom_cut_entries(
         ps_face_site_pts3d_local(site),
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         filter_parent = true
@@ -269,7 +269,7 @@ module test_ps_face_foreign_intrusion_records__7_3_15_triangle_wraps_exact_face_
     site = _test_face_site(_test_punch_poly(), TRI_FACE_IDX);
     records = ps_face_foreign_intrusion_records(
         ps_face_site_pts3d_local(site),
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         filter_parent = true
@@ -343,14 +343,16 @@ module test_ps_face_foreign_face_replay_sites__7_3_15_triangle_builds_target_loc
     );
     replay = ps_face_foreign_face_replay_sites(
         face_pts2d,
-        site[0],
+        ps_face_site_idx(site),
         target_ctx,
         filter_parent = true
     );
 
     assert_int_eq(len(replay), 6, "triangle foreign face replay site count");
-    for (s = replay)
-        assert_int_eq(len(s), 16, "triangle replay site compact record length");
+    for (s = replay) {
+        assert(is_object(s), "replay site should be an object");
+        assert(has_key(s, "idx") && has_key(s, "frame") && has_key(s, "face_site"), "triangle replay site schema");
+    }
     assert_list_eq(
         [for (s = replay) ps_replay_site_foreign_idx(s)],
         [3, 8, 9, 10, 14, 15],
@@ -373,7 +375,8 @@ module test_ps_face_foreign_face_replay_sites__7_3_15_triangle_builds_target_loc
     );
 
     for (s = replay) {
-        assert(ps_replay_site_frame(s) == s[2], "replay frame should be stored in slot 2");
+        assert(is_object(s), "replay site should be an object");
+        assert(ps_replay_site_frame(s) == s["frame"], "replay frame should be stored in named member");
         assert_near(norm(ps_replay_site_ex_local(s)), 1, EPS, "replay ex is unit");
         assert_near(norm(ps_replay_site_ey_local(s)), 1, EPS, "replay ey is unit");
         assert_near(norm(ps_replay_site_ez_local(s)), 1, EPS, "replay ez is unit");
@@ -394,18 +397,18 @@ module test_ps_face_foreign_replay_context_helpers__match_public_wrappers() {
     );
     face_public = ps_face_foreign_face_replay_sites(
         face_pts2d,
-        site[0],
+        ps_face_site_idx(site),
         target_ctx,
         filter_parent = true
     );
-    face_ctx = ps_face_foreign_face_replay_sites(face_pts2d, site[0], target_ctx, EPS, true);
+    face_ctx = ps_face_foreign_face_replay_sites(face_pts2d, ps_face_site_idx(site), target_ctx, EPS, true);
     proxy_public = ps_face_foreign_proxy_replay_sites(
         face_pts2d,
-        site[0],
+        ps_face_site_idx(site),
         target_ctx,
         filter_parent = true
     );
-    proxy_ctx = ps_face_foreign_proxy_replay_sites(face_pts2d, site[0], target_ctx, EPS, true);
+    proxy_ctx = ps_face_foreign_proxy_replay_sites(face_pts2d, ps_face_site_idx(site), target_ctx, EPS, true);
 
     assert(face_ctx == face_public, "context face replay helper should match public wrapper output");
     assert(proxy_ctx == proxy_public, "context proxy replay helper should match public wrapper output");
@@ -424,7 +427,7 @@ module test_ps_face_foreign_proxy_replay_sites__7_3_15_triangle_includes_edge_an
     );
     replay = ps_face_foreign_proxy_replay_sites(
         face_pts2d,
-        site[0],
+        ps_face_site_idx(site),
         target_ctx,
         filter_parent = true
     );
@@ -434,8 +437,9 @@ module test_ps_face_foreign_proxy_replay_sites__7_3_15_triangle_includes_edge_an
     assert(_test_replay_kind_count(replay, "vertex") > 0, "triangle proxy replay should include vertex candidates");
 
     for (s = replay) {
-        assert_int_eq(len(s), 16, "proxy replay site compact record length");
-        assert(ps_replay_site_frame(s) == s[2], "proxy replay frame should be stored in slot 2");
+        assert(is_object(s), "proxy replay site should be an object");
+        assert(has_key(s, "idx") && has_key(s, "frame") && has_key(s, "foreign_kind"), "proxy replay site schema");
+        assert(ps_replay_site_frame(s) == s["frame"], "proxy replay frame should be stored in named member");
         assert_near(norm(ps_replay_site_ex_local(s)), 1, EPS, "proxy replay ex is unit");
         assert_near(norm(ps_replay_site_ey_local(s)), 1, EPS, "proxy replay ey is unit");
         assert_near(norm(ps_replay_site_ez_local(s)), 1, EPS, "proxy replay ez is unit");
@@ -456,7 +460,7 @@ module test_ps_face_foreign_proxy_replay_sites__5_2_15_triangle_includes_all_int
     );
     replay = ps_face_foreign_proxy_replay_sites(
         face_pts2d,
-        site[0],
+        ps_face_site_idx(site),
         target_ctx,
         filter_parent = true
     );
@@ -500,12 +504,20 @@ module test_ps_face_foreign_proxy_volume_groups__7_3_15_triangle_groups_exact_fa
     );
     groups = ps_face_foreign_proxy_volume_groups(
         face_pts2d,
-        site[0],
+        ps_face_site_idx(site),
         target_ctx,
         filter_parent = true
     );
 
     assert(len(groups) > 0, "triangle proxy volume groups should be present");
+    for (group = groups)
+        assert(
+            is_object(group)
+            && has_key(group, "kind")
+            && has_key(group, "face_idxs")
+            && has_key(group, "records"),
+            "proxy volume group schema"
+        );
     assert_list_eq(
         [for (g = groups) ps_proxy_volume_group_face_idxs(g)],
         [[3, 9, 10], [8, 14, 15]],
@@ -556,7 +568,7 @@ module test_ps_proxy_volume_group_face_replay_sites__7_3_15_triangle_builds_rend
     );
     groups = ps_face_foreign_proxy_volume_groups(
         face_pts2d,
-        site[0],
+        ps_face_site_idx(site),
         target_ctx,
         filter_parent = true
     );
@@ -577,8 +589,9 @@ module test_ps_proxy_volume_group_face_replay_sites__7_3_15_triangle_builds_rend
 
     for (sites = group_sites)
         for (s = sites) {
-            assert_int_eq(len(s), 16, "volume group replay unit compact record length");
-            assert(ps_replay_site_frame(s) == s[2], "volume group replay unit frame should be stored in slot 2");
+            assert(is_object(s), "volume group replay site should be an object");
+            assert(has_key(s, "idx") && has_key(s, "frame") && has_key(s, "face_site"), "volume group replay site schema");
+            assert(ps_replay_site_frame(s) == s["frame"], "volume group replay unit frame should be stored in named member");
             assert(ps_replay_site_foreign_kind(s) == "face", "volume group replay unit kind");
             assert(ps_replay_site_intrusion_confidence(s) == "exact", "volume group replay unit confidence");
             assert_int_eq(len(ps_replay_site_face_pts2d(s)), 3, "volume group replay unit face arity");
@@ -595,11 +608,11 @@ module test_ps_proxy_volume_group_context_helpers__match_public_wrappers() {
     );
     groups_public = ps_face_foreign_proxy_volume_groups(
         face_pts2d,
-        site[0],
+        ps_face_site_idx(site),
         target_ctx,
         filter_parent = true
     );
-    groups_ctx = ps_face_foreign_proxy_volume_groups(face_pts2d, site[0], target_ctx, EPS, true);
+    groups_ctx = ps_face_foreign_proxy_volume_groups(face_pts2d, ps_face_site_idx(site), target_ctx, EPS, true);
     group_sites_public = [
         for (g = groups_public)
             ps_proxy_volume_group_face_replay_sites(g, target_ctx)
@@ -616,25 +629,35 @@ module test_ps_proxy_volume_group_context_helpers__match_public_wrappers() {
 module test_ps_replay_and_proxy_describe_str__summary() {
     frame = ps_placement_frame([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
     intrusion = ["face_plane_cut", TRI_FACE_IDX, "face", 3, [[-1, 0], [1, 0]], 120, "exact"];
-    replay = [
-        0,
-        intrusion,
-        frame,
-        3,
-        [[0, 0], [1, 0], [0, 1]],
-        [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
-        [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
-        [0, 0, -1],
-        [0, 1, 2],
-        "face",
-        [[-1, 0], [1, 0]],
-        120,
-        "exact",
-        undef,
-        undef,
-        undef
-    ];
-    group = ["foreign_proxy_volume_group", TRI_FACE_IDX, 1, [3, 9], [0, 2], [intrusion], [7, 8], [2, 4], [10]];
+    replay = object(
+        idx=0,
+        intrusion_record=intrusion,
+        frame=frame,
+        foreign_idx=3,
+        face_pts2d=[[0, 0], [1, 0], [0, 1]],
+        face_pts3d_local=[[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+        poly_verts_local=[[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+        poly_center_local=[0, 0, -1],
+        face_verts_idx=[0, 1, 2],
+        foreign_kind="face",
+        intrusion_segment2d_local=[[-1, 0], [1, 0]],
+        intrusion_dihedral=120,
+        intrusion_confidence="exact",
+        face_site=undef,
+        edge_site=undef,
+        vertex_site=undef
+    );
+    group = object(
+        kind="foreign_proxy_volume_group",
+        target_face_idx=TRI_FACE_IDX,
+        idx=1,
+        face_idxs=[3, 9],
+        record_idxs=[0, 2],
+        records=[intrusion],
+        edge_idxs=[7, 8],
+        vertex_idxs=[2, 4],
+        support_face_idxs=[10]
+    );
 
     replay_s = ps_replay_site_describe_str(replay);
     group_s = ps_proxy_volume_group_describe_str(group);
@@ -713,7 +736,7 @@ module test_ps_face_visible_segments__7_3_15_triangle_splits_into_visible_cells(
     site = _test_face_site(_test_punch_poly(), TRI_FACE_IDX);
     visible = ps_face_visible_segments(
         ps_face_site_pts3d_local(site),
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         filter_parent = true
@@ -737,14 +760,14 @@ module test_ps_face_visible_segments__7_3_0_triangle_catches_meeting_cut_edges()
     face_pts3d_local = ps_face_site_pts3d_local(site);
     cuts = ps_face_geom_cut_entries(
         face_pts3d_local,
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         filter_parent = true
     );
     visible = ps_face_visible_segments(
         face_pts3d_local,
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         filter_parent = true
@@ -780,7 +803,7 @@ module test_ps_face_visible_segments__atut_past_zero_area_uses_semantic_target_w
     bm = ps_face_boundary_model(face_pts3d_local, 1e-4);
     visible = ps_face_visible_segments(
         face_pts3d_local,
-        site[0],
+        ps_face_site_idx(site),
         ps_face_site_poly_faces_idx(site),
         ps_face_site_poly_verts_local(site),
         1e-4,
