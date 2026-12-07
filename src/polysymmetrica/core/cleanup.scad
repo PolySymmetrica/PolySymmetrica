@@ -118,7 +118,7 @@ function poly_cleanup(
         prov0 = poly_provenance(poly),
 
         faces1 = _ps_faces_clean_cycles(faces0),
-        fprov1 = is_undef(prov0) ? undef : [for (i = [0:1:len(faces0)-1]) prov0[2][i]],
+        fprov1 = is_undef(prov0) ? undef : [for (i = [0:1:len(faces0)-1]) _ps_prov_faces(prov0)[i]],
 
         merged = merge_vertices ? _ps_merge_vertices_eps(verts0, eps) : [verts0, _ps_identity_map(len(verts0))],
         verts2 = merged[0],
@@ -130,7 +130,7 @@ function poly_cleanup(
                 for (ri = [0:1:len(verts2)-1])
                     let(records = [
                         for (i = [0:1:len(verts0)-1])
-                            if (map2[i] == ri) prov0[1][i]
+                            if (map2[i] == ri) _ps_prov_vertices(prov0)[i]
                     ])
                     len(records) == 1
                         ? records[0]
@@ -188,7 +188,12 @@ function poly_cleanup(
                 verts6,
                 faces6,
                 undef,
-                ["ps_provenance_v1", vprov6, fprov5, prov0[3]]
+                object(
+                    version="ps_provenance_v1",
+                    vertex_records=vprov6,
+                    face_records=fprov5,
+                    history=_ps_prov_history(prov0)
+                )
             ),
         p = fix_winding ? poly_fix_winding(p0) : p0,
 

@@ -61,23 +61,27 @@ call sites that prefer an explicit initializer name.
 
 ## Current private record format
 
-The current version tag is `"ps_provenance_v1"`. The record currently has this
-shape:
+The current version tag is `"ps_provenance_v1"`. The private envelope is an
+OpenSCAD object with this shape:
 
 ```scad
-[
-    "ps_provenance_v1",
-    vertex_records,
-    face_records,
-    semantic_history
-]
+object(
+    version="ps_provenance_v1",
+    vertex_records=vertex_records,
+    face_records=face_records,
+    history=semantic_history
+)
 ```
 
 Each current vertex and face has one aligned record. An element record has the
-following shape:
+following named fields:
 
 ```scad
-[root_vertex_ids, root_face_ids, derivation_events]
+object(
+    root_vertex_ids=root_vertex_ids,
+    root_face_ids=root_face_ids,
+    derivation_events=derivation_events
+)
 ```
 
 Root IDs are currently represented as two-element lists:
@@ -91,21 +95,21 @@ For example, after lazy initialization of a raw descriptor, current vertex 3
 has a record equivalent to:
 
 ```scad
-[
-    [["vertex", 3]],
-    [],
-    [["source_vertex", 3]]
-]
+    object(
+        root_vertex_ids=[["vertex", 3]],
+        root_face_ids=[],
+        derivation_events=[["source_vertex", 3]]
+    )
 ```
 
 and source face 2 has:
 
 ```scad
-[
-    [],
-    [["face", 2]],
-    [["source_face", 2, source_face_cycle]]
-]
+    object(
+        root_vertex_ids=[],
+        root_face_ids=[["face", 2]],
+        derivation_events=[["source_face", 2, source_face_cycle]]
+    )
 ```
 
 The source-face event retains the source face cycle privately so derived edge
@@ -156,6 +160,10 @@ The object members and private provenance layout are documented to make
 debugging possible, but the private provenance record is not a stable
 application-facing ABI. Add or use a named accessor rather than reaching into
 private fields in user code or a new core module.
+
+The core access boundary validates the envelope and every aligned element
+record. Missing or malformed object members are rejected explicitly; callers
+must not rely on a partially populated provenance object being tolerated.
 
 ## Lineage rules
 
@@ -226,15 +234,15 @@ There is deliberately no fourth edge table. For a requested current edge,
 2. the vertex lineage of both endpoints; and
 3. the face lineage of the incident current faces.
 
-The current returned record is:
+The current returned record is an object with these fields:
 
 ```scad
-[
-    source_edge_ids,
-    endpoint_vertex_roots,
-    incident_face_roots,
-    [["derived_edge", current_edge_index]]
-]
+object(
+    source_edge_ids=source_edge_ids,
+    root_vertex_ids=endpoint_vertex_roots,
+    root_face_ids=incident_face_roots,
+    derivation_events=[["derived_edge", current_edge_index]]
+)
 ```
 
 An inferred source edge ID currently has the form `["edge", a, b]`, where

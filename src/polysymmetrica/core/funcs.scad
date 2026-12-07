@@ -48,7 +48,32 @@ function poly_e_over_ir(poly)  = poly["e_over_ir"];
 //   The record layout is private; use the named query functions below.
 // Arguments:
 //   poly = poly descriptor object
-function poly_provenance(poly) = has_key(poly, "provenance") ? poly["provenance"] : undef;
+function _ps_prov_element_record_valid(record) =
+    is_object(record) &&
+    has_key(record, "root_vertex_ids") &&
+    has_key(record, "root_face_ids") &&
+    has_key(record, "derivation_events") &&
+    is_list(record["root_vertex_ids"]) &&
+    is_list(record["root_face_ids"]) &&
+    is_list(record["derivation_events"]);
+
+function _ps_prov_validate(prov) =
+    assert(is_object(prov), "provenance must be an object")
+    assert(has_key(prov, "version"), "provenance is missing version")
+    assert(has_key(prov, "vertex_records"), "provenance is missing vertex_records")
+    assert(has_key(prov, "face_records"), "provenance is missing face_records")
+    assert(has_key(prov, "history"), "provenance is missing history")
+    assert(prov["version"] == "ps_provenance_v1", str("unsupported provenance version: ", prov["version"]))
+    assert(is_list(prov["vertex_records"]), "provenance vertex_records must be a list")
+    assert(is_list(prov["face_records"]), "provenance face_records must be a list")
+    assert(is_list(prov["history"]), "provenance history must be a list")
+    assert(
+        len([for (r = concat(prov["vertex_records"], prov["face_records"])) if (!_ps_prov_element_record_valid(r)) 1]) == 0,
+        "provenance element record has an invalid schema"
+    )
+    prov;
+
+function poly_provenance(poly) = has_key(poly, "provenance") ? _ps_prov_validate(poly["provenance"]) : undef;
 
 // Function: poly_has_provenance()
 // Usage:
@@ -72,7 +97,11 @@ function _ps_prov_unique(xs, acc=[], i=0) =
     );
 
 function _ps_prov_record(vertex_roots=[], face_roots=[], events=[]) =
-    [_ps_prov_unique(vertex_roots), _ps_prov_unique(face_roots), events];
+    object(
+        root_vertex_ids=_ps_prov_unique(vertex_roots),
+        root_face_ids=_ps_prov_unique(face_roots),
+        derivation_events=events
+    );
 
 function _ps_prov_source_vertex_record(i) =
     _ps_prov_record([["vertex", i]], [], [["source_vertex", i]]);
@@ -83,12 +112,12 @@ function _ps_prov_source_face_record(i, face) =
 function _ps_prov_empty_history() = [];
 
 function _ps_prov_init_record(poly) =
-    [
-        "ps_provenance_v1",
-        [for (i = [0:1:len(poly_verts(poly))-1]) _ps_prov_source_vertex_record(i)],
-        [for (i = [0:1:len(poly_faces(poly))-1]) _ps_prov_source_face_record(i, poly_faces(poly)[i])],
-        _ps_prov_empty_history()
-    ];
+    object(
+        version="ps_provenance_v1",
+        vertex_records=[for (i = [0:1:len(poly_verts(poly))-1]) _ps_prov_source_vertex_record(i)],
+        face_records=[for (i = [0:1:len(poly_faces(poly))-1]) _ps_prov_source_face_record(i, poly_faces(poly)[i])],
+        history=_ps_prov_empty_history()
+    );
 
 // Function: poly_with_provenance()
 // Usage:
@@ -112,9 +141,13 @@ function poly_with_provenance(poly) =
 //   poly = raw or provenance-bearing poly descriptor
 function poly_provenance_init(poly) = poly_with_provenance(poly);
 
-function _ps_prov_vertices(prov) = prov[1];
-function _ps_prov_faces(prov) = prov[2];
-function _ps_prov_history(prov) = prov[3];
+function _ps_prov_vertices(prov) = prov["vertex_records"];
+function _ps_prov_faces(prov) = prov["face_records"];
+function _ps_prov_history(prov) = prov["history"];
+function _ps_prov_vertex_roots(record) = record["root_vertex_ids"];
+function _ps_prov_face_roots(record) = record["root_face_ids"];
+function _ps_prov_events(record) = record["derivation_events"];
+function _ps_prov_edge_ids(record) = record["source_edge_ids"];
 
 // Function: poly_vertex_provenance()
 // Usage:
@@ -133,7 +166,7 @@ function poly_vertex_provenance(poly, vertex_idx) =
         vertex_idx == floor(vertex_idx),
         str("poly_vertex_provenance: current vertex index does not resolve: ", vertex_idx)
     )
-    poly_provenance(poly)[1][vertex_idx];
+    _ps_prov_vertices(poly_provenance(poly))[vertex_idx];
 
 // Function: poly_face_provenance()
 // Usage:
@@ -152,7 +185,7 @@ function poly_face_provenance(poly, face_idx) =
         face_idx == floor(face_idx),
         str("poly_face_provenance: current face index does not resolve: ", face_idx)
     )
-    poly_provenance(poly)[2][face_idx];
+    _ps_prov_faces(poly_provenance(poly))[face_idx];
 
 // Function: poly_provenance_history()
 // Usage:
@@ -166,7 +199,7 @@ function poly_provenance_history(poly) =
     _ps_prov_history(poly_provenance(poly));
 
 function _ps_prov_record_has_event(record, tag) =
-    len([for (e = record[2]) if (is_list(e) && len(e) > 0 && e[0] == tag) 1]) > 0;
+    len([for (e = _ps_prov_events(record)) if (is_list(e) && len(e) > 0 && e[0] == tag) 1]) > 0;
 
 // Function: poly_vertex_descends_from()
 // Usage:
@@ -179,7 +212,7 @@ function _ps_prov_record_has_event(record, tag) =
 //   source_vertex_idx = source vertex index to test
 function poly_vertex_descends_from(poly, vertex_idx, source_vertex_idx) =
     let(r = poly_vertex_provenance(poly, vertex_idx))
-    _ps_prov_has_item(r[0], ["vertex", source_vertex_idx]);
+    _ps_prov_has_item(_ps_prov_vertex_roots(r), ["vertex", source_vertex_idx]);
 
 // Function: poly_source_vertex_indices()
 // Usage:
@@ -197,36 +230,39 @@ function poly_source_vertex_indices(poly, source_vertex_idx=undef) =
             let(r = poly_vertex_provenance(poly, i))
             if (
                 _ps_prov_record_has_event(r, "source_vertex") &&
-                (is_undef(source_vertex_idx) || _ps_prov_has_item(r[0], ["vertex", source_vertex_idx]))
+                (is_undef(source_vertex_idx) || _ps_prov_has_item(_ps_prov_vertex_roots(r), ["vertex", source_vertex_idx]))
             ) i
     ];
 
 function _ps_prov_merge_records(records, event=undef) =
     let(
-        vr = [for (r = records) for (x = r[0]) x],
-        fr = [for (r = records) for (x = r[1]) x],
-        ev = [for (r = records) for (x = r[2]) x]
+        vr = [for (r = records) for (x = _ps_prov_vertex_roots(r)) x],
+        fr = [for (r = records) for (x = _ps_prov_face_roots(r)) x],
+        ev = [for (r = records) for (x = _ps_prov_events(r)) x]
     )
     _ps_prov_record(vr, fr, is_undef(event) ? ev : concat(ev, [event]));
 
 function _ps_prov_merge_records_preserving_source_faces(records, event=undef) =
     let(
-        roots = _ps_prov_merge_records([for (r = records) _ps_prov_record(r[0], r[1])]),
+        roots = _ps_prov_merge_records([
+            for (r = records)
+                _ps_prov_record(_ps_prov_vertex_roots(r), _ps_prov_face_roots(r))
+        ]),
         source_face_events = _ps_prov_unique([
             for (r = records)
-                for (e = r[2])
+                for (e = _ps_prov_events(r))
                     if (is_list(e) && len(e) > 0 && e[0] == "source_face") e
         ])
     )
     _ps_prov_record(
-        roots[0],
-        roots[1],
+        _ps_prov_vertex_roots(roots),
+        _ps_prov_face_roots(roots),
         concat(source_face_events, is_undef(event) ? [] : [event])
     );
 
 function _ps_prov_source_face_events(record) =
     [
-        for (e = record[2])
+        for (e = _ps_prov_events(record))
             if (is_list(e) && len(e) > 2 && e[0] == "source_face") [e[1], e[2]]
     ];
 
@@ -241,7 +277,12 @@ function _ps_prov_source_face_has_edge(face, a, b) =
     ]) > 0;
 
 function _ps_prov_append_history(prov, operation) =
-    [prov[0], prov[1], prov[2], concat(prov[3], [[operation]])];
+    object(
+        version=prov["version"],
+        vertex_records=_ps_prov_vertices(prov),
+        face_records=_ps_prov_faces(prov),
+        history=concat(_ps_prov_history(prov), [[operation]])
+    );
 
 function _ps_prov_history_prefix(history, i=0) =
     (i >= len(history) - 1)
@@ -249,17 +290,22 @@ function _ps_prov_history_prefix(history, i=0) =
         : concat([history[i]], _ps_prov_history_prefix(history, i + 1));
 
 function _ps_prov_replace_last_operation(prov, operation) =
-    [
-        prov[0],
-        prov[1],
-        prov[2],
-        concat(_ps_prov_history_prefix(prov[3]), [[operation]])
-    ];
+    object(
+        version=prov["version"],
+        vertex_records=_ps_prov_vertices(prov),
+        face_records=_ps_prov_faces(prov),
+        history=concat(_ps_prov_history_prefix(_ps_prov_history(prov)), [[operation]])
+    );
 
 function _ps_prov_replace_face_records(prov, face_records) =
     assert(!is_undef(prov), "_ps_prov_replace_face_records: provenance is required")
     assert(is_list(face_records), "_ps_prov_replace_face_records: face records must be a list")
-    [prov[0], prov[1], face_records, prov[3]];
+    object(
+        version=prov["version"],
+        vertex_records=_ps_prov_vertices(prov),
+        face_records=face_records,
+        history=_ps_prov_history(prov)
+    );
 
 function _ps_poly_object(verts, faces, e_over_ir, provenance=undef) =
     is_undef(provenance)
@@ -287,8 +333,11 @@ function poly_edge_provenance(poly, edge) =
     let(
         ef = ps_edge_faces_table(poly_faces(poly), edges),
         e = edges[ei],
-        vr = concat(poly_vertex_provenance(poly, e[0])[0], poly_vertex_provenance(poly, e[1])[0]),
-        fr = [for (fi = ef[ei]) for (x = poly_face_provenance(poly, fi)[1]) x],
+        vr = concat(
+            _ps_prov_vertex_roots(poly_vertex_provenance(poly, e[0])),
+            _ps_prov_vertex_roots(poly_vertex_provenance(poly, e[1]))
+        ),
+        fr = [for (fi = ef[ei]) for (x = _ps_prov_face_roots(poly_face_provenance(poly, fi))) x],
         source_faces = [
             for (fi = ef[ei])
                 for (source_face = _ps_prov_source_face_events(poly_face_provenance(poly, fi)))
@@ -309,12 +358,12 @@ function poly_edge_provenance(poly, edge) =
                     ["edge", a[1], b[1]]
         ]
     )
-    [
-        _ps_prov_unique(ids),
-        _ps_prov_unique(vr),
-        _ps_prov_unique(fr),
-        [["derived_edge", ei]]
-    ];
+    object(
+        source_edge_ids=_ps_prov_unique(ids),
+        root_vertex_ids=_ps_prov_unique(vr),
+        root_face_ids=_ps_prov_unique(fr),
+        derivation_events=[["derived_edge", ei]]
+    );
 
 // Function: poly_edge_source_ids()
 // Usage:
@@ -324,7 +373,7 @@ function poly_edge_provenance(poly, edge) =
 // Arguments:
 //   poly = provenance-bearing poly descriptor
 //   edge = current edge index or endpoint pair `[a, b]`
-function poly_edge_source_ids(poly, edge) = poly_edge_provenance(poly, edge)[0];
+function poly_edge_source_ids(poly, edge) = _ps_prov_edge_ids(poly_edge_provenance(poly, edge));
 
 // Function: ps_assert_no_provenance()
 // Usage:
@@ -409,10 +458,11 @@ function poly_make(verts, faces, e_over_ir=undef, provenance=undef) =
     is_undef(provenance)
         ? _ps_poly_object(verts_centered, faces, computed_e_over_ir)
         : let(
-            _pv = assert(len(provenance[1]) == len(verts), "poly_make: provenance vertex count mismatch"),
-            _pf = assert(len(provenance[2]) == len(faces), "poly_make: provenance face count mismatch")
+            _prov = _ps_prov_validate(provenance),
+            _pv = assert(len(_ps_prov_vertices(_prov)) == len(verts), "poly_make: provenance vertex count mismatch"),
+            _pf = assert(len(_ps_prov_faces(_prov)) == len(faces), "poly_make: provenance face count mismatch")
         )
-        _ps_poly_object(verts_centered, faces, computed_e_over_ir, provenance);
+        _ps_poly_object(verts_centered, faces, computed_e_over_ir, _prov);
 
 // Function: poly_fix_winding()
 // Usage:
