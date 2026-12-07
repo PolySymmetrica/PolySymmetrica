@@ -174,7 +174,7 @@ function poly_cap_loops(poly, loops=undef, cleanup=true, cleanup_eps=1e-8) =
         faces = poly_faces(poly),
         loops_eff = is_undef(loops) ? poly_boundary_loops(poly) : loops,
         faces_new = concat(faces, loops_eff),
-        p0 = [verts, faces_new, poly_e_over_ir(poly)]
+        p0 = _ps_poly_object(verts, faces_new, poly_e_over_ir(poly))
     )
     cleanup
         ? poly_cleanup(
@@ -211,7 +211,7 @@ function poly_delete_faces(poly, fids, cap=false, cleanup=true, cleanup_eps=1e-8
         bad = [for (fi = fids_int) if (fi < 0 || fi >= len(faces0)) fi],
         _1 = assert(len(bad) == 0, "delete_faces: face index out of range"),
         faces1 = _ps_face_drop_by_idx_list(faces0, fids_int),
-        p1 = [poly_verts(poly), faces1, poly_e_over_ir(poly)]
+        p1 = _ps_poly_object(poly_verts(poly), faces1, poly_e_over_ir(poly))
     )
     cap
         ? poly_cap_loops(p1, cleanup=cleanup, cleanup_eps=cleanup_eps)
@@ -307,11 +307,11 @@ function _ps_clip_face_to_halfspace(face_pts, plane_pt, plane_n, keep="above", e
     (len(cleaned) >= 3) ? cleaned : [];
 
 function _ps_poly_uniform_scale(poly, s) =
-    [
+    _ps_poly_object(
         [for (v = poly_verts(poly)) v * s],
         poly_faces(poly),
         poly_e_over_ir(poly)
-    ];
+    );
 
 function _ps_poly_from_face_points_preserve_scale(faces_pts_all, e_over_ir, eps=1e-8) =
     let(
@@ -323,7 +323,7 @@ function _ps_poly_from_face_points_preserve_scale(faces_pts_all, e_over_ir, eps=
         _0 = assert(len(faces_keep) > 0, "slice: no faces remain after clipping"),
         faces_out = ps_orient_all_faces_outward(uniq_verts, faces_keep)
     )
-    [uniq_verts, faces_out, e_over_ir];
+    _ps_poly_object(uniq_verts, faces_out, e_over_ir);
 
 // Function: poly_slice()
 // Usage:
@@ -700,7 +700,7 @@ function poly_attach(
 
         verts_join = concat(v1, verts_add),
         faces_join = concat(faces1_keep, faces2_all),
-        p_join = [verts_join, faces_join, poly_e_over_ir(p1)],
+        p_join = _ps_poly_object(verts_join, faces_join, poly_e_over_ir(p1)),
 
         p_clean = poly_cleanup(
             p_join,

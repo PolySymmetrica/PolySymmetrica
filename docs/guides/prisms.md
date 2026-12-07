@@ -5,7 +5,8 @@
 - `poly_prism(n=3, p=1, edge=1, height=undef, height_scale=1)`
 - `poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)`
 
-Both return a standard PolySymmetrica poly descriptor: `[verts, faces, e_over_ir]`.
+Both return a standard PolySymmetrica poly descriptor object with `verts`,
+`faces`, and `e_over_ir` members.
 
 ## Parameters
 

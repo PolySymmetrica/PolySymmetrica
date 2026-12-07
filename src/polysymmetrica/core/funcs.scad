@@ -15,8 +15,8 @@
 //   .
 //   - Returns: vertex list
 // Arguments:
-//   poly = `[verts, faces, e_over_ir, provenance?]`
-function poly_verts(poly)      = poly[0];
+//   poly = object with `verts`, `faces`, `e_over_ir`, and optional `provenance`
+function poly_verts(poly)      = poly["verts"];
 
 // Function: poly_faces()
 // Usage:
@@ -26,8 +26,8 @@ function poly_verts(poly)      = poly[0];
 //   .
 //   - Returns: face list
 // Arguments:
-//   poly = `[verts, faces, e_over_ir, provenance?]`
-function poly_faces(poly)      = poly[1];
+//   poly = object with `verts`, `faces`, `e_over_ir`, and optional `provenance`
+function poly_faces(poly)      = poly["faces"];
 
 // Function: poly_e_over_ir()
 // Usage:
@@ -37,8 +37,8 @@ function poly_faces(poly)      = poly[1];
 //   .
 //   - Returns: positive scalar ratio
 // Arguments:
-//   poly = `[verts, faces, e_over_ir, provenance?]`
-function poly_e_over_ir(poly)  = poly[2];
+//   poly = object with `verts`, `faces`, `e_over_ir`, and optional `provenance`
+function poly_e_over_ir(poly)  = poly["e_over_ir"];
 
 // Function: poly_provenance()
 // Usage:
@@ -47,8 +47,8 @@ function poly_e_over_ir(poly)  = poly[2];
 //   Return the optional provenance record, or `undef` for a raw descriptor.
 //   The record layout is private; use the named query functions below.
 // Arguments:
-//   poly = poly descriptor, with or without the optional provenance slot
-function poly_provenance(poly) = (len(poly) > 3) ? poly[3] : undef;
+//   poly = poly descriptor object
+function poly_provenance(poly) = has_key(poly, "provenance") ? poly["provenance"] : undef;
 
 // Function: poly_has_provenance()
 // Usage:
@@ -101,7 +101,7 @@ function _ps_prov_init_record(poly) =
 function poly_with_provenance(poly) =
     poly_has_provenance(poly)
         ? poly
-        : [poly_verts(poly), poly_faces(poly), poly_e_over_ir(poly), _ps_prov_init_record(poly)];
+        : _ps_poly_object(poly_verts(poly), poly_faces(poly), poly_e_over_ir(poly), _ps_prov_init_record(poly));
 
 // Function: poly_provenance_init()
 // Usage:
@@ -261,6 +261,11 @@ function _ps_prov_replace_face_records(prov, face_records) =
     assert(is_list(face_records), "_ps_prov_replace_face_records: face records must be a list")
     [prov[0], prov[1], face_records, prov[3]];
 
+function _ps_poly_object(verts, faces, e_over_ir, provenance=undef) =
+    is_undef(provenance)
+        ? object(verts=verts, faces=faces, e_over_ir=e_over_ir)
+        : object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=provenance);
+
 // Function: poly_edge_provenance()
 // Usage:
 //   result = poly_edge_provenance(poly, edge);
@@ -341,7 +346,7 @@ function ps_assert_no_provenance(poly, operator_name) =
 //   .
 //   - Returns: edge list `[[a,b], ...]`; O(face-edge-count)
 // Arguments:
-//   poly = `[verts, faces, e_over_ir]`
+//   poly = poly descriptor object
 function poly_edges(poly)      = _ps_edges_from_faces(poly_faces(poly));
 
 // Function: ps_clamp()
@@ -363,7 +368,7 @@ function ps_clamp(x, lo, hi) = min(max(x, lo), hi);
 // Description:
 //   Build a normalized poly descriptor from vertices and faces.
 //   .
-//   - Returns: `[centered_verts, faces, e_over_ir]`
+//   - Returns: poly descriptor object with centered vertices
 //   .
 //   - Limitations/Gotchas: recenters by mean edge-midpoint center and computes default scale from minimum edge-midradius
 // Arguments:
@@ -402,12 +407,12 @@ function poly_make(verts, faces, e_over_ir=undef, provenance=undef) =
         _5 = assert(computed_e_over_ir > 0, "e_over_ir must be positive")
     )
     is_undef(provenance)
-        ? [verts_centered, faces, computed_e_over_ir]
+        ? _ps_poly_object(verts_centered, faces, computed_e_over_ir)
         : let(
             _pv = assert(len(provenance[1]) == len(verts), "poly_make: provenance vertex count mismatch"),
             _pf = assert(len(provenance[2]) == len(faces), "poly_make: provenance face count mismatch")
         )
-        [verts_centered, faces, computed_e_over_ir, provenance];
+        _ps_poly_object(verts_centered, faces, computed_e_over_ir, provenance);
 
 // Function: poly_fix_winding()
 // Usage:
@@ -426,9 +431,7 @@ function poly_fix_winding(poly) =
         faces = poly_faces(poly),
         fixed = _ps_fix_winding_all(faces)
     )
-    is_undef(poly_provenance(poly))
-        ? [verts, fixed, poly_e_over_ir(poly)]
-        : [verts, fixed, poly_e_over_ir(poly), poly_provenance(poly)];
+    _ps_poly_object(verts, fixed, poly_e_over_ir(poly), poly_provenance(poly));
 
 ///////////////////////////////////////
 // ---- Basic validation helpers ----

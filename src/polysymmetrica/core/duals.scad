@@ -96,7 +96,7 @@ function ps_face_polar_verts(verts, faces, reciprocation=undef) =
 function poly_dual_polar_vf(verts, faces, reciprocation=undef) =
     let(
         dual_verts  = ps_face_polar_verts(verts, faces, reciprocation),
-        faces_raw   = _ps_dual_faces([verts, faces, 1, 1], dual_verts),
+        faces_raw   = _ps_dual_faces(_ps_poly_object(verts, faces, 1), dual_verts),
         faces_orient = ps_orient_all_faces_outward(dual_verts, faces_raw)
     )
     [dual_verts, faces_orient];
@@ -462,4 +462,4 @@ function poly_dual(poly, profile=undef, reciprocation=undef, normalize=undef) =
         // Explicit reciprocal coordinates are meaningful in the supplied
         // sphere's coordinate system. Do not let poly_make recenter them when
         // normalization is disabled.
-        : [dv, df_raw, e_over_ir];
+        : _ps_poly_object(dv, df_raw, e_over_ir);
