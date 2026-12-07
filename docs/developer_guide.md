@@ -155,7 +155,25 @@ Where:
 | `verts`     | List of 3D vertex coordinates (unit-edge by convention; not required)     |
 | `faces`     | List of faces, each face = ordered list of vertex indices                |
 | `e_over_ir` | Ratio of edge length to **inter-radius**                                 |
-| `provenance` | Optional lineage metadata; access through named functions                |
+| `provenance` | Lineage metadata, or `undef` for raw descriptors; access through named functions |
+
+Descriptors produced by library constructors also expose a small convenience
+method layer. Methods use OpenSCAD's `this` parameter convention, with `this`
+as the final function parameter:
+
+```scad
+poly = hexahedron();
+edges = poly.edges();
+has_lineage = poly.has_provenance();
+lineage = poly.edge_provenance([0, 1]);
+```
+
+The current methods are `edges()`, `has_provenance()`, and
+`edge_provenance(edge)`. They are convenience entry points, not a replacement
+for named free functions. Validation remains `poly_valid(...)`, and describing
+geometry remains the module-based `poly_describe(...)`, because those belong to
+separate validation/rendering layers. Methods should not be added to tight
+internal loops merely for stylistic consistency.
 
 This compact representation allows:
 
