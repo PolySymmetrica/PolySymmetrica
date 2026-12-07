@@ -132,6 +132,13 @@ metric layer is `ps_vertex_figure_realize(...)` in
   with the normal and `"planar"` status; otherwise it reports `"skew"` and
   leaves the normal and plane undefined.
 
+The realization is an OpenSCAD object with named members for these values;
+callers should use the `ps_vertex_realization_*()` accessors rather than
+depending on its private schema. Likewise, `ps_reciprocation_sphere()` returns
+an object containing the explicit `center` and `radius`. These records preserve
+the metric inputs and outputs without turning points, normals, planes, or edge
+pairs into larger record types.
+
 The implementation supports raw `edge_fraction`, fixed-distance
 `edge_intrinsic`, its fixed-distance-one alias `unit_edge`, and the
 plane-first `centric`, `radial`, and `polar` rules. The radial rule requires an

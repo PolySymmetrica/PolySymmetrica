@@ -14,15 +14,17 @@ use <funcs.scad>
 _PS_RECIPROCATION_SPHERE_TAG = "ps_reciprocation_sphere_v1";
 
 function _ps_reciprocation_sphere_shape_ok(sphere) =
-    is_list(sphere)
-        && len(sphere) == 3
-        && sphere[0] == _PS_RECIPROCATION_SPHERE_TAG;
+    is_object(sphere)
+        && has_key(sphere, "version")
+        && has_key(sphere, "center")
+        && has_key(sphere, "radius")
+        && sphere["version"] == _PS_RECIPROCATION_SPHERE_TAG;
 
 function _ps_reciprocation_sphere_valid(sphere, eps=1e-8) =
     let(
         _shape_ok = assert(_ps_reciprocation_sphere_shape_ok(sphere), "invalid reciprocation sphere record"),
-        _center_ok = assert(len(sphere[1]) == 3, "reciprocation sphere centre must be a 3D point"),
-        _radius_ok = assert(is_num(sphere[2]) && sphere[2] > eps, "reciprocation sphere radius must be positive")
+        _center_ok = assert(len(sphere["center"]) == 3, "reciprocation sphere centre must be a 3D point"),
+        _radius_ok = assert(is_num(sphere["radius"]) && sphere["radius"] > eps, "reciprocation sphere radius must be positive")
     )
     sphere;
 
@@ -40,7 +42,7 @@ function ps_reciprocation_sphere(center, radius, eps=1e-8) =
         _center_ok = assert(len(center) == 3, "reciprocation sphere centre must be a 3D point"),
         _radius_ok = assert(is_num(radius) && radius > eps, "reciprocation sphere radius must be positive")
     )
-    [_PS_RECIPROCATION_SPHERE_TAG, center, radius];
+    object(version=_PS_RECIPROCATION_SPHERE_TAG, center=center, radius=radius);
 
 // Function: ps_reciprocation_sphere_center()
 // Usage:
@@ -48,7 +50,7 @@ function ps_reciprocation_sphere(center, radius, eps=1e-8) =
 // Description:
 //   Return the centre of a reciprocation sphere.
 function ps_reciprocation_sphere_center(sphere, eps=1e-8) =
-    _ps_reciprocation_sphere_valid(sphere, eps)[1];
+    _ps_reciprocation_sphere_valid(sphere, eps)["center"];
 
 // Function: ps_reciprocation_sphere_radius()
 // Usage:
@@ -56,7 +58,7 @@ function ps_reciprocation_sphere_center(sphere, eps=1e-8) =
 // Description:
 //   Return the radius of a reciprocation sphere.
 function ps_reciprocation_sphere_radius(sphere, eps=1e-8) =
-    _ps_reciprocation_sphere_valid(sphere, eps)[2];
+    _ps_reciprocation_sphere_valid(sphere, eps)["radius"];
 
 function _ps_reciprocation_edge_line_distance(center, edge_a, edge_b, eps) =
     let(
@@ -126,8 +128,8 @@ function ps_reciprocation_sphere_resolve(poly, reciprocation=undef, eps=1e-8) =
 function ps_reciprocation_polar_plane(sphere, point, eps=1e-8) =
     let(
         s = _ps_reciprocation_sphere_valid(sphere, eps),
-        center = s[1],
-        radius = s[2],
+        center = s["center"],
+        radius = s["radius"],
         from_center = point - center,
         distance = norm(from_center),
         _point_ok = assert(distance > eps, "reciprocation pole cannot be at the sphere centre"),
@@ -150,8 +152,8 @@ function ps_reciprocation_polar_plane(sphere, point, eps=1e-8) =
 function ps_reciprocation_face_pole(verts, face, sphere, eps=1e-8) =
     let(
         s = _ps_reciprocation_sphere_valid(sphere, eps),
-        center = s[1],
-        radius = s[2],
+        center = s["center"],
+        radius = s["radius"],
         normal = ps_face_frame_normal(verts, face, eps),
         distance = v_dot(normal, verts[face[0]] - center),
         _face_ok = assert(abs(distance) > eps, "reciprocating face plane passes through the sphere centre")

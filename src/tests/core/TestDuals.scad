@@ -178,6 +178,8 @@ module test_ps_face_polar_verts__first_three_collinear_face() {
 module test_ps_reciprocation_sphere_auto__cube_has_exact_midsphere() {
     sphere = ps_reciprocation_sphere_auto(hexahedron());
 
+    assert(is_object(sphere), "reciprocation sphere should be an object");
+    assert(has_key(sphere, "center") && has_key(sphere, "radius"), "reciprocation sphere object schema");
     assert_near(norm(ps_reciprocation_sphere_center(sphere)), 0, 1e-9, "cube reciprocation centre");
     assert_near(ps_reciprocation_sphere_radius(sphere), 1 / sqrt(2), 1e-9, "cube reciprocation radius");
 }

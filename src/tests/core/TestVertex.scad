@@ -369,6 +369,8 @@ module test_ps_vertex_figure_realize__records_raw_edge_fraction_contract() {
     plane = ps_vertex_realization_t1_plane(realization);
 
     assert(ps_vertex_realization_is_valid(realization), "realization record tag should be valid");
+    assert(is_object(realization), "realization should be an object");
+    assert(has_key(realization, "rule") && has_key(realization, "t1_plane"), "realization object schema");
     assert(ps_vertex_realization_rule(realization) == "edge_fraction", "rule identity should be retained");
     assert_int_eq(ps_vertex_realization_vertex_idx(realization), vi, "realization source vertex");
     assert(ps_vertex_realization_edges_idx(realization) == ps_vertex_figure_edges_idx(fig), "edge correspondence should be retained");
