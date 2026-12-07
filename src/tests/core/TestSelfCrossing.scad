@@ -276,6 +276,14 @@ module test_ps_face_foreign_intrusion_records__7_3_15_triangle_wraps_exact_face_
     );
 
     assert_int_eq(len(records), 6, "triangle punch-through intrusion count");
+    for (record = records)
+        assert(
+            is_object(record)
+                && has_key(record, "kind")
+                && has_key(record, "target_face_idx")
+                && has_key(record, "segment2d_local"),
+            "intrusion record schema"
+        );
     assert_list_eq(
         [for (r = records) ps_intrusion_kind(r)],
         ["face_plane_cut", "face_plane_cut", "face_plane_cut", "face_plane_cut", "face_plane_cut", "face_plane_cut"],
@@ -309,7 +317,7 @@ module test_ps_face_foreign_intrusion_records__7_3_15_triangle_wraps_exact_face_
 }
 
 module test_ps_intrusion_describe_str__summary() {
-    record = ["face_plane_cut", TRI_FACE_IDX, "face", 3, [[-1, 0], [1, 0]], 120, "exact"];
+    record = _ps_intrusion_record("face_plane_cut", TRI_FACE_IDX, "face", 3, [[-1, 0], [1, 0]], 120, "exact");
     s = ps_intrusion_describe_str(record);
     assert(s == "Intrusion(kind=face_plane_cut, target_face_idx=12, foreign_kind=face, foreign_idx=3)", "intrusion summary string");
 }
@@ -472,8 +480,8 @@ module test_ps_face_foreign_proxy_replay_sites__5_2_15_triangle_includes_all_int
 
 module test_ps_face_foreign_proxy_replay_sites__preserves_duplicate_exact_face_cut_records() {
     records = [
-        ["face_plane_cut", 0, "face", 1, [[-1, -0.5], [1, -0.5]], 90, "exact"],
-        ["face_plane_cut", 0, "face", 1, [[-1, 0.5], [1, 0.5]], 90, "exact"]
+        _ps_intrusion_record("face_plane_cut", 0, "face", 1, [[-1, -0.5], [1, -0.5]], 90, "exact"),
+        _ps_intrusion_record("face_plane_cut", 0, "face", 1, [[-1, 0.5], [1, 0.5]], 90, "exact")
     ];
     replay = _ps_face_foreign_proxy_replay_sites_from_records(
         0,
@@ -489,7 +497,7 @@ module test_ps_face_foreign_proxy_replay_sites__preserves_duplicate_exact_face_c
     assert_int_eq(_test_replay_kind_count(replay, "vertex"), 4, "duplicate face records should share deduped vertex candidates");
     assert_list_eq(
         [for (s = face_sites) ps_replay_site_intrusion_segment2d_local(s)],
-        [records[0][4], records[1][4]],
+        [ps_intrusion_segment2d_local(records[0]), ps_intrusion_segment2d_local(records[1])],
         "duplicate exact face records should preserve distinct cut segments"
     );
 }
@@ -540,8 +548,8 @@ module test_ps_face_foreign_proxy_volume_groups__7_3_15_triangle_groups_exact_fa
 
 module test_ps_face_foreign_proxy_volume_groups__preserves_duplicate_exact_face_cut_records() {
     records = [
-        ["face_plane_cut", 0, "face", 1, [[-1, -0.5], [1, -0.5]], 90, "exact"],
-        ["face_plane_cut", 0, "face", 1, [[-1, 0.5], [1, 0.5]], 90, "exact"]
+        _ps_intrusion_record("face_plane_cut", 0, "face", 1, [[-1, -0.5], [1, -0.5]], 90, "exact"),
+        _ps_intrusion_record("face_plane_cut", 0, "face", 1, [[-1, 0.5], [1, 0.5]], 90, "exact")
     ];
     groups = _ps_face_foreign_proxy_volume_groups_from_records(
         0,
@@ -628,7 +636,7 @@ module test_ps_proxy_volume_group_context_helpers__match_public_wrappers() {
 
 module test_ps_replay_and_proxy_describe_str__summary() {
     frame = ps_placement_frame([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
-    intrusion = ["face_plane_cut", TRI_FACE_IDX, "face", 3, [[-1, 0], [1, 0]], 120, "exact"];
+    intrusion = _ps_intrusion_record("face_plane_cut", TRI_FACE_IDX, "face", 3, [[-1, 0], [1, 0]], 120, "exact");
     replay = object(
         idx=0,
         intrusion_record=intrusion,
@@ -828,6 +836,7 @@ module test_ps_face_seam_clearance_loops__5_2_15_triangle_faces_emit_hidden_cut_
             reversed_loops = ps_face_seam_clearance_loops(reversed_ctx, EPS, true);
 
             assert_int_eq(len(loops), 1, str("5/2+15 face ", $ps_face_idx, " should emit one seam-clearance loop"));
+            assert(is_object(loops[0]) && loops[0]["record_kind"] == "seam_clearance_loop", "seam-clearance loop schema");
             assert(_test_loop_matches_face_winding(loops[0], EPS), "seam-clearance loop should match target-face winding");
             assert(len([for (k = ps_seam_clearance_loop_edge_kinds(loops[0])) if (k == "cut") 1]) > 0, "seam-clearance loop should contain cut edges");
             assert(len([for (d = ps_seam_clearance_loop_edge_dihedrals(loops[0])) if (!is_undef(d)) 1]) > 0, "seam-clearance loop should preserve cut dihedrals");
@@ -845,6 +854,7 @@ module test_ps_face_seam_clearance_loops__7_3_15_triangle_emits_ordered_cut_loop
 
             assert_int_eq(len(loops), 5, "7/3+15 triangle should emit hidden seam-clearance loops");
             for (loop = loops) {
+                assert(is_object(loop) && loop["record_kind"] == "seam_clearance_loop", "seam-clearance loop schema");
                 assert(_test_loop_matches_face_winding(loop, EPS), "7/3+15 clearance loop should match target-face winding");
                 assert(len([for (k = ps_seam_clearance_loop_edge_kinds(loop)) if (k == "cut") 1]) > 0, "7/3+15 clearance loop should contain cut edges");
                 assert(len([for (d = ps_seam_clearance_loop_edge_dihedrals(loop)) if (!is_undef(d)) 1]) > 0, "7/3+15 clearance loop should preserve cut dihedrals");
@@ -1012,7 +1022,8 @@ module test_ps_face_seam_segment_sites__triangle_builds_boundary_edge_records() 
             for (site = sites) {
                 frame = ps_seam_site_frame(site);
 
-                assert_int_eq(len(site), 16, "boundary seam site compact record length");
+                assert(is_object(site), "boundary seam site should be an object record");
+                assert(site["record_kind"] == "seam_site", "boundary seam site record kind");
                 assert(ps_seam_site_source(site) == "boundary", "boundary seam site source");
                 assert(ps_seam_site_source_kind(site) == "source_edge", "boundary seam site kind");
                 assert_int_eq(len(ps_seam_site_edge_pts_local(site)), 2, "boundary seam edge point arity");
@@ -1023,7 +1034,7 @@ module test_ps_face_seam_segment_sites__triangle_builds_boundary_edge_records() 
                 assert_near(norm(ps_seam_site_current_normal_seam_local(site)), 1, EPS, "boundary seam current normal unit");
                 assert_near(v_dot(ps_seam_site_ex_local(site), ps_seam_site_ey_local(site)), 0, EPS, "boundary seam ex/ey orthogonal");
                 assert_near(v_dot(ps_seam_site_ex_local(site), ps_seam_site_ez_local(site)), 0, EPS, "boundary seam ex/ez orthogonal");
-                assert(frame == site[1], "boundary seam frame should be stored in slot 1");
+                assert(frame == site["frame"], "boundary seam frame should be stored by name");
                 assert(ps_placement_frame_center(frame) == ps_seam_site_center_local(site), "boundary seam frame center accessor");
                 assert(ps_placement_frame_ex(frame) == ps_seam_site_ex_local(site), "boundary seam frame ex accessor");
                 assert(ps_placement_frame_ey(frame) == ps_seam_site_ey_local(site), "boundary seam frame ey accessor");
@@ -1042,7 +1053,26 @@ module test_ps_face_seam_segment_sites__triangle_builds_boundary_edge_records() 
 
 module test_ps_boundary_and_seam_describe_str__summary() {
     frame = ps_placement_frame([1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
-    span_site = [0, frame, 2, [[0, 0], [2, 0]], 1, 5, 0, 1, "source", 7, 8, 9, 120, [0, 0, 1], 1, [0, 1, 0], "generated_cut"];
+    span_site = object(
+        record_kind="boundary_span_site",
+        idx=0,
+        frame=frame,
+        len=2,
+        segment2d_local=[[0, 0], [2, 0]],
+        loop_idx=1,
+        source_edge_idx=5,
+        source_t0=0,
+        source_t1=1,
+        raw_kind="source",
+        filled_cell_idx=7,
+        other_cell_idx=8,
+        adj_face_idx=9,
+        dihedral=120,
+        adj_face_normal_local=[0, 0, 1],
+        filled_side=1,
+        adj_face_dir_span_local=[0, 1, 0],
+        kind="generated_cut"
+    );
     seam_site = _ps_face_seam_segment_site(
         0,
         [[0, 0], [2, 0]],

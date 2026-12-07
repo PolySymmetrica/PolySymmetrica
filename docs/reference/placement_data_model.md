@@ -2,7 +2,7 @@
 
 `src/polysymmetrica/core/placement.scad`,
 `src/polysymmetrica/core/placement_data.scad`, and sibling core modules use
-named OpenSCAD-object records for placement and proxy replay data.
+named OpenSCAD-object records for placement, segmentation, and proxy replay data.
 `placement.scad` owns the site/replay construction logic; `placement_data.scad`
 owns the public accessors for the placement-site and proxy record families.
 The public contract is the accessor functions and named object members, not
@@ -707,7 +707,7 @@ foreign face-plane cuts. The seam frame canonicalizes segment direction so
 non-negative seam-local `Y`. `+X` therefore follows the seam segment but does
 not promise to preserve the raw source endpoint order.
 
-The seam record stores a `ps_placement_frame(...)` in slot 1. The
+The seam record stores a `ps_placement_frame(...)` in its `frame` member. The
 `center_local`/`ex_local`/`ey_local`/`ez_local` accessors derive from that
 stored frame rather than from separate scalar frame fields.
 
@@ -753,6 +753,30 @@ place_on_faces(poly, indices = target_face_idx)
     );
 ```
 
+## Seam-Clearance Loop Records
+
+`ps_face_seam_clearance_loops(...)` returns one object per retained
+arrangement loop. These records are consumed by the seam-clearance shell
+builder and preserve the loop's source-cell identity without promoting the
+underlying arrangement cell to a public schema.
+
+Accessors:
+
+| Accessor | Meaning |
+| --- | --- |
+| `ps_seam_clearance_loop_kind(loop)` | Record kind, currently `"seam_clearance_loop"`. |
+| `ps_seam_clearance_loop_idx(loop)` | Retained loop index. |
+| `ps_seam_clearance_loop_pts2d(loop)` | Ordered loop points in face-local XY. |
+| `ps_seam_clearance_loop_edge_ids(loop)` | Source edge/cut-entry id per loop edge. |
+| `ps_seam_clearance_loop_edge_kinds(loop)` | Edge labels such as `"parent"` and `"cut"`. |
+| `ps_seam_clearance_loop_source_cell_idx(loop)` | Source arrangement-cell index. |
+| `ps_seam_clearance_loop_area(loop)` | Signed loop area. |
+| `ps_seam_clearance_loop_edge_dihedrals(loop)` | Per-edge dihedral metadata for cut-derived edges. |
+
+The points, edge ids, edge kinds, and dihedral arrays are still geometry and
+lineage arrays inside the record; they are not recursively converted into
+objects.
+
 ## Accessor Rule
 
 When adding code that consumes any of these records:
@@ -771,6 +795,43 @@ When adding code that consumes any of these records:
 Object members and accessors are the stable semantic surface; there is no
 positional-list compatibility contract for these persistent records.
 
+## Segmentation Record Boundary
+
+The following stable segmentation outputs are named object records, with the
+accessors below defining their public interface:
+
+- boundary-span sites from `_ps_face_boundary_span_sites(...)`;
+- exact foreign-face intrusion records from
+  `ps_face_foreign_intrusion_records(...)`, including the internal edge and
+  vertex candidate records used by proxy replay;
+- seam segment sites from `ps_face_seam_segment_sites(...)`;
+- seam-clearance loop records from `ps_face_seam_clearance_loops(...)`;
+- loop-shell mesh records from `ps_loop_shell_from_loops(...)` and the
+  face-, edge-, and seam-region adapters.
+
+The record members are deliberately semantic rather than positional. For
+example, a seam site has `frame`, `segment2d_local`, `source`, and support
+classification members, while a loop shell has `points`, `faces`, cap loops,
+effective Z bounds, and lineage metadata. `is_object(...)` and named-member
+checks belong in schema tests; ordinary consumers should use the `ps_*`
+accessors.
+
+The following remain positional lists by design because they are local
+geometry or solver values rather than persistent semantic records:
+
+- arrangement composites, arrangement cells, crossings, nodes, and spans;
+- face-boundary model composites and source-edge grouping tuples;
+- cut-entry and projected-line tuples;
+- point, normal, direction, edge, face-cycle, clip, matrix, and projection
+  records used only within one algorithmic pipeline.
+
+Face-region and edge-region APIs return loop-shell objects as their stable
+mesh result. They do not introduce another face-region envelope object: the
+shell's `source_kind`, `source_idx`, `lineage`, cap loops, and effective bounds
+carry the stable identity currently needed by consumers. A separate
+face-region record should only be added if a durable semantic payload emerges
+that is not already represented by the shell or the face-local context.
+
 ## Record Boundaries
 
 Not every list-shaped value in the codebase is a semantic record. Plain vertex
@@ -778,8 +839,10 @@ lists, edge loops, face loops, arrangement cells, and other local geometry
 tuples remain free to use positional indexing when that is the natural
 representation. The audit target is the semantic values that cross helper or
 module boundaries with stable meaning: placement frames, contexts, sites,
-replay/proxy records, boundary spans, seam segments, intrusion records, and
-anti-interference shells.
+replay/proxy records, boundary spans, seam segments, intrusion records,
+seam-clearance loops, and loop shells. This boundary is intentionally
+narrower than “anything that is a list”: local geometry tuples remain lists
+where naming them would add schema without adding semantic identity.
 
 ## Known Remediation Candidates
 

@@ -32,25 +32,26 @@ function _ps_boundary_span_site(
     adj_face_dir_span_local,
     kind
 ) =
-    [
-        idx,
-        frame,
-        len_d,
-        seg2d,
-        loop_idx,
-        source_edge_idx,
-        source_t0,
-        source_t1,
-        raw_kind,
-        filled_cell_idx,
-        other_cell_idx,
-        adj_face_idx,
-        dihedral,
-        adj_face_normal_local,
-        filled_side,
-        adj_face_dir_span_local,
-        kind
-    ];
+    object(
+        record_kind="boundary_span_site",
+        idx=idx,
+        frame=frame,
+        len=len_d,
+        segment2d_local=seg2d,
+        loop_idx=loop_idx,
+        source_edge_idx=source_edge_idx,
+        source_t0=source_t0,
+        source_t1=source_t1,
+        raw_kind=raw_kind,
+        filled_cell_idx=filled_cell_idx,
+        other_cell_idx=other_cell_idx,
+        adj_face_idx=adj_face_idx,
+        dihedral=dihedral,
+        adj_face_normal_local=adj_face_normal_local,
+        filled_side=filled_side,
+        adj_face_dir_span_local=adj_face_dir_span_local,
+        kind=kind
+    );
 
 // Function: ps_boundary_span_site_idx()
 // Usage:
@@ -61,7 +62,7 @@ function _ps_boundary_span_site(
 //   - Returns: source boundary span site index
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_idx(site) = site[0];
+function ps_boundary_span_site_idx(site) = site["idx"];
 
 // Function: ps_boundary_span_site_center_local()
 // Usage:
@@ -120,7 +121,7 @@ function ps_boundary_span_site_ez_local(site) =
 //   - Returns: placement frame `[center, ex, ey, ez]` in current face-local coordinates
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_frame(site) = site[1];
+function ps_boundary_span_site_frame(site) = site["frame"];
 
 // Function: ps_boundary_span_site_len()
 // Usage:
@@ -131,7 +132,7 @@ function ps_boundary_span_site_frame(site) = site[1];
 //   - Returns: span length in current face-local units
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_len(site) = site[2];
+function ps_boundary_span_site_len(site) = site["len"];
 
 // Function: ps_boundary_span_site_segment2d_local()
 // Usage:
@@ -142,7 +143,7 @@ function ps_boundary_span_site_len(site) = site[2];
 //   - Returns: oriented `[[x0,y0],[x1,y1]]` segment in current face-local XY coordinates
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_segment2d_local(site) = site[3];
+function ps_boundary_span_site_segment2d_local(site) = site["segment2d_local"];
 
 // Function: ps_boundary_span_site_loop_idx()
 // Usage:
@@ -153,7 +154,7 @@ function ps_boundary_span_site_segment2d_local(site) = site[3];
 //   - Returns: boundary loop index
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_loop_idx(site) = site[4];
+function ps_boundary_span_site_loop_idx(site) = site["loop_idx"];
 
 // Function: ps_boundary_span_site_source_edge_idx()
 // Usage:
@@ -164,7 +165,7 @@ function ps_boundary_span_site_loop_idx(site) = site[4];
 //   - Returns: original current-face edge index, or `undef`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_source_edge_idx(site) = site[5];
+function ps_boundary_span_site_source_edge_idx(site) = site["source_edge_idx"];
 
 // Function: ps_boundary_span_site_source_t0()
 // Usage:
@@ -175,7 +176,7 @@ function ps_boundary_span_site_source_edge_idx(site) = site[5];
 //   - Returns: source-edge parameter at the span start
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_source_t0(site) = site[6];
+function ps_boundary_span_site_source_t0(site) = site["source_t0"];
 
 // Function: ps_boundary_span_site_source_t1()
 // Usage:
@@ -186,7 +187,7 @@ function ps_boundary_span_site_source_t0(site) = site[6];
 //   - Returns: source-edge parameter at the span end
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_source_t1(site) = site[7];
+function ps_boundary_span_site_source_t1(site) = site["source_t1"];
 
 // Function: ps_boundary_span_site_raw_kind()
 // Usage:
@@ -197,7 +198,7 @@ function ps_boundary_span_site_source_t1(site) = site[7];
 //   - Returns: raw lineage kind such as `"source"`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_raw_kind(site) = site[8];
+function ps_boundary_span_site_raw_kind(site) = site["raw_kind"];
 
 // Function: ps_boundary_span_site_filled_cell_idx()
 // Usage:
@@ -208,7 +209,7 @@ function ps_boundary_span_site_raw_kind(site) = site[8];
 //   - Returns: filled cell index, or `undef`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_filled_cell_idx(site) = site[9];
+function ps_boundary_span_site_filled_cell_idx(site) = site["filled_cell_idx"];
 
 // Function: ps_boundary_span_site_other_cell_idx()
 // Usage:
@@ -219,7 +220,7 @@ function ps_boundary_span_site_filled_cell_idx(site) = site[9];
 //   - Returns: opposite cell index, or `undef`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_other_cell_idx(site) = site[10];
+function ps_boundary_span_site_other_cell_idx(site) = site["other_cell_idx"];
 
 // Function: ps_boundary_span_site_adj_face_idx()
 // Usage:
@@ -230,7 +231,7 @@ function ps_boundary_span_site_other_cell_idx(site) = site[10];
 //   - Returns: adjacent face index inherited from the source edge, or `undef`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_adj_face_idx(site) = site[11];
+function ps_boundary_span_site_adj_face_idx(site) = site["adj_face_idx"];
 
 // Function: ps_boundary_span_site_dihedral()
 // Usage:
@@ -241,7 +242,7 @@ function ps_boundary_span_site_adj_face_idx(site) = site[11];
 //   - Returns: dihedral inherited from the source edge, or `undef`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_dihedral(site) = site[12];
+function ps_boundary_span_site_dihedral(site) = site["dihedral"];
 
 // Function: ps_boundary_span_site_adj_face_normal_local()
 // Usage:
@@ -252,7 +253,7 @@ function ps_boundary_span_site_dihedral(site) = site[12];
 //   - Returns: adjacent-face normal, or `undef`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_adj_face_normal_local(site) = site[13];
+function ps_boundary_span_site_adj_face_normal_local(site) = site["adj_face_normal_local"];
 
 // Function: ps_boundary_span_site_filled_side()
 // Usage:
@@ -263,7 +264,7 @@ function ps_boundary_span_site_adj_face_normal_local(site) = site[13];
 //   - Returns: `+1` for left, `-1` for right, or `0` for degenerate/ambiguous spans
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_filled_side(site) = site[14];
+function ps_boundary_span_site_filled_side(site) = site["filled_side"];
 
 // Function: ps_boundary_span_site_adj_face_dir_span_local()
 // Usage:
@@ -274,7 +275,7 @@ function ps_boundary_span_site_filled_side(site) = site[14];
 //   - Returns: adjacent face plane direction in `[x,y,z]` span-local coordinates, or `undef`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_adj_face_dir_span_local(site) = site[15];
+function ps_boundary_span_site_adj_face_dir_span_local(site) = site["adj_face_dir_span_local"];
 
 // Function: ps_boundary_span_site_kind()
 // Usage:
@@ -285,7 +286,7 @@ function ps_boundary_span_site_adj_face_dir_span_local(site) = site[15];
 //   - Returns: `"source_edge"`, `"source_partial"`, or `"generated_cut"`
 // Arguments:
 //   site = boundary span site record
-function ps_boundary_span_site_kind(site) = site[16];
+function ps_boundary_span_site_kind(site) = site["kind"];
 
 // Function: ps_boundary_span_site_is_generated()
 // Usage:
@@ -356,7 +357,15 @@ module ps_boundary_span_site_describe(site, detail=0, kvpair_to_str=undef, field
 }
 
 function _ps_intrusion_record(kind, target_face_idx, foreign_kind, foreign_idx, seg2d_local, dihedral, confidence) =
-    [kind, target_face_idx, foreign_kind, foreign_idx, seg2d_local, dihedral, confidence];
+    object(
+        kind=kind,
+        target_face_idx=target_face_idx,
+        foreign_kind=foreign_kind,
+        foreign_idx=foreign_idx,
+        segment2d_local=seg2d_local,
+        dihedral=dihedral,
+        confidence=confidence
+    );
 
 // Function: ps_intrusion_kind()
 // Usage:
@@ -367,7 +376,7 @@ function _ps_intrusion_record(kind, target_face_idx, foreign_kind, foreign_idx, 
 //   - Returns: record kind string, currently `"face_plane_cut"`
 // Arguments:
 //   record = from `ps_face_foreign_intrusion_records(...)`
-function ps_intrusion_kind(record) = record[0];
+function ps_intrusion_kind(record) = record["kind"];
 
 // Function: ps_intrusion_target_face_idx()
 // Usage:
@@ -378,7 +387,7 @@ function ps_intrusion_kind(record) = record[0];
 //   - Returns: target face index
 // Arguments:
 //   record = from `ps_face_foreign_intrusion_records(...)`
-function ps_intrusion_target_face_idx(record) = record[1];
+function ps_intrusion_target_face_idx(record) = record["target_face_idx"];
 
 // Function: ps_intrusion_foreign_kind()
 // Usage:
@@ -389,7 +398,7 @@ function ps_intrusion_target_face_idx(record) = record[1];
 //   - Returns: foreign element kind string, currently `"face"`
 // Arguments:
 //   record = from `ps_face_foreign_intrusion_records(...)`
-function ps_intrusion_foreign_kind(record) = record[2];
+function ps_intrusion_foreign_kind(record) = record["foreign_kind"];
 
 // Function: ps_intrusion_foreign_idx()
 // Usage:
@@ -400,7 +409,7 @@ function ps_intrusion_foreign_kind(record) = record[2];
 //   - Returns: foreign element index
 // Arguments:
 //   record = from `ps_face_foreign_intrusion_records(...)`
-function ps_intrusion_foreign_idx(record) = record[3];
+function ps_intrusion_foreign_idx(record) = record["foreign_idx"];
 
 // Function: ps_intrusion_segment2d_local()
 // Usage:
@@ -411,7 +420,7 @@ function ps_intrusion_foreign_idx(record) = record[3];
 //   - Returns: `seg2d` in target face-local coordinates
 // Arguments:
 //   record = from `ps_face_foreign_intrusion_records(...)`
-function ps_intrusion_segment2d_local(record) = record[4];
+function ps_intrusion_segment2d_local(record) = record["segment2d_local"];
 
 // Function: ps_intrusion_dihedral()
 // Usage:
@@ -422,7 +431,7 @@ function ps_intrusion_segment2d_local(record) = record[4];
 //   - Returns: cut dihedral angle
 // Arguments:
 //   record = from `ps_face_foreign_intrusion_records(...)`
-function ps_intrusion_dihedral(record) = record[5];
+function ps_intrusion_dihedral(record) = record["dihedral"];
 
 // Function: ps_intrusion_confidence()
 // Usage:
@@ -433,7 +442,7 @@ function ps_intrusion_dihedral(record) = record[5];
 //   - Returns: confidence string, currently `"exact"`
 // Arguments:
 //   record = from `ps_face_foreign_intrusion_records(...)`
-function ps_intrusion_confidence(record) = record[6];
+function ps_intrusion_confidence(record) = record["confidence"];
 
 // Function: ps_intrusion_describe_str()
 // Usage:
@@ -482,19 +491,19 @@ module ps_intrusion_describe(record, detail=0, kvpair_to_str=undef, field_sep=",
 }
 
 function _ps_scl_record(idx, source_cell_idx, cell, cut_entries) =
-    [
-        "seam_clearance_loop",
-        idx,
-        cell[0],
-        cell[2],
-        cell[3],
-        source_cell_idx,
-        _ps_seg_poly_area2(cell[0]),
-        [
+    object(
+        record_kind="seam_clearance_loop",
+        idx=idx,
+        pts2d=cell[0],
+        edge_ids=cell[2],
+        edge_kinds=cell[3],
+        source_cell_idx=source_cell_idx,
+        area=_ps_seg_poly_area2(cell[0]),
+        edge_dihedrals=[
             for (ei = [0:1:len(cell[3])-1])
                 cell[3][ei] == "cut" ? cut_entries[cell[2][ei]][2] : undef
         ]
-    ];
+    );
 
 // Function: ps_seam_clearance_loop_kind()
 // Usage:
@@ -505,7 +514,7 @@ function _ps_scl_record(idx, source_cell_idx, cell, cut_entries) =
 //   - Returns: record kind string
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
-function ps_seam_clearance_loop_kind(loop) = loop[0];
+function ps_seam_clearance_loop_kind(loop) = loop["record_kind"];
 
 // Function: ps_seam_clearance_loop_idx()
 // Usage:
@@ -516,7 +525,7 @@ function ps_seam_clearance_loop_kind(loop) = loop[0];
 //   - Returns: zero-based loop index
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
-function ps_seam_clearance_loop_idx(loop) = loop[1];
+function ps_seam_clearance_loop_idx(loop) = loop["idx"];
 
 // Function: ps_seam_clearance_loop_pts2d()
 // Usage:
@@ -527,7 +536,7 @@ function ps_seam_clearance_loop_idx(loop) = loop[1];
 //   - Returns: ordered 2D loop points in current face-local coordinates
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
-function ps_seam_clearance_loop_pts2d(loop) = loop[2];
+function ps_seam_clearance_loop_pts2d(loop) = loop["pts2d"];
 
 // Function: ps_seam_clearance_loop_edge_ids()
 // Usage:
@@ -538,7 +547,7 @@ function ps_seam_clearance_loop_pts2d(loop) = loop[2];
 //   - Returns: edge/source ids from the split-cell loop
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
-function ps_seam_clearance_loop_edge_ids(loop) = loop[3];
+function ps_seam_clearance_loop_edge_ids(loop) = loop["edge_ids"];
 
 // Function: ps_seam_clearance_loop_edge_kinds()
 // Usage:
@@ -549,7 +558,7 @@ function ps_seam_clearance_loop_edge_ids(loop) = loop[3];
 //   - Returns: edge kind labels such as `"parent"` and `"cut"`
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
-function ps_seam_clearance_loop_edge_kinds(loop) = loop[4];
+function ps_seam_clearance_loop_edge_kinds(loop) = loop["edge_kinds"];
 
 // Function: ps_seam_clearance_loop_source_cell_idx()
 // Usage:
@@ -560,7 +569,7 @@ function ps_seam_clearance_loop_edge_kinds(loop) = loop[4];
 //   - Returns: source cell index before seam-clearance filtering
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
-function ps_seam_clearance_loop_source_cell_idx(loop) = loop[5];
+function ps_seam_clearance_loop_source_cell_idx(loop) = loop["source_cell_idx"];
 
 // Function: ps_seam_clearance_loop_area()
 // Usage:
@@ -571,7 +580,7 @@ function ps_seam_clearance_loop_source_cell_idx(loop) = loop[5];
 //   - Returns: signed 2D area
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
-function ps_seam_clearance_loop_area(loop) = loop[6];
+function ps_seam_clearance_loop_area(loop) = loop["area"];
 
 // Function: ps_seam_clearance_loop_edge_dihedrals()
 // Usage:
@@ -582,7 +591,7 @@ function ps_seam_clearance_loop_area(loop) = loop[6];
 //   - Returns: per-edge dihedral angle for cut-derived edges, otherwise `undef`
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
-function ps_seam_clearance_loop_edge_dihedrals(loop) = loop[7];
+function ps_seam_clearance_loop_edge_dihedrals(loop) = loop["edge_dihedrals"];
 
 function _ps_face_seam_segment_site(
     site_idx,
@@ -626,7 +635,25 @@ function _ps_face_seam_segment_site(
         edge_pts_local = [[-len_d / 2, 0, 0], [len_d / 2, 0, 0]],
         current_normal_seam_local = [v_dot(n0, ex), v_dot(n0, ey), v_dot(n0, ez)]
     )
-    [site_idx, frame, len_d, edge_pts_local, seg2d, seam_source, source_kind, foreign_kind, foreign_idx, dihedral, confidence, record, n1, support_kind, support_reason, current_normal_seam_local];
+    object(
+        record_kind="seam_site",
+        idx=site_idx,
+        frame=frame,
+        len=len_d,
+        edge_pts_local=edge_pts_local,
+        segment2d_local=seg2d,
+        source=seam_source,
+        source_kind=source_kind,
+        foreign_kind=foreign_kind,
+        foreign_idx=foreign_idx,
+        dihedral=dihedral,
+        confidence=confidence,
+        record=record,
+        foreign_normal_local=n1,
+        support_kind=support_kind,
+        support_reason=support_reason,
+        current_normal_seam_local=current_normal_seam_local
+    );
 
 // Function: ps_seam_site_idx()
 // Usage:
@@ -637,7 +664,7 @@ function _ps_face_seam_segment_site(
 //   - Returns: zero-based seam site index
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_idx(site) = site[0];
+function ps_seam_site_idx(site) = site["idx"];
 
 // Function: ps_seam_site_center_local()
 // Usage:
@@ -692,7 +719,7 @@ function ps_seam_site_ez_local(site) = ps_placement_frame_ez(ps_seam_site_frame(
 //   - Returns: seam length in target face-local units
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_len(site) = site[2];
+function ps_seam_site_len(site) = site["len"];
 
 // Function: ps_seam_site_edge_pts_local()
 // Usage:
@@ -703,7 +730,7 @@ function ps_seam_site_len(site) = site[2];
 //   - Returns: edge-like endpoint pair `[[ -len/2, 0, 0 ], [ len/2, 0, 0 ]]`
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_edge_pts_local(site) = site[3];
+function ps_seam_site_edge_pts_local(site) = site["edge_pts_local"];
 
 // Function: ps_seam_site_segment2d_local()
 // Usage:
@@ -714,7 +741,7 @@ function ps_seam_site_edge_pts_local(site) = site[3];
 //   - Returns: `seg2d` endpoints in target face-local XY
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_segment2d_local(site) = site[4];
+function ps_seam_site_segment2d_local(site) = site["segment2d_local"];
 
 // Function: ps_seam_site_source()
 // Usage:
@@ -725,7 +752,7 @@ function ps_seam_site_segment2d_local(site) = site[4];
 //   - Returns: `"boundary"` or `"foreign"`
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_source(site) = site[5];
+function ps_seam_site_source(site) = site["source"];
 
 // Function: ps_seam_site_source_kind()
 // Usage:
@@ -736,7 +763,7 @@ function ps_seam_site_source(site) = site[5];
 //   - Returns: boundary span kind or intrusion kind string
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_source_kind(site) = site[6];
+function ps_seam_site_source_kind(site) = site["source_kind"];
 
 // Function: ps_seam_site_foreign_kind()
 // Usage:
@@ -747,7 +774,7 @@ function ps_seam_site_source_kind(site) = site[6];
 //   - Returns: `"face"` for current exact cuts, or `undef`
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_foreign_kind(site) = site[7];
+function ps_seam_site_foreign_kind(site) = site["foreign_kind"];
 
 // Function: ps_seam_site_foreign_idx()
 // Usage:
@@ -758,7 +785,7 @@ function ps_seam_site_foreign_kind(site) = site[7];
 //   - Returns: foreign face index, or `undef`
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_foreign_idx(site) = site[8];
+function ps_seam_site_foreign_idx(site) = site["foreign_idx"];
 
 // Function: ps_seam_site_dihedral()
 // Usage:
@@ -769,7 +796,7 @@ function ps_seam_site_foreign_idx(site) = site[8];
 //   - Returns: dihedral angle when known, otherwise `undef`
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_dihedral(site) = site[9];
+function ps_seam_site_dihedral(site) = site["dihedral"];
 
 // Function: ps_seam_site_confidence()
 // Usage:
@@ -780,7 +807,7 @@ function ps_seam_site_dihedral(site) = site[9];
 //   - Returns: confidence string such as `"exact"`
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_confidence(site) = site[10];
+function ps_seam_site_confidence(site) = site["confidence"];
 
 // Function: ps_seam_site_record()
 // Usage:
@@ -791,7 +818,7 @@ function ps_seam_site_confidence(site) = site[10];
 //   - Returns: boundary span site or intrusion record
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_record(site) = site[11];
+function ps_seam_site_record(site) = site["record"];
 
 // Function: ps_seam_site_foreign_normal_local()
 // Usage:
@@ -802,7 +829,7 @@ function ps_seam_site_record(site) = site[11];
 //   - Returns: unit foreign normal, or `undef`
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_foreign_normal_local(site) = site[12];
+function ps_seam_site_foreign_normal_local(site) = site["foreign_normal_local"];
 
 // Function: ps_seam_site_support_kind()
 // Usage:
@@ -813,7 +840,7 @@ function ps_seam_site_foreign_normal_local(site) = site[12];
 //   - Returns: support kind string, or `"none"`
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_support_kind(site) = site[13];
+function ps_seam_site_support_kind(site) = site["support_kind"];
 
 // Function: ps_seam_site_support_reason()
 // Usage:
@@ -824,7 +851,7 @@ function ps_seam_site_support_kind(site) = site[13];
 //   - Returns: reason string explaining support classification
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_support_reason(site) = site[14];
+function ps_seam_site_support_reason(site) = site["support_reason"];
 
 // Function: ps_seam_site_current_normal_seam_local()
 // Usage:
@@ -835,7 +862,7 @@ function ps_seam_site_support_reason(site) = site[14];
 //   - Returns: current target face normal expressed in the seam frame
 // Arguments:
 //   site = seam segment site record
-function ps_seam_site_current_normal_seam_local(site) = site[15];
+function ps_seam_site_current_normal_seam_local(site) = site["current_normal_seam_local"];
 
 // Function: ps_seam_site_frame()
 // Usage:
@@ -847,7 +874,7 @@ function ps_seam_site_current_normal_seam_local(site) = site[15];
 // Arguments:
 //   site = seam segment site record
 function ps_seam_site_frame(site) =
-    site[1];
+    site["frame"];
 
 // Function: ps_seam_site_is_support_candidate()
 // Usage:

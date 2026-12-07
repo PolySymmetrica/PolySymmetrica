@@ -93,6 +93,8 @@ module test_ps_face_region_loop_shells__cube_face_single_quad_shell() {
     shells = ps_face_region_loop_shells(face_ctx, -0.4, 0.6);
 
     assert_int_eq(len(shells), 1, "cube face should produce one filled boundary shell");
+    assert(is_object(shells[0]), "face-region shell should be an object record");
+    assert(shells[0]["record_kind"] == "loop_shell", "face-region shell record kind");
     assert_int_eq(len(ps_loop_shell_points(shells[0])), 8, "cube quad shell should have bottom+top vertices");
     assert_int_eq(len(ps_loop_shell_faces(shells[0])), 8, "quad shell should have two triangulated caps plus four sides");
     assert_int_eq(ps_loop_shell_exposure_sign(shells[0]), 1, "cube shell should be top-exposed");
@@ -162,9 +164,9 @@ module test_ps_face_region_loop_shells__cubocta_high_valence_vertex_clip_inset_s
 
 module test_ps_face_region_span_end_source_vertex_idx__recognizes_reversed_endpoint() {
     face = [10, 11, 12, 13];
-    forward_site = [0, undef, 0, undef, 0, 2, 0, 1];
-    reversed_site = [0, undef, 0, undef, 0, 2, 1, 0];
-    partial_site = [0, undef, 0, undef, 0, 2, 0.25, 0.75];
+    forward_site = object(source_edge_idx=2, source_t1=1);
+    reversed_site = object(source_edge_idx=2, source_t1=0);
+    partial_site = object(source_edge_idx=2, source_t1=0.75);
 
     assert_int_eq(_ps_fr_span_end_source_vertex_idx(forward_site, face), 13, "forward source edge endpoint should map to face[i+1]");
     assert_int_eq(_ps_fr_span_end_source_vertex_idx(reversed_site, face), 12, "reversed source edge endpoint should map to face[i]");

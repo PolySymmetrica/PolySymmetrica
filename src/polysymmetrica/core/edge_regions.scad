@@ -234,8 +234,7 @@ function _ps_er_atom_wedge_shell(edge_site, atom, span0, span1, constraints, z_w
             ps_boundary_span_site_idx(span1[0])
         ]
     )
-    [
-        "loop_shell",
+    _ps_loop_shell_record(
         points,
         faces,
         bottom_loop,
@@ -247,7 +246,7 @@ function _ps_er_atom_wedge_shell(edge_site, atom, span0, span1, constraints, z_w
         lineage,
         0,
         undef
-    ];
+    );
 
 function _ps_er_atom_shell_for_stable_z(edge_site, atom, span0, span1, constraints, za, zb, eps=1e-8) =
     let(
