@@ -771,14 +771,50 @@ function _ps_seg_union_hits(source_edges, loop_lengths, eps=1e-9) =
         for (i = [0:1:len(source_edges)-1])
             for (j = [i+1:1:len(source_edges)-1])
                 if (!_ps_seg_union_edges_adjacent(source_edges[i], source_edges[j], loop_lengths))
-                    let(hit = _ps_seg_proper_intersection(
-                        source_edges[i][0], source_edges[i][1],
-                        source_edges[j][0], source_edges[j][1],
-                        eps
-                    ))
-                    if (!is_undef(hit))
+                    for (hit = _ps_seg_union_pair_hits(source_edges[i], source_edges[j], eps))
                         [i, hit[0], j, hit[1], hit[2]]
     ];
+
+function _ps_seg_union_clamp_t(t) = max(0, min(1, t));
+
+function _ps_seg_union_pair_hits(edge_a, edge_b, eps=1e-9) =
+    let(
+        a = edge_a[0],
+        b = edge_a[1],
+        c = edge_b[0],
+        d = edge_b[1],
+        r = b - a,
+        s = d - c,
+        qmp = c - a,
+        den = _ps_seg_cross2(r, s),
+        parallel_cross = _ps_seg_cross2(qmp, r)
+    )
+    abs(den) > eps
+        ? let(
+            ta_raw = _ps_seg_cross2(qmp, s) / den,
+            tb_raw = _ps_seg_cross2(qmp, r) / den,
+            ta = _ps_seg_union_clamp_t(ta_raw),
+            tb = _ps_seg_union_clamp_t(tb_raw)
+        )
+        (ta_raw >= -eps && ta_raw <= 1 + eps && tb_raw >= -eps && tb_raw <= 1 + eps)
+            ? [[ta, tb, _ps_seg_interp3(a, b, ta)]]
+            : []
+        : abs(parallel_cross) <= eps
+            ? concat(
+                [
+                    for (endpoint = [a, b])
+                        let(tb = _ps_seg_point_param_on_segment(endpoint, c, d, eps))
+                        if (!is_undef(tb))
+                            [_ps_seg_point_param_on_segment(endpoint, a, b, eps), tb, endpoint]
+                ],
+                [
+                    for (endpoint = [c, d])
+                        let(ta = _ps_seg_point_param_on_segment(endpoint, a, b, eps))
+                        if (!is_undef(ta))
+                            [ta, _ps_seg_point_param_on_segment(endpoint, c, d, eps), endpoint]
+                ]
+            )
+            : [];
 
 function _ps_seg_union_edge_ts(source_edges, hits, eps=1e-9) =
     [
@@ -813,6 +849,23 @@ function _ps_seg_union_segments(source_edges, edge_ts, nodes, eps=1e-9) =
                     [u, v, ei, t0, t1]
     ];
 
+function _ps_seg_union_segment_seen(segs, seg, i=0) =
+    (i >= len(segs)) ? false :
+    (
+        (segs[i][0] == seg[0] && segs[i][1] == seg[1]) ||
+        (segs[i][0] == seg[1] && segs[i][1] == seg[0])
+    )
+        ? true
+        : _ps_seg_union_segment_seen(segs, seg, i + 1);
+
+function _ps_seg_union_dedupe_segments(segs, i=0, acc=[]) =
+    (i >= len(segs)) ? acc :
+    _ps_seg_union_dedupe_segments(
+        segs,
+        i + 1,
+        _ps_seg_union_segment_seen(acc, segs[i]) ? acc : concat(acc, [segs[i]])
+    );
+
 function _ps_seg_union_cells(nodes3d, segs, eps=1e-9) =
     let(
         hedges = concat(
@@ -828,7 +881,8 @@ function _ps_seg_union_cells(nodes3d, segs, eps=1e-9) =
             ]
         ),
         cycles = _ps_seg_extract_cycles(nodes3d, hedges, 1, 0, undef, [], eps),
-        cycles_u = _ps_seg_dedupe_cycles(cycles)
+        positive_cycles = [for (c = cycles) if (_ps_seg_poly_area2(c[0]) > eps) c],
+        cycles_u = _ps_seg_dedupe_cycles(positive_cycles)
     )
     [
         for (c = cycles_u)
@@ -886,7 +940,9 @@ function ps_planar_union_boundary_loops(source_loops2d, eps=1e-8) =
                     _ps_seg_interp3(source_edges[ei][0], source_edges[ei][1], t)
         ],
         nodes3d = _ps_seg_unique_nodes(raw_nodes, eps),
-        segs = _ps_seg_union_segments(source_edges, edge_ts, nodes3d, eps),
+        segs = _ps_seg_union_dedupe_segments(
+            _ps_seg_union_segments(source_edges, edge_ts, nodes3d, eps)
+        ),
         cells = _ps_seg_union_cells(nodes3d, segs, eps),
         filled_cell_ids = [
             for (ci = [0:1:len(cells)-1])

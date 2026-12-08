@@ -6,6 +6,7 @@
 
 use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/prisms.scad>
+use <../../polysymmetrica/core/segments.scad>
 use <../../polysymmetrica/core/duals.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/validate.scad>
@@ -61,6 +62,25 @@ function _mirror_y3(p) = [p[0], -p[1], p[2]];
 
 function _mirror_idx(n, i) =
     (n - i) % n;
+
+module test_ps_planar_union_boundary_loops__winding_independent() {
+    clockwise_square = [[0, 0], [0, 1], [1, 1], [1, 0]];
+    loops = ps_planar_union_boundary_loops([clockwise_square]);
+    assert_int_eq(len(loops), 1, "clockwise source loop union count");
+    assert_int_eq(len(loops[0]), 4, "clockwise source loop boundary size");
+}
+
+module test_ps_planar_union_boundary_loops__merges_collinear_overlap() {
+    left = [[0, 0], [2, 0], [2, 2], [0, 2]];
+    right = [[1, 0], [3, 0], [3, 2], [1, 2]];
+    loops = ps_planar_union_boundary_loops([left, right]);
+    xs = [for (p = loops[0]) p[0]];
+    ys = [for (p = loops[0]) p[1]];
+    assert_int_eq(len(loops), 1, "collinear-overlap union count");
+    assert(len(loops[0]) >= 4, "collinear-overlap union has a boundary");
+    assert(min(xs) == 0 && max(xs) == 3, "collinear-overlap union X bounds");
+    assert(min(ys) == 0 && max(ys) == 2, "collinear-overlap union Y bounds");
+}
 
 module test_poly_prism__counts_and_validity() {
     for (n = [3:1:6]) {
@@ -264,6 +284,8 @@ module test_poly_star_prism__dual_and_rectify_validity() {
 }
 
 module run_TestPrisms() {
+    test_ps_planar_union_boundary_loops__winding_independent();
+    test_ps_planar_union_boundary_loops__merges_collinear_overlap();
     test_poly_prism__counts_and_validity();
     test_poly_antiprism__counts_and_validity();
     test_poly_antiprism__angle_and_height_controls();
