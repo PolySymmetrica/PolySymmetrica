@@ -36,6 +36,7 @@ documentation structure for the release documentation work tracked by #25.
 | `docs/reference/placement_data_model.md` | Placement and record model reference, including `$ps_*` variables | Reference note |
 | `docs/design/proxy_interaction.md` | Proxy replay and punch-through design | Design note |
 | `docs/design/segments.md` | Face segmentation APIs and internals | Design note plus API companion |
+| `docs/design/provenance_stage_b.md` | Stage-B propagation contract and operator inventory | Private/WIP design note |
 
 ### Examples
 
