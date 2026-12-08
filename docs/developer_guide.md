@@ -124,10 +124,10 @@ Related deep-dive notes:
 Every polyhedron in PolySymmetrica is defined as:
 
 ```
-object(verts=verts, faces=faces, e_over_ir=e_over_ir)
+object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=undef)
 ```
 
-Provenance-aware transforms may add an optional member:
+Provenance-aware transforms replace `undef` with the private provenance record:
 
 ```scad
 object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=provenance)

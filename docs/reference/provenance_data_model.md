@@ -17,13 +17,14 @@ they are needed.
 
 ## Descriptor shape
 
-The ordinary descriptor is an OpenSCAD object:
+The ordinary descriptor is an OpenSCAD object. Its `provenance` member is
+`undef` for a raw descriptor:
 
 ```scad
-object(verts=verts, faces=faces, e_over_ir=e_over_ir)
+object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=undef)
 ```
 
-A provenance-bearing descriptor adds one optional member:
+A provenance-bearing descriptor supplies an object in that member:
 
 ```scad
 object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=provenance)
@@ -35,7 +36,8 @@ The first three fields have their existing meanings:
 - `faces` is the current list of ordered vertex-index cycles.
 - `e_over_ir` is the edge-length/inter-radius scale ratio. It is unrelated to
   provenance semantics and may be removed or replaced independently.
-- `provenance` is an implementation-private record.
+- `provenance` is an implementation-private record, or `undef` when the
+  descriptor has not been initialized for provenance.
 
 Positional three- and four-element descriptors are not valid inputs. Use
 `poly_provenance(poly)` and the other named accessors instead of reaching into
