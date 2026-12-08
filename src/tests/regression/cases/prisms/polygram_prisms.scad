@@ -16,14 +16,15 @@ MARK_R = 1.70;
 LABEL_Z = 2.0;
 
 TESTS = [
-    ["prism_7_3", function() poly_prism(7, p = 3), 7, undef],
-    ["prism_7_4_retro", function() poly_prism(7, p = 4), 7, undef],
-    ["antiprism_7_2_phase", function() poly_antiprism(7, p = 2), 7, 6],
-    ["antiprism_7_3_forward", function() poly_antiprism(7, p = 3), 7, undef],
-    ["antiprism_7_4_retro_mirror", function() poly_antiprism(7, p = 4), 7, undef],
-    ["antiprism_5_4_retro_mirror", function() poly_antiprism(5, p = 4), 5, undef],
-    ["prism_6_2_compound", function() poly_prism(6, p = 2), 6, undef],
-    ["antiprism_6_2_compound", function() poly_antiprism(6, p = 2), 6, undef]
+    ["prism_7_3", function() poly_prism(7, p = 3), undef],
+    ["prism_7_4_retro", function() poly_prism(7, p = 4), undef],
+    ["antiprism_7_2_phase", function() poly_antiprism(7, p = 2), 6],
+    ["antiprism_7_3_forward", function() poly_antiprism(7, p = 3), undef],
+    ["antiprism_7_4_retro_mirror", function() poly_antiprism(7, p = 4), undef],
+    ["antiprism_5_4_retro_mirror", function() poly_antiprism(5, p = 4), undef],
+    ["prism_6_2_solid", function() poly_prism(6, p = 2), undef],
+    ["prism_6_2_compound", function() poly_prism(6, p = 2, realization = "compound"), undef],
+    ["antiprism_6_2_compound", function() poly_antiprism(6, p = 2), undef]
 ];
 
 T_MAX = len(TESTS);
@@ -117,6 +118,7 @@ if (REG_LIST) {
     reg_list_tests(TESTS, render_args = REG_RENDER_ARGS_FLAT);
 } else {
     spec = TESTS[T];
-    _pp_edge_overlay(spec[1](), spec[2], spec[3]);
+    poly = spec[1]();
+    _pp_edge_overlay(poly, len(poly_verts(poly)) / 2, spec[2]);
     reg_panel_label(spec[0], y = -43, z = -8, size = 3.0);
 }

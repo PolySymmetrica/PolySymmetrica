@@ -218,18 +218,29 @@ module test_poly_retro_antiprism__signed_twist_mirrors_forward_counterpart() {
     }
 }
 
-module test_poly_compound_prism__non_coprime_step_splits_cap_cycles() {
+module test_poly_solid_prism__non_coprime_step_regularizes_cap_union() {
     p = poly_prism(6, p=2);
     cycles = _ps_polygram_cycles(6, 2);
     assert_int_eq(len(cycles), 2, "compound prism {6,2} cycle count");
     assert_int_eq(len(cycles[0]), 3, "compound prism {6,2} cycle size");
-    assert_int_eq(len(poly_verts(p)), 12, "compound prism {6,2} verts");
-    assert_int_eq(len(poly_faces(p)), 10, "compound prism {6,2} faces");
-    assert_int_eq(len(poly_edges(p)), 18, "compound prism {6,2} edges");
-    assert_int_eq(_count_faces_of_size(p, 3), 4, "compound prism {6,2} four triangular caps");
-    assert_int_eq(_count_faces_of_size(p, 4), 6, "compound prism {6,2} six side quads");
-    assert_true(poly_valid(p, "closed"), "compound prism {6,2} closed valid");
-    assert(_edge_rel_spread(p) < 1e-10, "compound prism {6,2} uniform edges");
+    assert_int_eq(len(poly_verts(p)), 24, "solid prism {6,2} verts");
+    assert_int_eq(len(poly_faces(p)), 14, "solid prism {6,2} faces");
+    assert_int_eq(len(poly_edges(p)), 36, "solid prism {6,2} edges");
+    assert_int_eq(_count_faces_of_size(p, 12), 2, "solid prism {6,2} two boundary caps");
+    assert_int_eq(_count_faces_of_size(p, 4), 12, "solid prism {6,2} twelve side quads");
+    assert_true(poly_valid(p, "struct"), "solid prism {6,2} struct valid");
+    assert_true(poly_valid(p, "closed"), "solid prism {6,2} closed valid");
+}
+
+module test_poly_compound_prism__non_coprime_step_remains_explicit() {
+    p = poly_prism(6, p=2, realization="compound");
+    assert_int_eq(len(poly_verts(p)), 12, "raw compound prism {6,2} verts");
+    assert_int_eq(len(poly_faces(p)), 10, "raw compound prism {6,2} faces");
+    assert_int_eq(len(poly_edges(p)), 18, "raw compound prism {6,2} edges");
+    assert_int_eq(_count_faces_of_size(p, 3), 4, "raw compound prism {6,2} four triangular caps");
+    assert_int_eq(_count_faces_of_size(p, 4), 6, "raw compound prism {6,2} six side quads");
+    assert_true(poly_valid(p, "closed"), "raw compound prism {6,2} descriptor remains structurally closed");
+    assert(_edge_rel_spread(p) < 1e-10, "raw compound prism {6,2} uniform component edges");
 }
 
 module test_poly_compound_antiprism__non_coprime_step_splits_cap_cycles() {
@@ -265,7 +276,8 @@ module run_TestPrisms() {
     test_poly_retro_antiprism__counts_and_validity();
     test_poly_antiprism__even_forward_step_phase_keeps_crossed_adjacency();
     test_poly_retro_antiprism__signed_twist_mirrors_forward_counterpart();
-    test_poly_compound_prism__non_coprime_step_splits_cap_cycles();
+    test_poly_solid_prism__non_coprime_step_regularizes_cap_union();
+    test_poly_compound_prism__non_coprime_step_remains_explicit();
     test_poly_compound_antiprism__non_coprime_step_splits_cap_cycles();
     test_poly_star_prism__dual_and_rectify_validity();
 }
