@@ -398,7 +398,6 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
         edges = base[2],
         edge_faces = base[3],
         poly0 = base[5],
-        provenance = poly_has_provenance(poly) ? poly_provenance(poly) : undef,
         vertex_realizations = _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps),
         edge_mid = _ps_rectify_shared_edge_midpoints(vertex_realizations, edges, eps),
         face_faces = [
@@ -433,9 +432,7 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
             cycles_all,
             eps,
             eps,
-            "global",
-            provenance,
-            "rectify"
+            "global"
         )
     )
     ps_finalize_poly(q, cleanup, cleanup_eps);
@@ -444,7 +441,7 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 // Usage:
 //   result = poly_truncate(poly, t=undef, c=undef, eps=1e-8, profile=undef,
 //       cap_mode="edge_fraction", cleanup=false, cleanup_eps=1e-8,
-//       selected_vertices=undef, edge_intrinsic_distance=1,
+//       edge_intrinsic_distance=1,
 //       polar_planes_by_vert=undef, reciprocation=undef);
 // Description:
 //   Truncate a poly by replacing each original vertex with a vertex face and
@@ -459,8 +456,6 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
 //   cap_mode = vertex-figure realization rule: `"edge_fraction"`, `"edge_intrinsic"`, `"unit_edge"`, `"centric"`, `"radial"`, or `"polar"`. It chooses cap geometry only; it never adds faces or changes the transform topology.
 //   cleanup = whether to run structural cleanup on the result.
 //   cleanup_eps = cleanup tolerance used when `cleanup=true`.
-//   selected_vertices = internal selective-operation vertex indices; omitted
-//       for ordinary whole-poly truncation.
 //   edge_intrinsic_distance = reference distance used by `"edge_intrinsic"`; `"unit_edge"` always uses 1.
 //   polar_planes_by_vert = optional low-level explicit `[normal, offset]` polar plane per source vertex.
 //   reciprocation = `undef`/`"auto"` for strict automatic sphere resolution, or an explicit sphere record for `"polar"`.
@@ -473,7 +468,6 @@ function poly_truncate(
     cap_mode="edge_fraction",
     cleanup=false,
     cleanup_eps=1e-8,
-    selected_vertices=undef,
     edge_intrinsic_distance=1,
     polar_planes_by_vert=undef,
     reciprocation=undef
@@ -495,19 +489,7 @@ function poly_truncate(
             // Vertex realization must use the same coordinates as `verts`.
             // poly_make() would recenter an explicitly non-normalized dual,
             // separating polar planes and cap points from the source edges.
-            poly0 = _ps_poly_object(verts, faces, poly_e_over_ir(poly), poly_provenance(poly)),
-            provenance = poly_has_provenance(poly)
-                ? poly_provenance(poly)
-                : (is_undef(selected_vertices) ? undef : poly_provenance(poly_with_provenance(poly))),
-            _selected_ok = is_undef(selected_vertices)
-                ? 0
-                : assert(
-                    len([
-                        for (vi = selected_vertices)
-                            if (vi >= 0 && vi < len(verts) && vi == floor(vi)) vi
-                    ]) == len(selected_vertices),
-                    "poly_truncate: selected_vertices contains an invalid index"
-                ),
+            poly0 = _ps_poly_object(verts, faces, poly_e_over_ir(poly)),
             vert_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "vert"))
                 ? ps_classify_vert_ids(poly_classify(poly, 1, 1e-6, 1, false), len(verts))
                 : undef,
@@ -529,9 +511,7 @@ function poly_truncate(
                         : !is_undef(c_ov) ? _ps_truncate_norm_to_t(poly, c_ov)
                         : t_base
             ],
-            t_by_vert = is_undef(selected_vertices)
-                ? t_by_vert_raw
-                : [for (vi = [0:1:len(verts)-1]) search(vi, selected_vertices) != [] ? t_by_vert_raw[vi] : 0],
+            t_by_vert = t_by_vert_raw,
             cap_mode_by_vert = [
                 for (vi = [0:1:len(verts)-1])
                     let(mode_ov = ps_compiled_param_get(vert_cap_mode_by_idx, vi))
@@ -559,7 +539,7 @@ function poly_truncate(
         )
         let(
             q = all_zero
-            ? (is_undef(provenance) ? poly : poly_with_provenance(poly))
+            ? poly
             : let(
                 edge_pts = _ps_truncate_edge_points_by_vert_cap_mode(
                     len(verts),
@@ -644,24 +624,10 @@ function poly_truncate(
                 cycles_all,
                 eps,
                 eps,
-                transform_orientation,
-                provenance,
-                "truncate"
+                transform_orientation
             )
         )
         ps_finalize_poly(q, cleanup, cleanup_eps);
-
-// Internal selective truncation entry point used by compound provenance-aware
-// operators. Selection is by current vertex identity, never by coordinates.
-function _ps_truncate_selected_vertices(poly, selected_vertices, t, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
-    poly_truncate(
-        poly,
-        t=t,
-        eps=eps,
-        cleanup=cleanup,
-        cleanup_eps=cleanup_eps,
-        selected_vertices=selected_vertices
-    );
 
 // Function: poly_rectify()
 // Usage:
@@ -729,7 +695,6 @@ function poly_chamfer(
         edges = base[2],
         edge_faces = base[3],
         face_n = base[4],
-        provenance = poly_provenance(poly_with_provenance(poly)),
         face_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "face"))
             ? ps_classify_face_ids(poly_classify(poly, 1, 1e-6, 1, false), len(faces0))
             : undef,
@@ -824,7 +789,7 @@ function poly_chamfer(
         cycles_all = concat(face_cycles, edge_cycles)
     )
     let(q = all_zero
-        ? poly_with_provenance(poly)
+        ? poly
         : ps_poly_transform_from_sites(
             verts0,
             sites,
@@ -832,9 +797,7 @@ function poly_chamfer(
             cycles_all,
             eps,
             len_eps,
-            "global",
-            provenance,
-            "chamfer"
+            "global"
         ))
     ps_finalize_poly(q, cleanup, cleanup_eps);
 
@@ -1023,9 +986,7 @@ function poly_cantellate(
             cycles_all,
             eps,
             len_eps,
-            "global",
-            poly_has_provenance(poly) ? poly_provenance(poly) : undef,
-            "cantellate"
+            "global"
         )
     )
     ps_finalize_poly(q, cleanup, cleanup_eps);
@@ -1814,9 +1775,7 @@ function poly_snub(
             cycles_all,
             eps,
             len_eps,
-            "global",
-            poly_has_provenance(poly) ? poly_provenance(poly) : undef,
-            "snub"
+            "global"
         ),
         verts = poly_verts(q),
         faces_q = poly_faces(q),
@@ -1847,30 +1806,6 @@ function poly_snub(
         edge_tris_flat = [for (t = edge_tris) each t],
         faces_new = concat(face_faces, edge_tris_flat, vert_faces),
         faces_oriented = ps_orient_all_faces_outward(verts, faces_new),
-        face_provenance_new = is_undef(poly_provenance(q))
-            ? undef
-            : concat(
-                [
-                    for (i = face_cycle_indices)
-                        poly_face_provenance(q, _ps_index_of(kept_cycle_indices, i))
-                ],
-                [
-                    for (i = [0:1:len(edge_cycle_indices)-1])
-                        let(
-                            cycle_index = edge_cycle_indices[i],
-                            q_face = poly_face_provenance(q, _ps_index_of(kept_cycle_indices, cycle_index))
-                        )
-                        for (split = [0:1])
-                            _ps_prov_merge_records_preserving_source_faces(
-                                [q_face],
-                                ["snub_edge_triangle", i, split]
-                            )
-                ],
-                [
-                    for (i = vert_cycle_indices)
-                        poly_face_provenance(q, _ps_index_of(kept_cycle_indices, i))
-                ]
-            ),
         errs = [for (f = faces_oriented) _ps_face_planarity_err(verts, f)],
         max_err = (len(errs) == 0) ? 0 : max(errs),
         bad = [for (e = errs) if (e > eps) e],
@@ -1879,14 +1814,7 @@ function poly_snub(
             : 0
     )
     let(
-        p_snub = poly_make(
-            verts,
-            faces_oriented,
-            poly_e_over_ir(q),
-            is_undef(face_provenance_new)
-                ? undef
-                : _ps_prov_replace_face_records(poly_provenance(q), face_provenance_new)
-        )
+        p_snub = poly_make(verts, faces_oriented, poly_e_over_ir(q))
     )
     ps_finalize_poly(p_snub, cleanup, cleanup_eps);
 
@@ -1938,7 +1866,6 @@ function poly_cantitruncate(
         edge_faces = base[3],
         face_n = base[4],
         poly0 = base[5],
-        provenance = poly_has_provenance(poly) ? poly_provenance(poly) : undef,
         need_face_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "face")),
         need_vert_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "vert")),
         need_edge_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "edge")),
@@ -2075,9 +2002,7 @@ function poly_cantitruncate(
         cycles_all,
         eps,
         len_eps,
-        "global",
-        provenance,
-        "cantitruncate"
+        "global"
     ))
     ps_finalize_poly(q, cleanup, cleanup_eps);
 
