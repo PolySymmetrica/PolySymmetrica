@@ -6,6 +6,7 @@
 
 use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/prisms.scad>
+use <../../polysymmetrica/core/segments.scad>
 use <../../polysymmetrica/core/duals.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/validate.scad>
@@ -61,6 +62,25 @@ function _mirror_y3(p) = [p[0], -p[1], p[2]];
 
 function _mirror_idx(n, i) =
     (n - i) % n;
+
+module test_ps_planar_union_boundary_loops__winding_independent() {
+    clockwise_square = [[0, 0], [0, 1], [1, 1], [1, 0]];
+    loops = ps_planar_union_boundary_loops([clockwise_square]);
+    assert_int_eq(len(loops), 1, "clockwise source loop union count");
+    assert_int_eq(len(loops[0]), 4, "clockwise source loop boundary size");
+}
+
+module test_ps_planar_union_boundary_loops__merges_collinear_overlap() {
+    left = [[0, 0], [2, 0], [2, 2], [0, 2]];
+    right = [[1, 0], [3, 0], [3, 2], [1, 2]];
+    loops = ps_planar_union_boundary_loops([left, right]);
+    xs = [for (p = loops[0]) p[0]];
+    ys = [for (p = loops[0]) p[1]];
+    assert_int_eq(len(loops), 1, "collinear-overlap union count");
+    assert(len(loops[0]) >= 4, "collinear-overlap union has a boundary");
+    assert(min(xs) == 0 && max(xs) == 3, "collinear-overlap union X bounds");
+    assert(min(ys) == 0 && max(ys) == 2, "collinear-overlap union Y bounds");
+}
 
 module test_poly_prism__counts_and_validity() {
     for (n = [3:1:6]) {
@@ -218,18 +238,29 @@ module test_poly_retro_antiprism__signed_twist_mirrors_forward_counterpart() {
     }
 }
 
-module test_poly_compound_prism__non_coprime_step_splits_cap_cycles() {
+module test_poly_solid_prism__non_coprime_step_regularizes_cap_union() {
     p = poly_prism(6, p=2);
     cycles = _ps_polygram_cycles(6, 2);
     assert_int_eq(len(cycles), 2, "compound prism {6,2} cycle count");
     assert_int_eq(len(cycles[0]), 3, "compound prism {6,2} cycle size");
-    assert_int_eq(len(poly_verts(p)), 12, "compound prism {6,2} verts");
-    assert_int_eq(len(poly_faces(p)), 10, "compound prism {6,2} faces");
-    assert_int_eq(len(poly_edges(p)), 18, "compound prism {6,2} edges");
-    assert_int_eq(_count_faces_of_size(p, 3), 4, "compound prism {6,2} four triangular caps");
-    assert_int_eq(_count_faces_of_size(p, 4), 6, "compound prism {6,2} six side quads");
-    assert_true(poly_valid(p, "closed"), "compound prism {6,2} closed valid");
-    assert(_edge_rel_spread(p) < 1e-10, "compound prism {6,2} uniform edges");
+    assert_int_eq(len(poly_verts(p)), 24, "solid prism {6,2} verts");
+    assert_int_eq(len(poly_faces(p)), 14, "solid prism {6,2} faces");
+    assert_int_eq(len(poly_edges(p)), 36, "solid prism {6,2} edges");
+    assert_int_eq(_count_faces_of_size(p, 12), 2, "solid prism {6,2} two boundary caps");
+    assert_int_eq(_count_faces_of_size(p, 4), 12, "solid prism {6,2} twelve side quads");
+    assert_true(poly_valid(p, "struct"), "solid prism {6,2} struct valid");
+    assert_true(poly_valid(p, "closed"), "solid prism {6,2} closed valid");
+}
+
+module test_poly_compound_prism__non_coprime_step_remains_explicit() {
+    p = poly_prism(6, p=2, realization="compound");
+    assert_int_eq(len(poly_verts(p)), 12, "raw compound prism {6,2} verts");
+    assert_int_eq(len(poly_faces(p)), 10, "raw compound prism {6,2} faces");
+    assert_int_eq(len(poly_edges(p)), 18, "raw compound prism {6,2} edges");
+    assert_int_eq(_count_faces_of_size(p, 3), 4, "raw compound prism {6,2} four triangular caps");
+    assert_int_eq(_count_faces_of_size(p, 4), 6, "raw compound prism {6,2} six side quads");
+    assert_true(poly_valid(p, "closed"), "raw compound prism {6,2} descriptor remains structurally closed");
+    assert(_edge_rel_spread(p) < 1e-10, "raw compound prism {6,2} uniform component edges");
 }
 
 module test_poly_compound_antiprism__non_coprime_step_splits_cap_cycles() {
@@ -253,6 +284,8 @@ module test_poly_star_prism__dual_and_rectify_validity() {
 }
 
 module run_TestPrisms() {
+    test_ps_planar_union_boundary_loops__winding_independent();
+    test_ps_planar_union_boundary_loops__merges_collinear_overlap();
     test_poly_prism__counts_and_validity();
     test_poly_antiprism__counts_and_validity();
     test_poly_antiprism__angle_and_height_controls();
@@ -265,7 +298,8 @@ module run_TestPrisms() {
     test_poly_retro_antiprism__counts_and_validity();
     test_poly_antiprism__even_forward_step_phase_keeps_crossed_adjacency();
     test_poly_retro_antiprism__signed_twist_mirrors_forward_counterpart();
-    test_poly_compound_prism__non_coprime_step_splits_cap_cycles();
+    test_poly_solid_prism__non_coprime_step_regularizes_cap_union();
+    test_poly_compound_prism__non_coprime_step_remains_explicit();
     test_poly_compound_antiprism__non_coprime_step_splits_cap_cycles();
     test_poly_star_prism__dual_and_rectify_validity();
 }

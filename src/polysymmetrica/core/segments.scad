@@ -759,6 +759,207 @@ function ps_face_arrangement(face_pts3d_local, eps=1e-8) =
     )
     [face_pts2d, crossings, nodes, spans, cells];
 
+function _ps_seg_union_edges_adjacent(edge_a, edge_b, loop_lengths) =
+    edge_a[2] == edge_b[2] &&
+    (
+        abs(edge_a[3] - edge_b[3]) == 1 ||
+        abs(edge_a[3] - edge_b[3]) == loop_lengths[edge_a[2]] - 1
+    );
+
+function _ps_seg_union_hits(source_edges, loop_lengths, eps=1e-9) =
+    [
+        for (i = [0:1:len(source_edges)-1])
+            for (j = [i+1:1:len(source_edges)-1])
+                if (!_ps_seg_union_edges_adjacent(source_edges[i], source_edges[j], loop_lengths))
+                    for (hit = _ps_seg_union_pair_hits(source_edges[i], source_edges[j], eps))
+                        [i, hit[0], j, hit[1], hit[2]]
+    ];
+
+function _ps_seg_union_clamp_t(t) = max(0, min(1, t));
+
+function _ps_seg_union_pair_hits(edge_a, edge_b, eps=1e-9) =
+    let(
+        a = edge_a[0],
+        b = edge_a[1],
+        c = edge_b[0],
+        d = edge_b[1],
+        r = b - a,
+        s = d - c,
+        qmp = c - a,
+        den = _ps_seg_cross2(r, s),
+        parallel_cross = _ps_seg_cross2(qmp, r)
+    )
+    abs(den) > eps
+        ? let(
+            ta_raw = _ps_seg_cross2(qmp, s) / den,
+            tb_raw = _ps_seg_cross2(qmp, r) / den,
+            ta = _ps_seg_union_clamp_t(ta_raw),
+            tb = _ps_seg_union_clamp_t(tb_raw)
+        )
+        (ta_raw >= -eps && ta_raw <= 1 + eps && tb_raw >= -eps && tb_raw <= 1 + eps)
+            ? [[ta, tb, _ps_seg_interp3(a, b, ta)]]
+            : []
+        : abs(parallel_cross) <= eps
+            ? concat(
+                [
+                    for (endpoint = [a, b])
+                        let(tb = _ps_seg_point_param_on_segment(endpoint, c, d, eps))
+                        if (!is_undef(tb))
+                            [_ps_seg_point_param_on_segment(endpoint, a, b, eps), tb, endpoint]
+                ],
+                [
+                    for (endpoint = [c, d])
+                        let(ta = _ps_seg_point_param_on_segment(endpoint, a, b, eps))
+                        if (!is_undef(ta))
+                            [ta, _ps_seg_point_param_on_segment(endpoint, c, d, eps), endpoint]
+                ]
+            )
+            : [];
+
+function _ps_seg_union_edge_ts(source_edges, hits, eps=1e-9) =
+    [
+        for (i = [0:1:len(source_edges)-1])
+            _ps_seg_sort_uniq(
+                concat(
+                    [0, 1],
+                    [for (h = hits) if (h[0] == i) h[1]],
+                    [for (h = hits) if (h[2] == i) h[3]]
+                ),
+                eps
+            )
+    ];
+
+function _ps_seg_union_segments(source_edges, edge_ts, nodes, eps=1e-9) =
+    [
+        for (ei = [0:1:len(source_edges)-1])
+            let(
+                edge = source_edges[ei],
+                ts = edge_ts[ei]
+            )
+            for (k = [0:1:len(ts)-2])
+                let(
+                    t0 = ts[k],
+                    t1 = ts[k+1],
+                    p0 = _ps_seg_interp3(edge[0], edge[1], t0),
+                    p1 = _ps_seg_interp3(edge[0], edge[1], t1),
+                    u = _ps_seg_node_index(nodes, p0, eps),
+                    v = _ps_seg_node_index(nodes, p1, eps)
+                )
+                if (!is_undef(u) && !is_undef(v) && u != v && t1 - t0 > eps)
+                    [u, v, ei, t0, t1]
+    ];
+
+function _ps_seg_union_segment_seen(segs, seg, i=0) =
+    (i >= len(segs)) ? false :
+    (
+        (segs[i][0] == seg[0] && segs[i][1] == seg[1]) ||
+        (segs[i][0] == seg[1] && segs[i][1] == seg[0])
+    )
+        ? true
+        : _ps_seg_union_segment_seen(segs, seg, i + 1);
+
+function _ps_seg_union_dedupe_segments(segs, i=0, acc=[]) =
+    (i >= len(segs)) ? acc :
+    _ps_seg_union_dedupe_segments(
+        segs,
+        i + 1,
+        _ps_seg_union_segment_seen(acc, segs[i]) ? acc : concat(acc, [segs[i]])
+    );
+
+function _ps_seg_union_cells(nodes3d, segs, eps=1e-9) =
+    let(
+        hedges = concat(
+            [
+                for (si = [0:1:len(segs)-1])
+                    let(s = segs[si])
+                    [s[0], s[1], si, s[2], "parent", s[3], s[4]]
+            ],
+            [
+                for (si = [0:1:len(segs)-1])
+                    let(s = segs[si])
+                    [s[1], s[0], si, s[2], "parent", s[4], s[3]]
+            ]
+        ),
+        cycles = _ps_seg_extract_cycles(nodes3d, hedges, 1, 0, undef, [], eps),
+        positive_cycles = [for (c = cycles) if (_ps_seg_poly_area2(c[0]) > eps) c],
+        cycles_u = _ps_seg_dedupe_cycles(positive_cycles)
+    )
+    [
+        for (c = cycles_u)
+            [c[0], c[1], c[4], c[5], _ps_seg_poly_area2(c[0])]
+    ];
+
+function _ps_seg_union_cell_is_filled(cell, source_loops2d, eps=1e-8) =
+    let(probe = _ps_seg_cycle_probe_point(cell[0], eps))
+    cell[4] > eps &&
+    ps_sum([
+        for (loop = source_loops2d)
+            _ps_seg_point_in_poly_nonzero(probe, loop, eps) ? 1 : 0
+    ]) > 0;
+
+function _ps_seg_union_boundary_occurrences(cells, filled_cell_ids, eps=1e-9) =
+    let(
+        filled_occs = _ps_seg_arr_occurrences(cells, filled_cell_ids, 1, eps),
+        all_occs = _ps_seg_arr_occurrences(cells, [for (i = [0:1:len(cells)-1]) i], 1, eps)
+    )
+    [
+        for (o = filled_occs)
+            if (_ps_seg_occ_count_for_span(filled_occs, o[0]) == 1)
+                [o[0], o[1], o[2], o[3], _ps_seg_other_cell_for_span(all_occs, o[0], o[1])]
+    ];
+
+// Function: ps_planar_union_boundary_loops()
+// Usage:
+//   loops = ps_planar_union_boundary_loops(source_loops2d, eps);
+// Description:
+//   Extract the external boundary loops of the non-zero union of planar source
+//   loops. Source loops may overlap or self-intersect.
+//   .
+//   - Returns: list of simple boundary loops, each in 2D.
+//   - Limitations/Gotchas: this is a planar arrangement operation; it does not
+//     perform a 3D Boolean union. Boundary loops may include holes when the
+//     source geometry defines them.
+// Arguments:
+//   source_loops2d = list of planar 2D loops
+//   eps = geometric tolerance
+function ps_planar_union_boundary_loops(source_loops2d, eps=1e-8) =
+    (len(source_loops2d) == 0) ? [] :
+    let(
+        loop_lengths = [for (loop = source_loops2d) len(loop)],
+        source_edges = [
+            for (li = [0:1:len(source_loops2d)-1])
+                let(loop = source_loops2d[li])
+                for (ei = [0:1:len(loop)-1])
+                    [loop[ei], loop[(ei + 1) % len(loop)], li, ei]
+        ],
+        hits = _ps_seg_union_hits(source_edges, loop_lengths, eps),
+        edge_ts = _ps_seg_union_edge_ts(source_edges, hits, eps),
+        raw_nodes = [
+            for (ei = [0:1:len(source_edges)-1])
+                for (t = edge_ts[ei])
+                    _ps_seg_interp3(source_edges[ei][0], source_edges[ei][1], t)
+        ],
+        nodes3d = _ps_seg_unique_nodes(raw_nodes, eps),
+        segs = _ps_seg_union_dedupe_segments(
+            _ps_seg_union_segments(source_edges, edge_ts, nodes3d, eps)
+        ),
+        cells = _ps_seg_union_cells(nodes3d, segs, eps),
+        filled_cell_ids = [
+            for (ci = [0:1:len(cells)-1])
+                if (_ps_seg_union_cell_is_filled(cells[ci], source_loops2d, eps)) ci
+        ],
+        boundary_occs = _ps_seg_union_boundary_occurrences(cells, filled_cell_ids, eps),
+        nodes = [for (p = nodes3d) [[p[0], p[1]], "source"]],
+        loops = _ps_seg_extract_boundary_loops(boundary_occs, nodes)
+    )
+    [
+        for (loop = loops)
+            [
+                for (occ_idx = loop)
+                    nodes[boundary_occs[occ_idx][2]][0]
+            ]
+    ];
+
 // Function: ps_face_boundary_model()
 // Usage:
 //   result = ps_face_boundary_model(face_pts3d_local, eps);
