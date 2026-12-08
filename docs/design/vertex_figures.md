@@ -6,8 +6,8 @@ user-facing summary is the [vertex-figure guide](../guides/vertex_figures.md).
 
 ## Governing invariant
 
-Faces are semantic topology. A face creates edges, vertices, placement targets,
-and provenance events. A realization rule therefore chooses geometry for the
+Faces are semantic topology. A face creates edges, vertices, and placement
+targets. A realization rule therefore chooses geometry for the
 required vertex figure; it never adds corrective, connector, belt, or infill
 faces.
 

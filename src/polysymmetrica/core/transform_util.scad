@@ -47,8 +47,7 @@ function ps_finalize_poly(
         poly_make(
             poly_verts(cleaned),
             poly_faces(cleaned),
-            poly_e_over_ir(poly),
-            poly_provenance(cleaned)
+            poly_e_over_ir(poly)
         )
         : poly;
 
@@ -85,7 +84,7 @@ function _ps_poly_base(poly) =
         edges = _ps_edges_from_faces(faces0),
         edge_faces = ps_edge_faces_table(faces0, edges),
         face_n = [ for (f = faces0) ps_face_frame_normal(verts0, f) ],
-        poly0 = poly_make(verts0, faces0, poly_e_over_ir(poly), poly_provenance(poly))
+        poly0 = poly_make(verts0, faces0, poly_e_over_ir(poly))
     )
     [verts0, faces0, edges, edge_faces, face_n, poly0];
 

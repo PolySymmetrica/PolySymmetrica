@@ -102,20 +102,11 @@ module test_poly_accessors__basic() {
     p = poly_make(verts, faces, 2.0);
     assert(is_object(p), "poly descriptor should be an object");
     assert(has_key(p, "verts") && has_key(p, "faces") && has_key(p, "e_over_ir"), "poly object fields");
-    assert(has_key(p, "edges") && has_key(p, "has_provenance") && has_key(p, "edge_provenance"), "poly object methods");
-    assert(has_key(p, "provenance") && is_undef(p["provenance"]), "raw poly should have undef provenance field");
+    assert(has_key(p, "edges"), "poly object methods");
     assert_int_eq(len(poly_verts(p)), 4, "poly_verts");
     assert_int_eq(len(poly_faces(p)), 4, "poly_faces");
     assert_near(poly_e_over_ir(p), 2.0, 0, "poly_e_over_ir");
-    assert(p.has_provenance() == false, "raw poly has_provenance method");
     assert(p.edges() == poly_edges(p), "poly edges method");
-}
-
-module test_poly_object_methods__provenance_edge_query() {
-    p = poly_with_provenance(hexahedron());
-    assert(p.has_provenance(), "provenance poly has_provenance method");
-    assert(p.edges() == poly_edges(p), "provenance poly edges method");
-    assert(p.edge_provenance([0, 1]) == poly_edge_provenance(p, [0, 1]), "poly edge_provenance method");
 }
 
 
@@ -903,7 +894,6 @@ module test_poly_cleanup__tiny_uniform_scale_not_dropped_by_area_tol() {
 // ---- suite ----
 module run_TestFuncs() {
     test_poly_accessors__basic();
-    test_poly_object_methods__provenance_edge_query();
 
     test_all_indices_in_range__true_false();
     test_all_faces_valid__true_false();

@@ -113,7 +113,6 @@ Related deep-dive notes:
 - [Construction helpers](guides/construction.md)
 - [Vertex figures and realization rules](guides/vertex_figures.md)
 - [Placement data model](reference/placement_data_model.md)
-- [Provenance data model](reference/provenance_data_model.md)
 
 ---
 
@@ -124,29 +123,11 @@ Related deep-dive notes:
 Every polyhedron in PolySymmetrica is defined as:
 
 ```
-object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=undef)
+object(verts=verts, faces=faces, e_over_ir=e_over_ir)
 ```
 
-Provenance-aware transforms replace `undef` with the private provenance record:
-
-```scad
-object(verts=verts, faces=faces, e_over_ir=e_over_ir, provenance=provenance)
-```
-
-The `provenance` member is private-layout metadata. Positional descriptors are
-not valid inputs. Use the named provenance accessors in
-`core/funcs.scad` (`poly_with_provenance()`, `poly_vertex_provenance()`,
-`poly_face_provenance()`, `poly_edge_source_ids()`, and
-`poly_provenance_history()`) instead of indexing it directly. Faces remain the
-sole topology authority: edges are always derived from face cycles, with edge
-lineage computed from endpoint and incident-face lineage.
-
-Stage-A provenance is initialized lazily by chamfer and is preserved through
-the provenance-aware truncation/rectification and cleanup paths. A retained
-source vertex is marked separately from generated chamfer or truncation sites,
-which lets compound operators select only the intended current vertices. See
-the [provenance data model](reference/provenance_data_model.md) for the full
-record format, current limitations, and the Stage-B design.
+Positional descriptors are not valid inputs. Faces remain the sole topology
+authority: edges are always derived from face cycles.
 
 Where:
 
@@ -155,7 +136,6 @@ Where:
 | `verts`     | List of 3D vertex coordinates (unit-edge by convention; not required)     |
 | `faces`     | List of faces, each face = ordered list of vertex indices                |
 | `e_over_ir` | Ratio of edge length to **inter-radius**                                 |
-| `provenance` | Lineage metadata, or `undef` for raw descriptors; access through named functions |
 
 Descriptors produced by library constructors also expose a small convenience
 method layer. Methods use OpenSCAD's `this` parameter convention, with `this`
@@ -164,13 +144,10 @@ as the final function parameter:
 ```scad
 poly = hexahedron();
 edges = poly.edges();
-has_lineage = poly.has_provenance();
-lineage = poly.edge_provenance([0, 1]);
 ```
 
-The current methods are `edges()`, `has_provenance()`, and
-`edge_provenance(edge)`. They are convenience entry points, not a replacement
-for named free functions. Validation remains `poly_valid(...)`, and describing
+The current method is `edges()`. It is a convenience entry point, not a
+replacement for the named free function. Validation remains `poly_valid(...)`, and describing
 geometry remains the module-based `poly_describe(...)`, because those belong to
 separate validation/rendering layers. Methods should not be added to tight
 internal loops merely for stylistic consistency.

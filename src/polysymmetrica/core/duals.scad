@@ -426,7 +426,6 @@ function ps_dual_scale_face_radius(poly, dual, face_k=undef, dual_face_k=undef) 
 function poly_dual(poly, profile=undef, reciprocation=undef, normalize=undef) =
     let(
         _p_ok = assert(ps_profile_row_count(profile) == 0, "poly_dual: profile not supported"),
-        _prov_ok = ps_assert_no_provenance(poly, "poly_dual"),
         sphere = is_undef(reciprocation)
             ? ps_reciprocation_sphere([0, 0, 0], 1)
             : ps_reciprocation_sphere_resolve(poly, reciprocation),
