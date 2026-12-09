@@ -1245,6 +1245,114 @@ function _ps_polygram_cycles(n, p) =
             [for (k = [0:1:cycle_len-1]) (start + k * p) % n]
     ];
 
+// Function: ps_cycle_vertex_infos()
+// Usage:
+//   infos = ps_cycle_vertex_infos(vertex_idxs, cycle_idx);
+// Description:
+//   Decorate a cyclic vertex-index list with local predecessor, current, and
+//   successor information. The result describes only the supplied cycle;
+//   geometric crossings are not additional adjacency.
+//   .
+//   - Returns: list of vertex-info objects in cycle order
+//   - Limitations/Gotchas: lists shorter than two vertices return `[]`
+// Arguments:
+//   vertex_idxs = ordered vertex indices for one cycle
+//   cycle_idx = optional owner/component identifier
+function ps_cycle_vertex_infos(vertex_idxs, cycle_idx=undef) =
+    let(n = len(vertex_idxs))
+    (n < 2)
+        ? []
+        : [
+            for (i = [0:1:n-1])
+                object(
+                    cycle_idx=cycle_idx,
+                    cycle_pos=i,
+                    prev_idx=vertex_idxs[(i - 1 + n) % n],
+                    this_idx=vertex_idxs[i],
+                    next_idx=vertex_idxs[(i + 1) % n],
+                    prev_edge_pos=(i - 1 + n) % n,
+                    next_edge_pos=i
+                )
+        ];
+
+function ps_cycle_vertex_cycle_idx(info) = info["cycle_idx"];
+function ps_cycle_vertex_pos(info) = info["cycle_pos"];
+function ps_cycle_vertex_prev_idx(info) = info["prev_idx"];
+function ps_cycle_vertex_this_idx(info) = info["this_idx"];
+function ps_cycle_vertex_next_idx(info) = info["next_idx"];
+function ps_cycle_vertex_prev_edge_pos(info) = info["prev_edge_pos"];
+function ps_cycle_vertex_next_edge_pos(info) = info["next_edge_pos"];
+
+_PS_POLYGRAM_SOURCE_TAG = "ps_polygram_source_v2";
+
+// Function: _ps_polygram_source()
+// Usage:
+//   source = _ps_polygram_source(n, p);
+// Description:
+//   Build a component-aware combinatorial source record for polygram `{n,p}`.
+//   This is a thin adapter over cycle vertex information; it is not a
+//   realized polyhedron and contains no coordinates.
+//   .
+//   - Returns: private polygram source object
+//   - Limitations/Gotchas: source components may cross or be disjoint; callers
+//     must not flatten them into one final face cycle
+// Arguments:
+//   n = source vertex count
+//   p = source step
+function _ps_polygram_source(n, p) =
+    let(
+        np = _ps_validate_np(n, p, "_ps_polygram_source", allow_compound=true),
+        n_eff = np[0],
+        p_eff = np[1],
+        component_count = _ps_gcd(n_eff, p_eff),
+        cycle_len = n_eff / component_count,
+        component_cycles = _ps_polygram_cycles(n_eff, p_eff),
+        edge_infos = [
+            for (component_idx = [0:1:component_count-1])
+                let(
+                    cycle = component_cycles[component_idx],
+                    edges = ps_cyclic_pairs(cycle)
+                )
+                for (edge_pos = [0:1:cycle_len-1])
+                    object(
+                        cycle_idx=component_idx,
+                        edge_pos=edge_pos,
+                        from_idx=edges[edge_pos][0],
+                        to_idx=edges[edge_pos][1]
+                    )
+        ],
+        vertex_infos = [
+            for (component_idx = [0:1:component_count-1])
+                for (info = ps_cycle_vertex_infos(component_cycles[component_idx], component_idx))
+                    info
+        ]
+    )
+    object(
+        version=_PS_POLYGRAM_SOURCE_TAG,
+        n=n_eff,
+        p=p_eff,
+        component_count=component_count,
+        cycle_len=cycle_len,
+        signed_step=_ps_polygram_signed_step(n_eff, p_eff),
+        component_cycles=component_cycles,
+        edge_infos=edge_infos,
+        vertex_infos=vertex_infos
+    );
+
+function _ps_polygram_source_n(source) = source["n"];
+function _ps_polygram_source_p(source) = source["p"];
+function _ps_polygram_source_component_count(source) = source["component_count"];
+function _ps_polygram_source_cycle_len(source) = source["cycle_len"];
+function _ps_polygram_source_signed_step(source) = source["signed_step"];
+function _ps_polygram_source_component_cycles(source) = source["component_cycles"];
+function _ps_polygram_source_edge_infos(source) = source["edge_infos"];
+function _ps_polygram_source_vertex_infos(source) = source["vertex_infos"];
+
+function _ps_polygram_source_edge_cycle_idx(edge_info) = edge_info["cycle_idx"];
+function _ps_polygram_source_edge_pos(edge_info) = edge_info["edge_pos"];
+function _ps_polygram_source_edge_from_idx(edge_info) = edge_info["from_idx"];
+function _ps_polygram_source_edge_to_idx(edge_info) = edge_info["to_idx"];
+
 // Function: _ps_ngon_ring()
 // Usage:
 //   result = _ps_ngon_ring(n, radius, z, phase);

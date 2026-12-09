@@ -62,6 +62,55 @@ function _mirror_y3(p) = [p[0], -p[1], p[2]];
 function _mirror_idx(n, i) =
     (n - i) % n;
 
+module test_ps_cycle_vertex_infos__wraps_an_arbitrary_cycle() {
+    infos = ps_cycle_vertex_infos([10, 4, 7, 2]);
+
+    assert_int_eq(len(infos), 4, "cycle vertex-info count");
+    assert_int_eq(ps_cycle_vertex_pos(infos[0]), 0, "cycle first position");
+    assert_int_eq(ps_cycle_vertex_prev_idx(infos[0]), 2, "cycle first predecessor");
+    assert_int_eq(ps_cycle_vertex_this_idx(infos[0]), 10, "cycle first current vertex");
+    assert_int_eq(ps_cycle_vertex_next_idx(infos[0]), 4, "cycle first successor");
+    assert_int_eq(ps_cycle_vertex_prev_edge_pos(infos[0]), 3, "cycle first predecessor edge");
+    assert_int_eq(ps_cycle_vertex_next_edge_pos(infos[0]), 0, "cycle first successor edge");
+}
+
+module test_ps_polygram_source__compound_components_and_incidence() {
+    source = _ps_polygram_source(6, 2);
+    cycles = _ps_polygram_source_component_cycles(source);
+    edges = _ps_polygram_source_edge_infos(source);
+    vertices = _ps_polygram_source_vertex_infos(source);
+
+    assert_int_eq(_ps_polygram_source_n(source), 6, "polygram source n");
+    assert_int_eq(_ps_polygram_source_p(source), 2, "polygram source p");
+    assert_int_eq(_ps_polygram_source_component_count(source), 2, "polygram source component count");
+    assert_int_eq(_ps_polygram_source_cycle_len(source), 3, "polygram source cycle length");
+    assert_int_eq(_ps_polygram_source_signed_step(source), 2, "polygram source signed step");
+    assert(cycles == [[0, 2, 4], [1, 3, 5]], "polygram source component cycles");
+    assert_int_eq(len(edges), 6, "polygram source directed edge count");
+    assert_int_eq(len(vertices), 6, "polygram source vertex-info count");
+
+    assert_int_eq(_ps_polygram_source_edge_cycle_idx(edges[3]), 1, "second component edge component");
+    assert_int_eq(_ps_polygram_source_edge_from_idx(edges[3]), 1, "second component first edge source");
+    assert_int_eq(_ps_polygram_source_edge_to_idx(edges[3]), 3, "second component first edge target");
+
+    vertex_info = vertices[0];
+    assert_int_eq(ps_cycle_vertex_this_idx(vertex_info), 0, "first source vertex index");
+    assert_int_eq(ps_cycle_vertex_prev_idx(vertex_info), 4, "first source vertex predecessor");
+    assert_int_eq(ps_cycle_vertex_next_idx(vertex_info), 2, "first source vertex successor");
+    assert_int_eq(ps_cycle_vertex_prev_edge_pos(vertex_info), 2, "first source vertex predecessor edge");
+    assert_int_eq(ps_cycle_vertex_next_edge_pos(vertex_info), 0, "first source vertex successor edge");
+}
+
+module test_ps_polygram_source__retrograde_cycle() {
+    source = _ps_polygram_source(7, 4);
+    assert_int_eq(_ps_polygram_source_component_count(source), 1, "retrograde source component count");
+    assert_int_eq(_ps_polygram_source_signed_step(source), -3, "retrograde source signed step");
+    assert(
+        _ps_polygram_source_component_cycles(source) == [[0, 4, 1, 5, 2, 6, 3]],
+        "retrograde source cycle"
+    );
+}
+
 module test_poly_prism__counts_and_validity() {
     for (n = [3:1:6]) {
         p = poly_prism(n);
@@ -253,6 +302,9 @@ module test_poly_star_prism__dual_and_rectify_validity() {
 }
 
 module run_TestPrisms() {
+    test_ps_cycle_vertex_infos__wraps_an_arbitrary_cycle();
+    test_ps_polygram_source__compound_components_and_incidence();
+    test_ps_polygram_source__retrograde_cycle();
     test_poly_prism__counts_and_validity();
     test_poly_antiprism__counts_and_validity();
     test_poly_antiprism__angle_and_height_controls();
