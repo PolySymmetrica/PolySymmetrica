@@ -2,7 +2,7 @@
 
 `core/prisms.scad` provides two generators:
 
-- `poly_prism(n=3, p=1, edge=1, height=undef, height_scale=1, realization="solid")`
+- `poly_prism(n=3, p=1, edge=1, height=undef, height_scale=1)`
 - `poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)`
 
 Both return a standard PolySymmetrica poly descriptor object with `verts`,
@@ -18,9 +18,8 @@ Both return a standard PolySymmetrica poly descriptor object with `verts`,
   - `1 < p < n/2` gives star-style cap ordering `{n,p}`
   - `p > n/2` preserves retrograde winding, for example `{7,4}` as the
     reverse-handed counterpart of `{7,3}`
-  - non-coprime `n,p` gives a compound source construction. `poly_prism()`
-    regularizes that source to a single solid boundary by default; pass
-    `realization = "compound"` to retain the raw component cycles
+  - non-coprime `n,p` gives a compound: `{6,2}` is represented as two
+    triangular cap cycles rather than one repeated six-step loop
 - `edge`: target edge length
 - `height`: explicit cap-to-cap separation (if `undef`, regular default is solved)
 - `height_scale`: multiplier applied to the chosen base height (`height` if supplied, else regular default)
@@ -63,8 +62,7 @@ p0 = poly_prism(6);                  // regular hexagonal prism
 p1 = poly_prism(5, height = 0.8);    // explicit height
 p2 = poly_prism(5, p = 2);           // pentagrammic prism {5/2}
 p3 = poly_prism(7, p = 4);           // retrograde heptagrammic prism {7/4}
-p4 = poly_prism(6, p = 2);           // solid regularized union of two triangles
-p5 = poly_prism(6, p = 2, realization = "compound"); // raw compound
+p4 = poly_prism(6, p = 2);           // compound: two triangular prisms
 
 ap0 = poly_antiprism(5);                  // regular pentagonal antiprism
 ap1 = poly_antiprism(5, angle = 8);       // extra twist
@@ -88,13 +86,6 @@ Negative-test runners (expected to fail with assertions):
 
 For star caps (`p > 1`), faces are self-intersecting loops in 3D.  
 `poly_render(...)` currently delegates to `polyhedron(points, faces)`, and OpenSCAD F6 backends may triangulate/fill those loops differently than 2D `polygon()` even-odd behavior. This can appear as unexpected filled regions on star faces.
-
-For non-coprime `{n,p}` prism caps, the default `poly_prism()` realization is
-the regularized planar union of the component cap regions, extruded into a
-single solid. The raw component-face form remains available with
-`realization = "compound"`. Regularized compound antiprisms are not yet
-implemented because their sloping component faces require a 3D boundary
-operation; see issue #341.
 
 Transforms preserve this topology. In particular, `poly_truncate(...)` and
 `poly_rectify(...)` build vertex caps from the abstract vertex figure, so a
