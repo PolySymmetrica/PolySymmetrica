@@ -404,15 +404,19 @@ function poly_pyramid(n=4, p=1, edge=1, height=undef, height_scale=1) =
         z0 = -h / 2,
         apex = [0, 0, h / 2],
         base = _ps_ngon_ring(n_eff, r, z0, 0),
-        cyc = _ps_polygram_cycle(n_eff, p_eff),
+        source = _ps_polygram_source(n_eff, p_eff),
+        cycles = _ps_polygram_source_component_cycles(source),
+        _component_ok = assert(len(cycles) == 1, "poly_pyramid: source must have one base cycle"),
+        cyc = cycles[0],
+        edge_infos = _ps_polygram_source_edge_infos(source),
         verts = concat(base, [apex]),
         ai = n_eff,
         faces_raw = concat(
-            [[for (k = [0:1:n_eff-1]) cyc[k]]],
-            [for (k = [0:1:n_eff-1])
+            [cyc],
+            [for (edge_info = edge_infos)
                 let(
-                    a = cyc[k],
-                    b = cyc[(k+1) % n_eff]
+                    a = _ps_polygram_source_edge_from_idx(edge_info),
+                    b = _ps_polygram_source_edge_to_idx(edge_info)
                 )
                 [a, ai, b]
             ]
