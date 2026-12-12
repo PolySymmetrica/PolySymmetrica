@@ -45,19 +45,20 @@ function poly_prism(n=3, p=1, edge=1, height=undef, height_scale=1) =
         z1 = h / 2,
         bottom = _ps_ngon_ring(n_eff, r, z0, 0),
         top = _ps_ngon_ring(n_eff, r, z1, 0),
-        cycles = _ps_polygram_cycles(n_eff, p_eff),
+        source = _ps_polygram_source(n_eff, p_eff),
+        cycles = _ps_polygram_source_component_cycles(source),
+        edge_infos = _ps_polygram_source_edge_infos(source),
         verts = concat(bottom, top),
         faces_raw = concat(
             [for (cyc = cycles) cyc], // bottom cap cycle(s) ({n,p})
             [for (cyc = cycles) [for (v = cyc) n_eff + v]], // top cap cycle(s) ({n,p})
             [
-                for (cyc = cycles)
-                    for (k = [0:1:len(cyc)-1])
-                        let(
-                            a = cyc[k],
-                            b = cyc[(k+1) % len(cyc)]
-                        )
-                        [a, b, n_eff + b, n_eff + a]
+                for (edge_info = edge_infos)
+                    let(
+                        a = _ps_polygram_source_edge_from_idx(edge_info),
+                        b = _ps_polygram_source_edge_to_idx(edge_info)
+                    )
+                    [a, b, n_eff + b, n_eff + a]
             ]
         ),
         faces = ps_orient_all_faces_outward(verts, faces_raw),
@@ -96,7 +97,9 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
         theta = 180 * _ps_polygram_signed_step(n_eff, p_eff) / n_eff + angle,
         bottom = _ps_ngon_ring(n_eff, r, z0, 0),
         top = _ps_ngon_ring(n_eff, r, z1, theta),
-        cycles = _ps_polygram_cycles(n_eff, p_eff),
+        source = _ps_polygram_source(n_eff, p_eff),
+        cycles = _ps_polygram_source_component_cycles(source),
+        edge_infos = _ps_polygram_source_edge_infos(source),
         verts = concat(bottom, top),
         faces_raw = concat(
             [for (cyc = cycles) cyc], // bottom cap cycle(s) ({n,p})
@@ -104,21 +107,19 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
             concat(
                 // Side strip: two triangles per cap-cycle edge.
                 [
-                    for (cyc = cycles)
-                        for (k = [0:1:len(cyc)-1])
-                            let(
-                                a = cyc[k],
-                                b = cyc[(k+1) % len(cyc)]
-                            )
+                    for (edge_info = edge_infos)
+                        let(
+                            a = _ps_polygram_source_edge_from_idx(edge_info),
+                            b = _ps_polygram_source_edge_to_idx(edge_info)
+                        )
                             [a, b, n_eff + a]
                 ],
                 [
-                    for (cyc = cycles)
-                        for (k = [0:1:len(cyc)-1])
-                            let(
-                                a = cyc[k],
-                                b = cyc[(k+1) % len(cyc)]
-                            )
+                    for (edge_info = edge_infos)
+                        let(
+                            a = _ps_polygram_source_edge_from_idx(edge_info),
+                            b = _ps_polygram_source_edge_to_idx(edge_info)
+                        )
                             [b, n_eff + b, n_eff + a]
                 ]
             )
