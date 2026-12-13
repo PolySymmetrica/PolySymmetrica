@@ -6,17 +6,19 @@
 
 // LibFile: polysymmetrica/core/duals.scad
 use <funcs.scad>
+use <enriched_poly.scad>
 use <reciprocation.scad>
 use <vertex.scad>
 use <profile.scad>
 
 
-function _ps_dual_faces(poly, centers) =
+function _ps_dual_faces(poly, centers, enriched=undef) =
     let(
-        faces      = poly_faces(poly),
-        edges      = _ps_edges_from_faces(faces),
-        edge_faces = ps_edge_faces_table(faces, edges),
-        verts      = poly_verts(poly)
+        facts      = is_undef(enriched) ? _ps_enriched_poly(poly) : enriched,
+        faces      = _ps_enriched_poly_faces(facts),
+        edges      = _ps_enriched_poly_edges(facts),
+        edge_faces = _ps_enriched_poly_edge_faces(facts),
+        verts      = _ps_enriched_poly_verts(facts)
     )
     [
         for (vi = [0 : len(verts)-1])
@@ -95,8 +97,10 @@ function ps_face_polar_verts(verts, faces, reciprocation=undef) =
 //   reciprocation = optional reciprocation sphere
 function poly_dual_polar_vf(verts, faces, reciprocation=undef) =
     let(
+        source_poly = _ps_poly_object(verts, faces, 1),
+        source_enriched = _ps_enriched_poly(source_poly),
         dual_verts  = ps_face_polar_verts(verts, faces, reciprocation),
-        faces_raw   = _ps_dual_faces(_ps_poly_object(verts, faces, 1), dual_verts),
+        faces_raw   = _ps_dual_faces(source_poly, dual_verts, source_enriched),
         faces_orient = ps_orient_all_faces_outward(dual_verts, faces_raw)
     )
     [dual_verts, faces_orient];
@@ -114,8 +118,9 @@ function poly_dual_polar_vf(verts, faces, reciprocation=undef) =
 //   poly = source poly descriptor
 function ps_edge_midradius_list(poly) =
     let(
-        verts = poly_verts(poly),
-        edges = _ps_edges_from_faces(poly_faces(poly)),
+        facts = _ps_enriched_poly(poly),
+        verts = _ps_enriched_poly_verts(facts),
+        edges = _ps_enriched_poly_edges(facts),
         rs = [
             for (e = edges)
                 let(
@@ -149,13 +154,16 @@ function ps_edge_midradius_stat(poly) =
 //   poly = source poly descriptor
 function ps_face_radius_list(poly) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly)
+        facts = _ps_enriched_poly(poly),
+        verts = _ps_enriched_poly_verts(facts),
+        faces = _ps_enriched_poly_faces(facts),
+        face_geometry = _ps_enriched_poly_face_geometry(facts)
     )
     [
-        for (f = faces)
+        for (fi = [0:1:len(faces)-1])
             let(
-                c = ps_face_centroid(verts, f),
+                f = faces[fi],
+                c = face_geometry[fi]["center"],
                 rs = [ for (vid = f) norm(verts[vid] - c) ]
             )
             ps_sum(rs) / len(rs)
@@ -282,7 +290,7 @@ function ps_edge_from_face(poly, face_idx, edge_pos) =
         n = len(f),
         a = f[edge_pos % n],
         b = f[(edge_pos + 1) % n],
-        edges = _ps_edges_from_faces(faces)
+        edges = _ps_enriched_poly_edges(_ps_enriched_poly(poly))
     )
     ps_find_edge_index(edges, a, b);
 
@@ -302,13 +310,15 @@ function ps_edge_from_face(poly, face_idx, edge_pos) =
 //   len_eps = edge-length matching tolerance
 function ps_dual_scale_edge_cross(poly, dual, face_idx, edge_pos=0, eps=1e-12, len_eps=1e-6) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
-        edges = _ps_edges_from_faces(faces),
-        edge_faces = ps_edge_faces_table(faces, edges),
-        valences = _ps_vertex_valence_list(verts, edges),
+        facts = _ps_enriched_poly(poly),
+        verts = _ps_enriched_poly_verts(facts),
+        faces = _ps_enriched_poly_faces(facts),
+        edges = _ps_enriched_poly_edges(facts),
+        edge_faces = _ps_enriched_poly_edge_faces(facts),
+        valences = [for (fact = _ps_enriched_poly_vertex_geometry(facts)) fact["valence"]],
 
-        ref_ei = ps_edge_from_face(poly, face_idx, edge_pos),
+        ref_face = faces[face_idx],
+        ref_ei = ps_find_edge_index(edges, ref_face[edge_pos % len(ref_face)], ref_face[(edge_pos + 1) % len(ref_face)]),
         ref_sig = _ps_edge_signature_full(edges, faces, edge_faces, valences, ref_ei),
         ref_len = norm(verts[edges[ref_ei][1]] - verts[edges[ref_ei][0]]),
 
