@@ -147,7 +147,8 @@ function _ps_enriched_poly_record(
     edge_geometry=undef,
     vertex_geometry=undef,
     crossings=undef,
-    faces_oriented=undef
+    faces_oriented=undef,
+    crossing_face_idxs=undef
 ) =
     let(
         _poly_ok = assert(is_object(poly), "_ps_enriched_poly_record: poly must be an object")
@@ -168,7 +169,35 @@ function _ps_enriched_poly_record(
         face_geometry=face_geometry,
         edge_geometry=edge_geometry,
         vertex_geometry=vertex_geometry,
-        crossings=crossings
+        crossings=crossings,
+        crossing_face_idxs=crossing_face_idxs
+    );
+
+// Function: _ps_enriched_poly_with_crossings()
+// Usage:
+//   result = _ps_enriched_poly_with_crossings(enriched, crossings);
+// Description:
+//   Return an enriched-poly record with its neutral geometric crossing-event
+//   collection attached.  The existing intrinsic facts are preserved.
+//   .
+//   - Returns: enriched-poly record
+// Arguments:
+//   enriched = existing enriched-poly record
+//   crossings = raw geometric face-crossing events in intrinsic face frames
+function _ps_enriched_poly_with_crossings(enriched, crossings, crossing_face_idxs=undef) =
+    _ps_enriched_poly_record(
+        poly=_ps_enriched_poly_poly(enriched),
+        edges=_ps_enriched_poly_edges(enriched),
+        edge_faces=_ps_enriched_poly_edge_faces(enriched),
+        face_edges=_ps_enriched_poly_face_edges(enriched),
+        vertex_faces=_ps_enriched_poly_vertex_faces(enriched),
+        vertex_edges=_ps_enriched_poly_vertex_edges(enriched),
+        face_geometry=_ps_enriched_poly_face_geometry(enriched),
+        edge_geometry=_ps_enriched_poly_edge_geometry(enriched),
+        vertex_geometry=_ps_enriched_poly_vertex_geometry(enriched),
+        crossings=crossings,
+        faces_oriented=_ps_enriched_poly_faces_oriented(enriched),
+        crossing_face_idxs=crossing_face_idxs
     );
 
 // Function: _ps_enriched_poly()
@@ -358,3 +387,58 @@ function _ps_enriched_poly_vertex_geometry(enriched) = enriched["vertex_geometry
 // Arguments:
 //   enriched = enriched-poly record
 function _ps_enriched_poly_crossings(enriched) = enriched["crossings"];
+
+// Function: _ps_enriched_poly_crossing_face_idxs()
+// Usage:
+//   result = _ps_enriched_poly_crossing_face_idxs(enriched);
+// Description:
+//   Get the optional target-face scope of cached crossing events.  `undef`
+//   means that a non-undef event collection covers all target faces.
+// Arguments:
+//   enriched = enriched-poly record
+function _ps_enriched_poly_crossing_face_idxs(enriched) = enriched["crossing_face_idxs"];
+
+// Function: _ps_enriched_poly_crossing_target_face_idx()
+// Usage:
+//   result = _ps_enriched_poly_crossing_target_face_idx(event);
+// Description:
+//   Get the target face index from an enriched-poly crossing event.
+// Arguments:
+//   event = raw enriched-poly crossing event
+function _ps_enriched_poly_crossing_target_face_idx(event) = event["target_face_idx"];
+
+// Function: _ps_enriched_poly_crossing_foreign_face_idx()
+// Usage:
+//   result = _ps_enriched_poly_crossing_foreign_face_idx(event);
+// Description:
+//   Get the foreign face index from an enriched-poly crossing event.
+// Arguments:
+//   event = raw enriched-poly crossing event
+function _ps_enriched_poly_crossing_foreign_face_idx(event) = event["foreign_face_idx"];
+
+// Function: _ps_enriched_poly_crossing_segment2d()
+// Usage:
+//   result = _ps_enriched_poly_crossing_segment2d(event);
+// Description:
+//   Get the crossing segment in the target face's intrinsic frame.
+// Arguments:
+//   event = raw enriched-poly crossing event
+function _ps_enriched_poly_crossing_segment2d(event) = event["segment2d_intrinsic"];
+
+// Function: _ps_enriched_poly_crossing_dihedral()
+// Usage:
+//   result = _ps_enriched_poly_crossing_dihedral(event);
+// Description:
+//   Get the crossing cut dihedral from an enriched-poly crossing event.
+// Arguments:
+//   event = raw enriched-poly crossing event
+function _ps_enriched_poly_crossing_dihedral(event) = event["dihedral"];
+
+// Function: _ps_enriched_poly_crossing_confidence()
+// Usage:
+//   result = _ps_enriched_poly_crossing_confidence(event);
+// Description:
+//   Get the geometric confidence from an enriched-poly crossing event.
+// Arguments:
+//   event = raw enriched-poly crossing event
+function _ps_enriched_poly_crossing_confidence(event) = event["confidence"];

@@ -2026,7 +2026,7 @@ module ps_placement_frame_describe(frame, detail=0, kvpair_to_str=undef, field_s
 
 // Function: ps_target_local_poly_context()
 // Usage:
-//   result = ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids);
+//   result = ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids, enriched_poly);
 // Description:
 //   Build a target-local poly context record.
 //   .
@@ -2036,12 +2036,14 @@ module ps_placement_frame_describe(frame, detail=0, kvpair_to_str=undef, field_s
 //   poly_verts_local = poly vertices in target-local coordinates
 //   poly_center_local = optional poly center in target-local coordinates
 //   face_component_ids = optional source-component id per face
-function ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local=undef, face_component_ids=undef) =
+//   enriched_poly = optional private enriched-poly snapshot for the source geometry
+function ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local=undef, face_component_ids=undef, enriched_poly=undef) =
     object(
         faces_idx=poly_faces_idx,
         verts_local=poly_verts_local,
         center_local=is_undef(poly_center_local) ? [0, 0, 0] : poly_center_local,
-        face_component_ids=face_component_ids
+        face_component_ids=face_component_ids,
+        enriched_poly=enriched_poly
     );
 
 // Function: ps_target_local_poly_context_faces_idx()
@@ -2085,6 +2087,15 @@ function ps_target_local_poly_context_center_local(ctx) = ctx["center_local"];
 // Arguments:
 //   ctx = target-local poly context
 function ps_target_local_poly_context_face_component_ids(ctx) = ctx["face_component_ids"];
+
+// Function: ps_target_local_poly_context_enriched_poly()
+// Usage:
+//   result = ps_target_local_poly_context_enriched_poly(ctx);
+// Description:
+//   Get the optional private enriched-poly snapshot carried by a target-local context.
+// Arguments:
+//   ctx = target-local poly context
+function ps_target_local_poly_context_enriched_poly(ctx) = ctx["enriched_poly"];
 
 // Function: ps_target_local_poly_context_describe_str()
 // Usage:
@@ -2132,7 +2143,7 @@ module ps_target_local_poly_context_describe(ctx, detail=0, kvpair_to_str=undef,
 
 // Function: ps_face_local_context()
 // Usage:
-//   result = ps_face_local_context(face_pts3d_local, face_pts2d, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, poly_center_local, face_component_ids);
+//   result = ps_face_local_context(face_pts3d_local, face_pts2d, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, poly_center_local, face_component_ids, enriched_poly);
 // Description:
 //   Build a face-local context record for nested face operations.
 //   .
@@ -2147,6 +2158,7 @@ module ps_target_local_poly_context_describe(ctx, detail=0, kvpair_to_str=undef,
 //   face_dihedrals = optional edge dihedrals
 //   poly_center_local = optional poly center in target-local coordinates
 //   face_component_ids = optional source-component id per face
+//   enriched_poly = optional private enriched-poly snapshot for the source geometry
 function ps_face_local_context(
     face_pts3d_local,
     face_pts2d,
@@ -2156,13 +2168,14 @@ function ps_face_local_context(
     face_neighbors_idx=undef,
     face_dihedrals=undef,
     poly_center_local=undef,
-    face_component_ids=undef
+    face_component_ids=undef,
+    enriched_poly=undef
 ) =
     object(
         pts3d_local=face_pts3d_local,
         pts2d=face_pts2d,
         idx=face_idx,
-        target_local_poly_context=ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids),
+        target_local_poly_context=ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids, enriched_poly),
         neighbors_idx=face_neighbors_idx,
         dihedrals=face_dihedrals
     );

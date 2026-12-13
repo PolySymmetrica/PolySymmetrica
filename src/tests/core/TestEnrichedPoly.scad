@@ -6,7 +6,9 @@
 
 use <../../polysymmetrica/core/enriched_poly.scad>
 use <../../polysymmetrica/core/funcs.scad>
+use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
+use <../../polysymmetrica/core/segments.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 use <../testing_util.scad>
 
@@ -80,6 +82,35 @@ module test_enriched_poly_intrinsic_fixture__retrograde() {
     );
 }
 
+module test_enriched_poly_crossing_fixture__compound_6_2() {
+    p = poly_prism(6, p = 2);
+
+    place_on_faces(p) {
+        if ($ps_face_idx == 0) {
+            enriched0 = ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context);
+            enriched = _ps_enriched_poly_with_face_crossings(enriched0, $ps_face_idx);
+            events = [
+                for (event = _ps_enriched_poly_crossings(enriched))
+                    if (_ps_enriched_poly_crossing_target_face_idx(event) == $ps_face_idx)
+                        event
+            ];
+            cuts = ps_face_geom_cut_entries(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                1e-8,
+                true,
+                enriched
+            );
+
+            assert(!is_undef(enriched0), "placement carries enriched-poly snapshot");
+            assert(len(events) > 0, "compound prism caches target-face crossing events");
+            assert(len(cuts) == 3, "cached compound prism crossings project to three cuts");
+        }
+    }
+}
+
 module test_enriched_poly_record_named_fact_fields() {
     source = tetrahedron();
     edges = [[0, 1], [1, 2]];
@@ -121,6 +152,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__self_crossing();
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();
+    test_enriched_poly_crossing_fixture__compound_6_2();
 }
 
 run_TestEnrichedPoly();

@@ -1221,7 +1221,8 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 $ps_face_neighbors_idx,
                 $ps_face_dihedrals,
                 $ps_poly_center_local,
-                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
+                ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
             );
             cuts = ps_face_geom_cut_entries(
                 $ps_face_pts2d,
@@ -1229,7 +1230,8 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 $ps_poly_faces_idx,
                 $ps_poly_verts_local,
                 EPS,
-                true
+                true,
+                ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
             );
             records = ps_face_foreign_intrusion_records(
                 $ps_face_pts2d,
@@ -1238,7 +1240,8 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 $ps_poly_verts_local,
                 EPS,
                 true,
-                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
+                ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
             );
             sites = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", true, true);
             proxy_sites = ps_face_foreign_proxy_replay_sites(
