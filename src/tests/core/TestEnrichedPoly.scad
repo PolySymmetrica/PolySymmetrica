@@ -6,6 +6,7 @@
 
 use <../../polysymmetrica/core/enriched_poly.scad>
 use <../../polysymmetrica/core/funcs.scad>
+use <../../polysymmetrica/core/prisms.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 use <../testing_util.scad>
 
@@ -20,15 +21,63 @@ module test_enriched_poly_record_schema() {
     assert(_ps_enriched_poly_e_over_ir(enriched) == poly_e_over_ir(source), "scale accessor");
     assert(_ps_enriched_poly_face_component_ids(enriched) == poly_face_component_ids(source), "component accessor");
 
-    assert(is_undef(_ps_enriched_poly_edges(enriched)), "empty edges are not guessed");
-    assert(is_undef(_ps_enriched_poly_edge_faces(enriched)), "empty edge incidence is not guessed");
-    assert(is_undef(_ps_enriched_poly_face_edges(enriched)), "empty face incidence is not guessed");
-    assert(is_undef(_ps_enriched_poly_vertex_faces(enriched)), "empty vertex incidence is not guessed");
-    assert(is_undef(_ps_enriched_poly_vertex_edges(enriched)), "empty vertex edge incidence is not guessed");
-    assert(is_undef(_ps_enriched_poly_face_geometry(enriched)), "empty face geometry is not guessed");
-    assert(is_undef(_ps_enriched_poly_edge_geometry(enriched)), "empty edge geometry is not guessed");
-    assert(is_undef(_ps_enriched_poly_vertex_geometry(enriched)), "empty vertex geometry is not guessed");
+    assert(len(_ps_enriched_poly_edges(enriched)) == 12, "cube edges");
+    assert(len(_ps_enriched_poly_edge_faces(enriched)) == 12, "cube edge incidence");
+    assert(len(_ps_enriched_poly_face_edges(enriched)) == 6, "cube face incidence");
+    assert(len(_ps_enriched_poly_vertex_faces(enriched)) == 8, "cube vertex faces");
+    assert(len(_ps_enriched_poly_vertex_edges(enriched)) == 8, "cube vertex edges");
+    assert(len(_ps_enriched_poly_face_geometry(enriched)) == 6, "cube face geometry");
+    assert(len(_ps_enriched_poly_edge_geometry(enriched)) == 12, "cube edge geometry");
+    assert(len(_ps_enriched_poly_vertex_geometry(enriched)) == 8, "cube vertex geometry");
     assert(is_undef(_ps_enriched_poly_crossings(enriched)), "empty crossings are not guessed");
+
+    for (edge_faces = _ps_enriched_poly_edge_faces(enriched))
+        assert(len(edge_faces) == 2, "cube edges are bivalent in face incidence");
+
+    for (face_fact = _ps_enriched_poly_face_geometry(enriched)) {
+        assert(face_fact["self_intersection_count"] == 0, "cube faces are simple");
+        assert(face_fact["planarity_error"] <= 1e-8, "cube faces are planar");
+    }
+
+    for (vertex_fact = _ps_enriched_poly_vertex_geometry(enriched)) {
+        assert(vertex_fact["valence"] == 3, "cube vertex valence");
+        assert(!vertex_fact["boundary"], "cube vertices are not boundary vertices");
+    }
+}
+
+module test_enriched_poly_intrinsic_fixture__self_crossing() {
+    enriched = _ps_enriched_poly(poly_prism(5, p = 2));
+    face_facts = _ps_enriched_poly_face_geometry(enriched);
+
+    assert(len(_ps_enriched_poly_edges(enriched)) > 0, "star prism edges");
+    assert(
+        len([for (fact = face_facts) if (fact["self_intersection_count"] > 0) fact]) >= 2,
+        "star prism retains self-crossing cap facts"
+    );
+}
+
+module test_enriched_poly_intrinsic_fixture__compound_6_2() {
+    source = poly_prism(6, p = 2);
+    enriched = _ps_enriched_poly(source);
+    ids = _ps_enriched_poly_face_component_ids(enriched);
+
+    assert(len(_ps_enriched_poly_edges(enriched)) == 18, "6/2 compound edge count");
+    assert(len(search(0, ids)) > 0 && len(search(1, ids)) > 0, "6/2 source components retained");
+    assert(
+        len([for (fact = _ps_enriched_poly_face_geometry(enriched)) fact["component_id"]]) == len(ids),
+        "6/2 face component facts"
+    );
+}
+
+module test_enriched_poly_intrinsic_fixture__retrograde() {
+    enriched = _ps_enriched_poly(poly_prism(7, p = 4));
+    face_facts = _ps_enriched_poly_face_geometry(enriched);
+
+    assert(len(_ps_enriched_poly_edges(enriched)) > 0, "retrograde prism edges");
+    assert(
+        len([for (fact = face_facts) if (fact["self_intersection_count"] > 0) fact]) >= 2,
+        "retrograde cap facts retain crossings"
+    );
 }
 
 module test_enriched_poly_record_named_fact_fields() {
@@ -69,6 +118,9 @@ module test_enriched_poly_record_named_fact_fields() {
 module run_TestEnrichedPoly() {
     test_enriched_poly_record_schema();
     test_enriched_poly_record_named_fact_fields();
+    test_enriched_poly_intrinsic_fixture__self_crossing();
+    test_enriched_poly_intrinsic_fixture__compound_6_2();
+    test_enriched_poly_intrinsic_fixture__retrograde();
 }
 
 run_TestEnrichedPoly();

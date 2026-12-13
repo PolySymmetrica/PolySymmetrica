@@ -11,6 +11,109 @@
 // populated by later enrichment work.
 
 use <funcs.scad>
+use <validate.scad>
+
+function _ps_enriched_poly_build_face_edges(faces, edges) =
+    [
+        for (f = faces)
+            [
+                for (edge = ps_cyclic_pairs(f))
+                    ps_find_edge_index(edges, edge[0], edge[1])
+            ]
+    ];
+
+function _ps_enriched_poly_build_vertex_faces(faces, vertex_count) =
+    [
+        for (vi = [0:1:vertex_count-1])
+            [
+                for (fi = [0:1:len(faces)-1])
+                    if (len(search(vi, faces[fi])) > 0) fi
+            ]
+    ];
+
+function _ps_enriched_poly_build_vertex_edges(edges, vertex_count) =
+    [
+        for (vi = [0:1:vertex_count-1])
+            [
+                for (ei = [0:1:len(edges)-1])
+                    if (edges[ei][0] == vi || edges[ei][1] == vi) ei
+            ]
+    ];
+
+function _ps_enriched_poly_face_facts(poly, eps) =
+    let(
+        verts = poly_verts(poly),
+        faces = poly_faces(poly),
+        component_ids = poly_face_component_ids(poly)
+    )
+    [
+        for (fi = [0:1:len(faces)-1])
+            let(
+                f = faces[fi],
+                center = ps_face_centroid(verts, f),
+                normal = ps_face_frame_normal(verts, f, eps)
+            )
+            object(
+                face_idx=fi,
+                center=center,
+                normal=normal,
+                ex=poly_face_ex(poly, fi, 1),
+                ey=poly_face_ey(poly, fi, 1),
+                planarity_error=_ps_face_planarity_err(verts, f, eps),
+                self_intersection_count=_ps_face_self_intersections(verts, f, eps),
+                component_id=is_undef(component_ids) ? undef : component_ids[fi]
+            )
+    ];
+
+function _ps_enriched_poly_edge_facts(verts, edges, edge_faces, face_facts) =
+    [
+        for (ei = [0:1:len(edges)-1])
+            let(
+                edge = edges[ei],
+                a = verts[edge[0]],
+                b = verts[edge[1]],
+                delta = b - a,
+                adjacent_faces = edge_faces[ei],
+                n0 = len(adjacent_faces) < 1 ? undef : face_facts[adjacent_faces[0]]["normal"],
+                n1 = len(adjacent_faces) < 2 ? undef : face_facts[adjacent_faces[1]]["normal"],
+                dotn = is_undef(n0) || is_undef(n1) ? undef : ps_clamp(v_dot(n0, n1), -1, 1)
+            )
+            object(
+                edge_idx=ei,
+                vertex_idxs=edge,
+                endpoints=[a, b],
+                length=norm(delta),
+                midpoint=(a + b) / 2,
+                direction=v_norm(delta),
+                face_idxs=adjacent_faces,
+                dihedral=is_undef(dotn) ? undef : 180 - acos(dotn)
+            )
+    ];
+
+function _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges, edge_faces) =
+    [
+        for (vi = [0:1:len(verts)-1])
+            let(
+                incident_edges = vertex_edges[vi],
+                neighbor_idxs = [
+                    for (ei = incident_edges)
+                        edges[ei][0] == vi ? edges[ei][1] : edges[ei][0]
+                ],
+                boundary = len([
+                    for (ei = incident_edges)
+                        if (len(edge_faces[ei]) < 2) ei
+                ]) > 0
+            )
+            object(
+                vertex_idx=vi,
+                point=verts[vi],
+                face_idxs=vertex_faces[vi],
+                edge_idxs=incident_edges,
+                neighbor_idxs=neighbor_idxs,
+                valence=len(incident_edges),
+                boundary=boundary
+            )
+    ];
 
 // Function: _ps_enriched_poly_record()
 // Usage:
@@ -67,16 +170,41 @@ function _ps_enriched_poly_record(
 
 // Function: _ps_enriched_poly()
 // Usage:
-//   result = _ps_enriched_poly(poly);
+//   result = _ps_enriched_poly(poly, eps);
 // Description:
-//   Create an empty private enriched-poly snapshot for a source poly.
-//   Derived fact collections are populated by the staged enrichment work.
+//   Build a private enriched-poly snapshot from a source poly.  This first
+//   builder covers intrinsic topology and local geometry only; it does not
+//   derive crossing events or operation-specific classifications.
 //   .
 //   - Returns: enriched-poly record
 // Arguments:
 //   poly = source poly descriptor
-function _ps_enriched_poly(poly) =
-    _ps_enriched_poly_record(poly);
+//   eps = geometric tolerance for intrinsic measurements
+function _ps_enriched_poly(poly, eps=1e-8) =
+    let(
+        verts = poly_verts(poly),
+        faces = poly_faces(poly),
+        edges = _ps_edges_from_faces(faces),
+        edge_faces = ps_edge_faces_table(faces, edges),
+        face_edges = _ps_enriched_poly_build_face_edges(faces, edges),
+        vertex_faces = _ps_enriched_poly_build_vertex_faces(faces, len(verts)),
+        vertex_edges = _ps_enriched_poly_build_vertex_edges(edges, len(verts)),
+        face_geometry = _ps_enriched_poly_face_facts(poly, eps),
+        edge_geometry = _ps_enriched_poly_edge_facts(verts, edges, edge_faces, face_geometry),
+        vertex_geometry = _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges, edge_faces)
+    )
+    _ps_enriched_poly_record(
+        poly,
+        edges,
+        edge_faces,
+        face_edges,
+        vertex_faces,
+        vertex_edges,
+        face_geometry,
+        edge_geometry,
+        vertex_geometry,
+        undef
+    );
 
 // Function: _ps_enriched_poly_is_record()
 // Usage:
