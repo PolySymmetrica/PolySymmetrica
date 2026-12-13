@@ -1364,9 +1364,10 @@ function _ps_family_id_for_index(idx, fams) =
 function _ps_family_ids_from_fams(n, fams) =
     [for (i = [0:1:n-1]) _ps_family_id_for_index(i, fams)];
 
-function _ps_snub_default_angle_df_de(poly, d_f, d_e, handedness=1, steps=60, a_max=35, eps=1e-9, verbose=1) =
+function _ps_snub_default_angle_df_de(poly, d_f, d_e, handedness=1, steps=60, a_max=35, eps=1e-9, verbose=1, context=undef) =
     let(
-        base = _ps_poly_base(poly),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        base = _ps_poly_base(poly, context_eff),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -1404,22 +1405,24 @@ function _ps_snub_default_angle_df_de(poly, d_f, d_e, handedness=1, steps=60, a_
     cands[idx][0];
 
 // Solve angle for fixed c using representative-edge objective.
-function _ps_snub_default_angle_c(poly, c, df=undef, handedness=1, steps=16, a_max=30, eps=1e-9, verbose=1) =
+function _ps_snub_default_angle_c(poly, c, df=undef, handedness=1, steps=16, a_max=30, eps=1e-9, verbose=1, context=undef) =
     let(
-        map = _ps_cantellate_df_map(poly, steps=6),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        map = _ps_cantellate_df_map(poly, steps=6, context=context_eff),
         df_mid = map[0],
         df_max_eff = map[1],
         de = _ps_cantellate_df_from_c_linear(c, df_mid, df_max_eff),
         d_f = is_undef(df) ? de : df
     )
-    _ps_snub_default_angle_df_de(poly, d_f, de, handedness, steps, a_max, eps, verbose);
+    _ps_snub_default_angle_df_de(poly, d_f, de, handedness, steps, a_max, eps, verbose, context_eff);
 
 // Solve default snub parameters with a tiered strategy.
 // Regular -> family representative -> bounded heuristic.
 // Return tuple `[df, angle, c, tier]`.
-function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1) =
+function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1, context=undef) =
     let(
-        base = _ps_poly_base(poly),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        base = _ps_poly_base(poly, context_eff),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -1428,7 +1431,7 @@ function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1) =
         poly0 = base[5],
         is_reg = _ps_is_regular_base(poly),
         cls = is_reg ? undef : poly_classify(poly, 1),
-        cmap = _ps_cantellate_df_map(poly, steps=6),
+        cmap = _ps_cantellate_df_map(poly, steps=6, context=context_eff),
         df_mid = cmap[0],
         df_max_eff = cmap[1],
         ff = is_reg ? 1 : len(cls[0]),
@@ -1447,7 +1450,7 @@ function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1) =
         edge_reps = (!is_reg && len(edge_reps_all) > 48)
             ? [for (i = [0:1:47]) edge_reps_all[i]]
             : edge_reps_all,
-        reg_best = is_reg ? _ps_snub_default_params_full(poly, handedness, c_steps=reg_c_steps, a_steps=reg_a_steps, c_max=0.15, a_max=25, eps=eps, base=base, edge_reps=edge_reps_all, verbose=verbose) : undef,
+        reg_best = is_reg ? _ps_snub_default_params_full(poly, handedness, c_steps=reg_c_steps, a_steps=reg_a_steps, c_max=0.15, a_max=25, eps=eps, base=base, edge_reps=edge_reps_all, verbose=verbose, context=context_eff) : undef,
         c_vals = is_reg ? [] : [for (i = [1:1:c_steps]) c_max * i / (c_steps + 1)],
         angs = is_reg ? [] : [for (i = [0:1:a_steps]) a_max * i / a_steps],
         cands = is_reg ? [] : [
@@ -1512,9 +1515,10 @@ function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1) =
 
 // Solve for a c/angle pair by minimizing representative-edge snub uniformity.
 // This avoids full-poly rebuilds in the default path.
-function _ps_snub_default_params_full(poly, handedness=1, c_steps=10, a_steps=12, c_max=0.2, a_max=30, eps=1e-9, base=undef, edge_reps=undef, verbose=1) =
+function _ps_snub_default_params_full(poly, handedness=1, c_steps=10, a_steps=12, c_max=0.2, a_max=30, eps=1e-9, base=undef, edge_reps=undef, verbose=1, context=undef) =
     let(
-        base0 = is_undef(base) ? _ps_poly_base(poly) : base,
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        base0 = is_undef(base) ? _ps_poly_base(poly, context_eff) : base,
         verts0 = base0[0],
         faces0 = base0[1],
         edges = base0[2],
@@ -1523,7 +1527,7 @@ function _ps_snub_default_params_full(poly, handedness=1, c_steps=10, a_steps=12
         poly0 = base0[5],
         cls = is_undef(edge_reps) ? poly_classify(poly, 1) : undef,
         edge_reps_eff = is_undef(edge_reps) ? [for (f = cls[1]) f[1][0]] : edge_reps,
-        map = _ps_cantellate_df_map(poly, steps=6),
+        map = _ps_cantellate_df_map(poly, steps=6, context=context_eff),
         df_mid = map[0],
         df_max_eff = map[1],
         // Coarse seed
@@ -1642,9 +1646,10 @@ function poly_snub(
     verbose=1
 ) =
     let(
+        context = _ps_transform_context(poly),
         _ = assert(poly_valid(poly, "star_ok"), "snub: requires manifold poly (star_ok)"),
         auto_params = (is_undef(c) && is_undef(df) && is_undef(angle) && is_undef(de))
-            ? _ps_snub_default_params(poly, handedness, 1e-9, verbose)
+            ? _ps_snub_default_params(poly, handedness, 1e-9, verbose, context)
             : undef,
         auto_rows = is_undef(auto_params) ? [] : _ps_snub_profile_rows(auto_params[0], auto_params[1], auto_params[2], (len(auto_params) > 4) ? auto_params[4] : undef),
         profile_rows = is_undef(profile) ? auto_rows : concat(auto_rows, profile),
@@ -1654,7 +1659,7 @@ function poly_snub(
             : 0,
         _pf = (!verbose || len(profile_rows) == 0) ? 0
             : echo(str("snub: profile face_rows=", ps_profile_count_kind(profile_rows, "face"), " vert_rows=", ps_profile_count_kind(profile_rows, "vert"))),
-        cmap = _ps_cantellate_df_map(poly, steps=6),
+        cmap = _ps_cantellate_df_map(poly, steps=6, context=context),
         df_mid = cmap[0],
         df_max_eff = cmap[1],
         df_base = !is_undef(df)
@@ -1675,16 +1680,16 @@ function poly_snub(
                     // Keep the fast scalar paths unless de is explicitly provided.
                     // When de is explicit, solve against [df,de] so angle matches built geometry.
                     : (!is_undef(de)
-                        ? _ps_snub_default_angle_df_de(poly, df_base, de_base, handedness, verbose=verbose)
+                        ? _ps_snub_default_angle_df_de(poly, df_base, de_base, handedness, verbose=verbose, context=context)
                         : (!is_undef(c)
-                            ? _ps_snub_default_angle_c(poly, c, df_base, handedness, verbose=verbose)
-                            : _ps_snub_default_angle_df_de(poly, df_base, df_base, handedness, verbose=verbose))),
+                            ? _ps_snub_default_angle_c(poly, c, df_base, handedness, verbose=verbose, context=context)
+                            : _ps_snub_default_angle_df_de(poly, df_base, df_base, handedness, verbose=verbose, context=context))),
                 _ = verbose ? echo(str("snub: angle unspecified, default=", a, " (df=", df_base, ", de=", de_base, is_undef(c) ? ")" : str(", c=", c, ")"))) : 0
               ) a
             : angle
     )
     let(
-        base = _ps_poly_base(poly),
+        base = _ps_poly_base(poly, context),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -1784,7 +1789,13 @@ function poly_snub(
         ],
         vert_cycles = [
             for (vi = [0:1:len(verts0)-1])
-                let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)))
+                let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(
+                    poly0,
+                    vi,
+                    edges,
+                    edge_faces,
+                    _ps_transform_context_enriched(context)
+                )))
                 [
                     for (fi = fc)
                         let(pos = _ps_index_of(faces0[fi], vi))
