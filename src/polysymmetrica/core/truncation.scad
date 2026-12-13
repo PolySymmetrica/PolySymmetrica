@@ -824,15 +824,16 @@ function _ps_face_offset_pts(verts0, faces0, face_n, df) =
             ]
     ];
 
-function _ps_cantellate_df_map(poly, df_max=undef, steps=16, family_edge_idx=0) =
+function _ps_cantellate_df_map(poly, df_max=undef, steps=16, family_edge_idx=0, context=undef) =
     let(
-        verts = poly_verts(poly),
-        edges = _ps_edges_from_faces(poly_faces(poly)),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        verts = _ps_transform_context_verts(context_eff),
+        edges = _ps_transform_context_edges(context_eff),
         e0 = edges[0],
         edge_len = norm(verts[e0[1]] - verts[e0[0]]),
         ir = edge_len / poly_e_over_ir(poly),
         df_max_eff = is_undef(df_max) ? (2 * ir) : df_max,
-        df_mid = solve_cantellate_square_df(poly, 0, df_max_eff, steps, family_edge_idx)
+        df_mid = solve_cantellate_square_df(poly, 0, df_max_eff, steps, family_edge_idx, context=context_eff)
     )
     [df_mid, df_max_eff, ir];
 
@@ -841,9 +842,9 @@ function _ps_cantellate_df_from_c_linear(c, df_mid, df_max_eff) =
         ? (2 * c * df_mid)
         : (df_mid + (c - 0.5) * 2 * (df_max_eff - df_mid));
 
-function _ps_cantellate_df_from_c(poly, c, df_max=undef, steps=16, family_edge_idx=0) =
+function _ps_cantellate_df_from_c(poly, c, df_max=undef, steps=16, family_edge_idx=0, context=undef) =
     let(
-        map = _ps_cantellate_df_map(poly, df_max, steps, family_edge_idx),
+        map = _ps_cantellate_df_map(poly, df_max, steps, family_edge_idx, context),
         df_mid = map[0],
         df_max_eff = map[1]
     )
@@ -890,13 +891,41 @@ function poly_cantellate(
     len_eps = 1e-6,
     cleanup_eps=1e-8
 ) =
+    _ps_poly_cantellate(
+        poly,
+        df,
+        c,
+        df_max,
+        steps,
+        family_edge_idx,
+        profile,
+        cleanup,
+        eps,
+        len_eps,
+        cleanup_eps
+    );
+
+function _ps_poly_cantellate(
+    poly,
+    df=undef,
+    c=undef,
+    df_max=undef,
+    steps=16,
+    family_edge_idx=0,
+    profile=undef,
+    cleanup=false,
+    eps = 1e-8,
+    len_eps = 1e-6,
+    cleanup_eps=1e-8,
+    context=undef
+) =
     let(
         rows = is_undef(profile) ? [] : profile,
         _pwarn = _ps_override_warn_unsupported(rows, "poly_cantellate", [["face", ["df", "c"]]])
     )
     let(
-        context = _ps_transform_context(poly),
-        base = _ps_poly_base(poly, context),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        base = _ps_poly_base(poly, context_eff),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -916,7 +945,7 @@ function poly_cantellate(
         face_c_by_idx = is_undef(params_compiled) ? undef : params_compiled[1],
         has_c_overrides = !is_undef(face_c_by_idx) && (len([for (x = face_c_by_idx) if (!is_undef(x)) 1]) > 0),
         need_c_map = is_undef(df) || !is_undef(c) || has_c_overrides,
-        cmap = need_c_map ? _ps_cantellate_df_map(poly, df_max, steps, family_edge_idx) : undef,
+        cmap = need_c_map ? _ps_cantellate_df_map(poly, df_max, steps, family_edge_idx, context_eff) : undef,
         df_mid = is_undef(cmap) ? undef : cmap[0],
         df_max_eff = is_undef(cmap) ? undef : cmap[1],
         df_by_face = [
@@ -976,7 +1005,7 @@ function poly_cantellate(
                     vi,
                     edges,
                     edge_faces,
-                    _ps_transform_context_enriched(context)
+                    _ps_transform_context_enriched(context_eff)
                 )))
                 [
                     for (fi = fc)
@@ -1021,11 +1050,12 @@ function _ps_face_edge_spread(verts, face) =
 //   steps = number of search steps
 //   family_edge_idx = representative edge-family index
 //   eps = comparison tolerance
-function solve_cantellate_square_df(poly, df_min, df_max, steps=40, family_edge_idx=0, eps=1e-9) =
+function solve_cantellate_square_df(poly, df_min, df_max, steps=40, family_edge_idx=0, eps=1e-9, context=undef) =
     let(
-        faces0 = ps_orient_all_faces_outward(poly_verts(poly), poly_faces(poly)),
-        edges0 = _ps_edges_from_faces(faces0),
-        edge_faces0 = ps_edge_faces_table(faces0, edges0),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        faces0 = _ps_transform_context_faces(context_eff),
+        edges0 = _ps_transform_context_edges(context_eff),
+        edge_faces0 = _ps_transform_context_edge_faces(context_eff),
         fpair = edge_faces0[family_edge_idx],
         key = (len(fpair) == 2) ? ((len(faces0[fpair[0]]) <= len(faces0[fpair[1]]))
             ? [len(faces0[fpair[0]]), len(faces0[fpair[1]])]
@@ -1044,7 +1074,7 @@ function solve_cantellate_square_df(poly, df_min, df_max, steps=40, family_edge_
         cands = [
             for (df = df_vals)
                 let(
-                    q = poly_cantellate(poly, df),
+                    q = _ps_poly_cantellate(poly, df=df, context=context_eff),
                     faces_q = poly_faces(q),
                     face_count = len(faces0),
                     errs = [for (ei = family_edges) _ps_face_edge_spread(poly_verts(q), faces_q[face_count + ei])],
@@ -1090,8 +1120,11 @@ function poly_cantellate_norm(
     len_eps=1e-6,
     cleanup_eps=1e-8
 ) =
-    let(df = _ps_cantellate_df_from_c(poly, c, df_max, steps, family_edge_idx))
-    poly_cantellate(
+    let(
+        context = _ps_transform_context(poly),
+        df = _ps_cantellate_df_from_c(poly, c, df_max, steps, family_edge_idx, context)
+    )
+    _ps_poly_cantellate(
         poly,
         df = df,
         c = undef,
@@ -1102,7 +1135,8 @@ function poly_cantellate_norm(
         cleanup = cleanup,
         eps = eps,
         len_eps = len_eps,
-        cleanup_eps = cleanup_eps
+        cleanup_eps = cleanup_eps,
+        context = context
     );
 
 // --- Snub helpers ---
