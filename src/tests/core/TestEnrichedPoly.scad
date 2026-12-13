@@ -111,6 +111,20 @@ module test_enriched_poly_crossing_fixture__compound_6_2() {
     }
 }
 
+module test_enriched_poly_crossing_fixture__small_collinear_face() {
+    s = 1e-5;
+    verts = [
+        [0, 0, 0], [s, 0, 0], [2 * s, 0, 0], [2 * s, 0, s], [0, 0, s],
+        [0.5 * s, -s, 0.25 * s], [1.5 * s, s, 0.25 * s], [s, -s, 0.75 * s]
+    ];
+    faces = [[0, 1, 2, 3, 4], [5, 6, 7]];
+    p = _ps_poly_object(verts, faces, 1);
+    enriched = _ps_enriched_poly(p);
+    events = _ps_enriched_poly_crossing_events(enriched, [0], 1e-8);
+
+    assert(len(events) > 0, "small collinear face retains foreign crossing events");
+}
+
 module test_enriched_poly_record_named_fact_fields() {
     source = tetrahedron();
     edges = [[0, 1], [1, 2]];
@@ -153,6 +167,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();
     test_enriched_poly_crossing_fixture__compound_6_2();
+    test_enriched_poly_crossing_fixture__small_collinear_face();
 }
 
 run_TestEnrichedPoly();

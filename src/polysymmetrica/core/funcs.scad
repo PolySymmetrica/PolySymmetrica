@@ -1642,6 +1642,51 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
     )
     v_norm(n_aligned);
 
+// Function: _ps_any_perp()
+// Usage:
+//   result = _ps_any_perp(n);
+// Description:
+//   Pick a stable axis perpendicular to a normal for degenerate local face frames.
+//   .
+//   - Returns: unit vector perpendicular to `n`
+// Arguments:
+//   n = unit normal
+function _ps_any_perp(n) =
+    abs(n[0]) < 0.9
+        ? v_norm(v_cross(n, [1, 0, 0]))
+        : v_norm(v_cross(n, [0, 1, 0]));
+
+// Function: ps_face_frame()
+// Usage:
+//   result = ps_face_frame(verts, f, eps);
+// Description:
+//   Build the canonical placement frame for an indexed face.
+//   .
+//   - Returns: placement-frame object with the face centroid and orthonormal axes
+//   .
+//   - Limitations/Gotchas: `eps` controls both the best-fit normal degeneracy and
+//     the projected X-axis fallback; use the placement tolerance for small faces.
+// Arguments:
+//   verts = 3D vertex list
+//   f = face index loop
+//   eps = placement-frame degeneracy tolerance
+function ps_face_frame(verts, f, eps=1e-12) =
+    let(
+        center = ps_face_centroid(verts, f),
+        ez = ps_face_frame_normal(verts, f, eps),
+        ex_raw = verts[f[0]] - center,
+        ex_proj = ex_raw - ez * v_dot(ex_raw, ez),
+        fallback_raw = verts[f[1]] - verts[f[0]],
+        fallback_proj = fallback_raw - ez * v_dot(fallback_raw, ez),
+        ex = norm(ex_proj) > eps
+            ? v_norm(ex_proj)
+            : norm(fallback_proj) > eps
+            ? v_norm(fallback_proj)
+            : _ps_any_perp(ez),
+        ey = v_cross(ez, ex)
+    )
+    ps_placement_frame(center, ex, ey, ez);
+
 function _ps_face_area_projected_term(a, b, axis) =
     (axis == 0) ? (a[1] * b[2] - b[1] * a[2]) :
     (axis == 1) ? (a[2] * b[0] - b[2] * a[0]) :

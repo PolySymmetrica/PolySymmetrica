@@ -193,46 +193,6 @@ function _ps_vertex_site_neighbors_idx(edges, vi) =
             else if (e[1] == vi) e[0]
     ];
 
-// Function: _ps_any_perp()
-// Usage:
-//   result = _ps_any_perp(n);
-// Description:
-//   Pick a stable axis perpendicular to a normal for degenerate local face frames.
-//   .
-//   - Returns: unit vector perpendicular to `n`
-// Arguments:
-//   n = unit normal
-function _ps_any_perp(n) =
-    abs(n[0]) < 0.9
-        ? v_norm(v_cross(n, [1, 0, 0]))
-        : v_norm(v_cross(n, [0, 1, 0]));
-
-// Function: _ps_local_face_ex()
-// Usage:
-//   result = _ps_local_face_ex(verts_local, f, center, ez, eps);
-// Description:
-//   Build a projected local face-frame X axis from target-local poly vertices.
-//   .
-//   - Returns: unit X axis in target-local coordinates
-// Arguments:
-//   verts_local = poly vertices in target-local coordinates
-//   f = face index loop
-//   center = face center
-//   ez = face normal
-//   eps = degeneracy tolerance
-function _ps_local_face_ex(verts_local, f, center, ez, eps=1e-12) =
-    let(
-        ex_raw = verts_local[f[0]] - center,
-        ex_proj = ex_raw - ez * v_dot(ex_raw, ez),
-        ex_fallback_raw = verts_local[f[1]] - verts_local[f[0]],
-        ex_fallback = ex_fallback_raw - ez * v_dot(ex_fallback_raw, ez)
-    )
-    norm(ex_proj) > eps
-        ? v_norm(ex_proj)
-        : norm(ex_fallback) > eps
-        ? v_norm(ex_fallback)
-        : _ps_any_perp(ez);
-
 // Function: _ps_face_site_from_local_poly()
 // Usage:
 //   result = _ps_face_site_from_local_poly(face_idx, faces, verts_local, poly_center_local_parent, eps, face_component_ids);
@@ -258,10 +218,11 @@ function _ps_face_site_from_local_poly(
 ) =
     let(
         f = faces[face_idx],
-        center = ps_face_centroid(verts_local, f),
-        ez = ps_face_frame_normal(verts_local, f, eps),
-        ex = _ps_local_face_ex(verts_local, f, center, ez, eps),
-        ey = v_cross(ez, ex),
+        face_frame = ps_face_frame(verts_local, f, eps),
+        center = ps_placement_frame_center(face_frame),
+        ez = ps_placement_frame_ez(face_frame),
+        ex = ps_placement_frame_ex(face_frame),
+        ey = ps_placement_frame_ey(face_frame),
         edge_lens = [
             for (k = [0:1:len(f)-1])
                 norm(verts_local[f[(k + 1) % len(f)]] - verts_local[f[k]])
@@ -299,7 +260,7 @@ function _ps_face_site_from_local_poly(
         face_n = [for (face = faces) ps_face_frame_normal(verts_local, face, eps)],
         face_neighbors_idx = _ps_face_site_neighbors_idx(f, face_idx, faces, edges, edge_faces),
         face_dihedrals = _ps_face_site_dihedrals(f, face_idx, faces, edges, edge_faces, face_n),
-        frame = ps_placement_frame(center, ex, ey, ez),
+        frame = face_frame,
         face_local_context = ps_face_local_context(
             face_pts3d_local,
             face_pts2d,

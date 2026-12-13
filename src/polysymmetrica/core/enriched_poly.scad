@@ -45,14 +45,11 @@ function _ps_enriched_poly_face_facts(verts, faces, component_ids, eps, normal_e
         for (fi = [0:1:len(faces)-1])
             let(
                 f = faces[fi],
-                center = ps_face_centroid(verts, f),
-                normal = ps_face_frame_normal(verts, f, normal_eps),
-                ex_raw = verts[f[0]] - center,
-                ex_proj = ex_raw - normal * v_dot(ex_raw, normal),
-                fallback_raw = verts[f[1]] - verts[f[0]],
-                fallback_proj = fallback_raw - normal * v_dot(fallback_raw, normal),
-                ex = norm(ex_proj) > normal_eps ? v_norm(ex_proj) : v_norm(fallback_proj),
-                ey = v_cross(normal, ex)
+                frame = ps_face_frame(verts, f, normal_eps),
+                center = ps_placement_frame_center(frame),
+                normal = ps_placement_frame_ez(frame),
+                ex = ps_placement_frame_ex(frame),
+                ey = ps_placement_frame_ey(frame)
             )
             object(
                 face_idx=fi,

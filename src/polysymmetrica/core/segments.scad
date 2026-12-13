@@ -1468,7 +1468,8 @@ function _ps_seg_cut_entries_dedupe(entries, eps=1e-8, i=0, acc=[]) =
 //   enriched = enriched-poly snapshot
 //   target_face_idxs = optional target face index filter
 //   eps = geometric tolerance
-function _ps_enriched_poly_crossing_events(enriched, target_face_idxs=undef, eps=1e-8) =
+//   frame_eps = placement-frame degeneracy tolerance
+function _ps_enriched_poly_crossing_events(enriched, target_face_idxs=undef, eps=1e-8, frame_eps=1e-12) =
     let(
         verts = _ps_enriched_poly_verts(enriched),
         faces = _ps_enriched_poly_faces(enriched),
@@ -1479,14 +1480,11 @@ function _ps_enriched_poly_crossing_events(enriched, target_face_idxs=undef, eps
             if (is_undef(target_face_idxs) || _ps_list_contains(target_face_idxs, fi))
             let(
                 f = faces[fi],
-                center = ps_face_centroid(verts, f),
-                ez = ps_face_frame_normal(verts, f, eps),
-                ex_raw = verts[f[0]] - center,
-                ex_proj = ex_raw - ez * v_dot(ex_raw, ez),
-                fallback_raw = verts[f[1]] - verts[f[0]],
-                fallback_proj = fallback_raw - ez * v_dot(fallback_raw, ez),
-                ex = norm(ex_proj) > eps ? v_norm(ex_proj) : v_norm(fallback_proj),
-                ey = v_cross(ez, ex),
+                frame = ps_face_frame(verts, f, frame_eps),
+                center = ps_placement_frame_center(frame),
+                ex = ps_placement_frame_ex(frame),
+                ey = ps_placement_frame_ey(frame),
+                ez = ps_placement_frame_ez(frame),
                 verts_local = [
                     for (p = verts)
                         let(d = p - center)
