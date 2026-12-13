@@ -1195,13 +1195,18 @@ module test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates
     }
 }
 
-module test_ps_face_seam_segment_sites__6_2_cap_records_component_crossings_as_foreign() {
+module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_from_foreign() {
     p = poly_prism(6, p = 2);
 
     assert_list_eq(
         [for (i = [0:1]) poly_faces(p)[i]],
         [[0, 2, 4], [1, 3, 5]],
         "6/2 prism cap cycles should remain separate source components"
+    );
+    assert_list_eq(
+        poly_face_component_ids(p),
+        [0, 1, 0, 1, 0, 0, 0, 1, 1, 1],
+        "6/2 prism face component ids"
     );
 
     place_on_faces(p) {
@@ -1215,9 +1220,10 @@ module test_ps_face_seam_segment_sites__6_2_cap_records_component_crossings_as_f
                 $ps_poly_verts_local,
                 $ps_face_neighbors_idx,
                 $ps_face_dihedrals,
-                $ps_poly_center_local
+                $ps_poly_center_local,
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
             );
-            records = ps_face_foreign_intrusion_records(
+            cuts = ps_face_geom_cut_entries(
                 $ps_face_pts2d,
                 $ps_face_idx,
                 $ps_poly_faces_idx,
@@ -1225,27 +1231,48 @@ module test_ps_face_seam_segment_sites__6_2_cap_records_component_crossings_as_f
                 EPS,
                 true
             );
+            records = ps_face_foreign_intrusion_records(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                EPS,
+                true,
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+            );
             sites = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", true, true);
+            proxy_sites = ps_face_foreign_proxy_replay_sites(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_target_local_poly_context,
+                EPS,
+                true
+            );
+            proxy_groups = ps_face_foreign_proxy_volume_groups(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_target_local_poly_context,
+                EPS,
+                true
+            );
             foreign_sites = [for (site = sites) if (ps_seam_site_source(site) == "foreign") site];
             support_sites = [for (site = foreign_sites) if (ps_seam_site_is_support_candidate(site)) site];
 
             assert_list_eq(
-                [for (record = records) ps_intrusion_foreign_idx(record)],
+                [for (cut = cuts) cut[1]],
                 expected_foreign,
                 str("6/2 cap ", $ps_face_idx, " foreign crossing faces")
             );
             assert_list_eq(
-                [for (record = records) ps_intrusion_confidence(record)],
-                ["exact", "exact", "exact"],
-                str("6/2 cap ", $ps_face_idx, " crossing confidence")
+                [for (record = records) ps_intrusion_foreign_idx(record)],
+                [],
+                str("6/2 cap ", $ps_face_idx, " component crossings are not foreign")
             );
-            assert_int_eq(len(sites), 6, str("6/2 cap ", $ps_face_idx, " seam site count"));
-            assert_int_eq(len(foreign_sites), 3, str("6/2 cap ", $ps_face_idx, " foreign seam count"));
-            assert_int_eq(len(support_sites), 3, str("6/2 cap ", $ps_face_idx, " foreign support count"));
-            for (site = support_sites) {
-                assert(ps_seam_site_support_kind(site) == "foreign_simple_face_cut", "6/2 crossing support kind");
-                assert(ps_seam_site_support_reason(site) == "simple_face_cut", "6/2 crossing support reason");
-            }
+            assert_int_eq(len(sites), 3, str("6/2 cap ", $ps_face_idx, " seam site count"));
+            assert_int_eq(len(foreign_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign seam count"));
+            assert_int_eq(len(support_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign support count"));
+            assert_int_eq(len(proxy_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign proxy site count"));
+            assert_int_eq(len(proxy_groups), 0, str("6/2 cap ", $ps_face_idx, " foreign proxy group count"));
         }
     }
 }
@@ -1493,7 +1520,7 @@ module run_TestSelfCrossing() {
     test_place_on_face_seam_segments__element_coords_exposes_frame_backed_edge_aliases();
     test_ps_face_seam_segment_sites__source_partial_spans_are_not_support_candidates();
     test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates();
-    test_ps_face_seam_segment_sites__6_2_cap_records_component_crossings_as_foreign();
+    test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_from_foreign();
     test_ps_face_seam_segment_sites__5_2_15_canonicalizes_current_face_side();
     test_place_on_face_foreign_face_replay_sites__7_3_15_triangle_exposes_context();
     test_place_on_face_foreign_proxy_sites__7_3_15_triangle_dispatches_face_child();

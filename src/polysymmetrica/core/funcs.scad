@@ -40,11 +40,23 @@ function poly_faces(poly)      = poly["faces"];
 //   poly = poly descriptor object
 function poly_e_over_ir(poly)  = poly["e_over_ir"];
 
-function _ps_poly_object(verts, faces, e_over_ir) =
+// Function: poly_face_component_ids()
+// Usage:
+//   result = poly_face_component_ids(poly);
+// Description:
+//   Return optional source-component ids aligned with the descriptor faces.
+//   .
+//   - Returns: face component ids, or `undef` when the descriptor has no source component metadata.
+// Arguments:
+//   poly = poly descriptor object
+function poly_face_component_ids(poly) = poly["face_component_ids"];
+
+function _ps_poly_object(verts, faces, e_over_ir, face_component_ids=undef) =
     object(
         verts=verts,
         faces=faces,
         e_over_ir=e_over_ir,
+        face_component_ids=face_component_ids,
         edges=function(this) _ps_edges_from_faces(this["faces"])
     );
 
@@ -74,7 +86,7 @@ function ps_clamp(x, lo, hi) = min(max(x, lo), hi);
 
 // Function: poly_make()
 // Usage:
-//   result = poly_make(verts, faces, e_over_ir);
+//   result = poly_make(verts, faces, e_over_ir, face_component_ids);
 // Description:
 //   Build a normalized poly descriptor from vertices and faces.
 //   .
@@ -85,12 +97,18 @@ function ps_clamp(x, lo, hi) = min(max(x, lo), hi);
 //   verts = 3D vertex list
 //   faces = face index loops
 //   e_over_ir = optional scale ratio
-function poly_make(verts, faces, e_over_ir=undef) =
+//   face_component_ids = optional source-component id per face
+function poly_make(verts, faces, e_over_ir=undef, face_component_ids=undef) =
     let(
         // Validation
         _0 = assert(len(verts) >= 3, "Polyhedron must have at least 3 vertices"),
         _1 = assert(len(faces) >= 1, "Polyhedron must have at least 1 face"),
         _2 = assert(ps_faces_valid(verts, faces), "Invalid face indices"),
+        _component_ok = assert(
+            is_undef(face_component_ids)
+                || (is_list(face_component_ids) && len(face_component_ids) == len(faces)),
+            "face_component_ids must be undef or one id per face"
+        ),
 
         // Auto-compute if not provided
         edges = _ps_edges_from_faces(faces),
@@ -116,7 +134,7 @@ function poly_make(verts, faces, e_over_ir=undef) =
         
         _5 = assert(computed_e_over_ir > 0, "e_over_ir must be positive")
     )
-    _ps_poly_object(verts_centered, faces, computed_e_over_ir);
+    _ps_poly_object(verts_centered, faces, computed_e_over_ir, face_component_ids);
 
 // Function: poly_fix_winding()
 // Usage:
@@ -135,7 +153,7 @@ function poly_fix_winding(poly) =
         faces = poly_faces(poly),
         fixed = _ps_fix_winding_all(faces)
     )
-    _ps_poly_object(verts, fixed, poly_e_over_ir(poly));
+    _ps_poly_object(verts, fixed, poly_e_over_ir(poly), poly_face_component_ids(poly));
 
 ///////////////////////////////////////
 // ---- Basic validation helpers ----
@@ -2008,7 +2026,7 @@ module ps_placement_frame_describe(frame, detail=0, kvpair_to_str=undef, field_s
 
 // Function: ps_target_local_poly_context()
 // Usage:
-//   result = ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local);
+//   result = ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids);
 // Description:
 //   Build a target-local poly context record.
 //   .
@@ -2017,11 +2035,13 @@ module ps_placement_frame_describe(frame, detail=0, kvpair_to_str=undef, field_s
 //   poly_faces_idx = poly face index loops
 //   poly_verts_local = poly vertices in target-local coordinates
 //   poly_center_local = optional poly center in target-local coordinates
-function ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local=undef) =
+//   face_component_ids = optional source-component id per face
+function ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local=undef, face_component_ids=undef) =
     object(
         faces_idx=poly_faces_idx,
         verts_local=poly_verts_local,
-        center_local=is_undef(poly_center_local) ? [0, 0, 0] : poly_center_local
+        center_local=is_undef(poly_center_local) ? [0, 0, 0] : poly_center_local,
+        face_component_ids=face_component_ids
     );
 
 // Function: ps_target_local_poly_context_faces_idx()
@@ -2056,6 +2076,15 @@ function ps_target_local_poly_context_verts_local(ctx) = ctx["verts_local"];
 // Arguments:
 //   ctx = target-local poly context
 function ps_target_local_poly_context_center_local(ctx) = ctx["center_local"];
+
+// Function: ps_target_local_poly_context_face_component_ids()
+// Usage:
+//   result = ps_target_local_poly_context_face_component_ids(ctx);
+// Description:
+//   Get optional source-component ids aligned with the context face list.
+// Arguments:
+//   ctx = target-local poly context
+function ps_target_local_poly_context_face_component_ids(ctx) = ctx["face_component_ids"];
 
 // Function: ps_target_local_poly_context_describe_str()
 // Usage:
@@ -2103,7 +2132,7 @@ module ps_target_local_poly_context_describe(ctx, detail=0, kvpair_to_str=undef,
 
 // Function: ps_face_local_context()
 // Usage:
-//   result = ps_face_local_context(face_pts3d_local, face_pts2d, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, poly_center_local);
+//   result = ps_face_local_context(face_pts3d_local, face_pts2d, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, poly_center_local, face_component_ids);
 // Description:
 //   Build a face-local context record for nested face operations.
 //   .
@@ -2117,6 +2146,7 @@ module ps_target_local_poly_context_describe(ctx, detail=0, kvpair_to_str=undef,
 //   face_neighbors_idx = optional adjacent face ids
 //   face_dihedrals = optional edge dihedrals
 //   poly_center_local = optional poly center in target-local coordinates
+//   face_component_ids = optional source-component id per face
 function ps_face_local_context(
     face_pts3d_local,
     face_pts2d,
@@ -2125,13 +2155,14 @@ function ps_face_local_context(
     poly_verts_local,
     face_neighbors_idx=undef,
     face_dihedrals=undef,
-    poly_center_local=undef
+    poly_center_local=undef,
+    face_component_ids=undef
 ) =
     object(
         pts3d_local=face_pts3d_local,
         pts2d=face_pts2d,
         idx=face_idx,
-        target_local_poly_context=ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local),
+        target_local_poly_context=ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids),
         neighbors_idx=face_neighbors_idx,
         dihedrals=face_dihedrals
     );

@@ -1497,13 +1497,13 @@ function ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_ver
 
 // Function: ps_face_foreign_intrusion_records()
 // Usage:
-//   result = ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent);
+//   result = ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids);
 // Description:
 //   Derive exact foreign intrusion records for the current face plane.
 //   .
 //   - Returns: `[[record_kind, target_face_idx, foreign_kind, foreign_idx, seg2d_local, cut_dihed, confidence], ...]`
 //   .
-//   - Limitations/Gotchas: currently only reports exact foreign face-plane crossings; clearance/envelope candidates belong to a later API layer
+//   - Limitations/Gotchas: currently only reports exact foreign face-plane crossings; crossings between disconnected indexed face components are geometric cuts but are not foreign intrusion records
 // Arguments:
 //   face_pts2d = target face loop
 //   face_idx = target face index
@@ -1511,10 +1511,23 @@ function ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_ver
 //   poly_verts_local = full poly in target face-local coordinates
 //   eps = tolerance
 //   filter_parent = drop cuts that coincide with parent edges
-function ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true) =
+//   face_component_ids = optional source-component id per face
+function ps_face_foreign_intrusion_records(
+    face_pts2d,
+    face_idx,
+    poly_faces_idx,
+    poly_verts_local,
+    eps=1e-8,
+    filter_parent=true,
+    face_component_ids=undef
+) =
+    let(
+        target_component = is_undef(face_component_ids) ? undef : face_component_ids[face_idx]
+    )
     [
         for (e = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent))
-            _ps_intrusion_record("face_plane_cut", face_idx, "face", e[1], e[0], e[2], "exact")
+            if (is_undef(face_component_ids) || face_component_ids[e[1]] == target_component)
+                _ps_intrusion_record("face_plane_cut", face_idx, "face", e[1], e[0], e[2], "exact")
     ];
 
 // Function: ps_face_geom_cut_segments()
@@ -1853,7 +1866,15 @@ module place_on_face_foreign_intrusions(eps=1e-8, filter_parent=true) {
     assert(!is_undef($ps_poly_faces_idx), "place_on_face_foreign_intrusions: requires place_on_faces context ($ps_poly_faces_idx)");
     assert(!is_undef($ps_poly_verts_local), "place_on_face_foreign_intrusions: requires place_on_faces context ($ps_poly_verts_local)");
 
-    records = ps_face_foreign_intrusion_records($ps_face_pts2d, $ps_face_idx, $ps_poly_faces_idx, $ps_poly_verts_local, eps, filter_parent);
+    records = ps_face_foreign_intrusion_records(
+        $ps_face_pts2d,
+        $ps_face_idx,
+        $ps_poly_faces_idx,
+        $ps_poly_verts_local,
+        eps,
+        filter_parent,
+        ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+    );
     for (ii = [0:1:len(records)-1]) {
         record = records[ii];
         $ps_intrusion_idx = ii;
@@ -2028,6 +2049,9 @@ function _ps_face_seam_segment_sites_from_context(
         face_neighbors_idx = ps_face_local_context_neighbors_idx(face_ctx),
         face_dihedrals = ps_face_local_context_dihedrals(face_ctx),
         poly_center_local = ps_face_local_context_poly_center_local(face_ctx),
+        face_component_ids = ps_target_local_poly_context_face_component_ids(
+            ps_face_local_context_target_local_poly_context(face_ctx)
+        ),
         boundary_sites = include_boundary
             ? _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps)
             : [],
@@ -2058,7 +2082,7 @@ function _ps_face_seam_segment_sites_from_context(
                 )
         ],
         foreign_records = include_foreign
-            ? ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent)
+            ? ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids)
             : [],
         foreign_out = [
             for (fi = [0:1:len(foreign_records)-1])
