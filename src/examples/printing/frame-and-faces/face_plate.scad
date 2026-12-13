@@ -134,7 +134,7 @@ module _face_plate_seam_support_bar(support_t, top_z, extend, eps) {
 
 // Module: face_seam_supports()
 // Usage:
-//   face_seam_supports(support_t, top_z, extend, mode, eps, boundary_kind, include_boundary, include_foreign, filter_parent, foreign_indices, support_only);
+//   face_seam_supports(support_t, top_z, extend, mode, eps, boundary_kind, include_boundary, include_foreign, filter_parent, foreign_indices, support_only, include_crossings);
 // Description:
 //   Emit printable support bars on classified face seam candidates.
 //   .
@@ -152,6 +152,7 @@ module _face_plate_seam_support_bar(support_t, top_z, extend, eps) {
 //   filter_parent = seam candidate controls
 //   foreign_indices = seam candidate controls
 //   support_only = seam candidate controls
+//   include_crossings = include cross-component geometric seams
 module face_seam_supports(
     support_t = FACE_PLATE_SEAM_SUPPORT_T,
     top_z = undef,
@@ -162,7 +163,8 @@ module face_seam_supports(
     include_foreign = true,
     filter_parent = true,
     foreign_indices = undef,
-    support_only = true
+    support_only = true,
+    include_crossings = true
 ) {
     assert(support_t > 0, "face_seam_supports: support_t must be > 0");
 //    assert(extend >= 0, "face_seam_supports: extend must be >= 0");
@@ -177,7 +179,8 @@ module face_seam_supports(
         include_foreign = include_foreign,
         filter_parent = filter_parent,
         foreign_indices = foreign_indices,
-        support_only = support_only
+        support_only = support_only,
+        include_crossings = include_crossings
     ) {
         if ($ps_seam_len > eps)
             _face_plate_seam_support_bar(support_t, top_z_eff, extend, eps);

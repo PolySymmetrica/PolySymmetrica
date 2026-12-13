@@ -749,7 +749,7 @@ function ps_seam_site_segment2d_local(site) = site["segment2d_local"];
 // Description:
 //   Get seam source family.
 //   .
-//   - Returns: `"boundary"` or `"foreign"`
+//   - Returns: `"boundary"`, `"foreign"`, or `"crossing"`
 // Arguments:
 //   site = seam segment site record
 function ps_seam_site_source(site) = site["source"];
@@ -769,9 +769,9 @@ function ps_seam_site_source_kind(site) = site["source_kind"];
 // Usage:
 //   result = ps_seam_site_foreign_kind(site);
 // Description:
-//   Get foreign source kind for foreign-linked seams.
+//   Get source element kind for foreign- or crossing-linked seams.
 //   .
-//   - Returns: `"face"` for current exact cuts, or `undef`
+//   - Returns: `"face"` for foreign/crossing face cuts, or `undef`
 // Arguments:
 //   site = seam segment site record
 function ps_seam_site_foreign_kind(site) = site["foreign_kind"];
@@ -780,9 +780,9 @@ function ps_seam_site_foreign_kind(site) = site["foreign_kind"];
 // Usage:
 //   result = ps_seam_site_foreign_idx(site);
 // Description:
-//   Get foreign source index for foreign-linked seams.
+//   Get source face index for foreign- or crossing-linked seams.
 //   .
-//   - Returns: foreign face index, or `undef`
+//   - Returns: source face index, or `undef`
 // Arguments:
 //   site = seam segment site record
 function ps_seam_site_foreign_idx(site) = site["foreign_idx"];
@@ -815,7 +815,7 @@ function ps_seam_site_confidence(site) = site["confidence"];
 // Description:
 //   Get source record used to build the seam site.
 //   .
-//   - Returns: boundary span site or intrusion record
+//   - Returns: boundary span, intrusion, or geometric crossing record
 // Arguments:
 //   site = seam segment site record
 function ps_seam_site_record(site) = site["record"];
