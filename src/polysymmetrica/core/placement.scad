@@ -228,7 +228,7 @@ function _ps_local_face_ex(verts_local, f, center, ez, eps=1e-12) =
 
 // Function: _ps_face_site_from_local_poly()
 // Usage:
-//   result = _ps_face_site_from_local_poly(face_idx, faces, verts_local, poly_center_local_parent, eps);
+//   result = _ps_face_site_from_local_poly(face_idx, faces, verts_local, poly_center_local_parent, eps, face_component_ids);
 // Description:
 //   Build a canonical face placement site from vertices already in a local coordinate system.
 //   .
@@ -239,7 +239,15 @@ function _ps_local_face_ex(verts_local, f, center, ez, eps=1e-12) =
 //   verts_local = poly vertices in parent-local coordinates
 //   poly_center_local_parent = optional poly center in parent-local coords
 //   eps = degeneracy tolerance
-function _ps_face_site_from_local_poly(face_idx, faces, verts_local, poly_center_local_parent=undef, eps=1e-12) =
+//   face_component_ids = optional source-component id per face
+function _ps_face_site_from_local_poly(
+    face_idx,
+    faces,
+    verts_local,
+    poly_center_local_parent=undef,
+    eps=1e-12,
+    face_component_ids=undef
+) =
     let(
         f = faces[face_idx],
         center = ps_face_centroid(verts_local, f),
@@ -292,7 +300,8 @@ function _ps_face_site_from_local_poly(face_idx, faces, verts_local, poly_center
             poly_verts_local,
             face_neighbors_idx,
             face_dihedrals,
-            poly_center_local
+            poly_center_local,
+            face_component_ids
         )
     )
     object(
@@ -559,7 +568,15 @@ function _ps_face_foreign_face_replay_site(replay_idx, record, ctx, eps=1e-12) =
         ctx_faces_idx = ps_target_local_poly_context_faces_idx(ctx),
         ctx_verts_local = ps_target_local_poly_context_verts_local(ctx),
         ctx_center_local = ps_target_local_poly_context_center_local(ctx),
-        face_site = _ps_face_site_from_local_poly(foreign_face_idx, ctx_faces_idx, ctx_verts_local, ctx_center_local, eps),
+        face_component_ids = ps_target_local_poly_context_face_component_ids(ctx),
+        face_site = _ps_face_site_from_local_poly(
+            foreign_face_idx,
+            ctx_faces_idx,
+            ctx_verts_local,
+            ctx_center_local,
+            eps,
+            face_component_ids
+        ),
         face_site_faces_idx = ps_face_site_poly_faces_idx(face_site),
         frame = ps_face_site_frame(face_site)
     )

@@ -1277,6 +1277,40 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
     }
 }
 
+module test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context() {
+    p = poly_prism(10, p = 4);
+    expected_component_ids = poly_face_component_ids(p);
+
+    place_on_faces(p) {
+        if ($ps_face_idx == 4) {
+            sites = ps_face_foreign_face_replay_sites(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_target_local_poly_context,
+                EPS,
+                true
+            );
+
+            assert_int_eq(len(sites), 4, "10/4 side face replay count");
+            for (site = sites) {
+                foreign_idx = ps_replay_site_foreign_idx(site);
+                replay_face_site = ps_replay_site_face_site(site);
+                replay_ctx = ps_face_site_target_local_poly_context(replay_face_site);
+
+                assert(
+                    expected_component_ids[foreign_idx] == expected_component_ids[$ps_face_idx],
+                    str("10/4 replay should retain same-component foreign face: ", foreign_idx)
+                );
+                assert_list_eq(
+                    ps_target_local_poly_context_face_component_ids(replay_ctx),
+                    expected_component_ids,
+                    "10/4 replay face context should preserve component ids"
+                );
+            }
+        }
+    }
+}
+
 module test_ps_face_seam_segment_sites__5_2_15_canonicalizes_current_face_side() {
     place_on_faces(_test_penta_punch_poly()) {
         if ($ps_face_idx == 2 || $ps_face_idx == 9) {
@@ -1521,6 +1555,7 @@ module run_TestSelfCrossing() {
     test_ps_face_seam_segment_sites__source_partial_spans_are_not_support_candidates();
     test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates();
     test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_from_foreign();
+    test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context();
     test_ps_face_seam_segment_sites__5_2_15_canonicalizes_current_face_side();
     test_place_on_face_foreign_face_replay_sites__7_3_15_triangle_exposes_context();
     test_place_on_face_foreign_proxy_sites__7_3_15_triangle_dispatches_face_child();
