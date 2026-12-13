@@ -145,7 +145,8 @@ function _ps_enriched_poly_record(
     vertex_geometry=undef,
     crossings=undef,
     faces_oriented=undef,
-    crossing_face_idxs=undef
+    crossing_face_idxs=undef,
+    crossing_eps=undef
 ) =
     let(
         _poly_ok = assert(is_object(poly), "_ps_enriched_poly_record: poly must be an object")
@@ -167,7 +168,8 @@ function _ps_enriched_poly_record(
         edge_geometry=edge_geometry,
         vertex_geometry=vertex_geometry,
         crossings=crossings,
-        crossing_face_idxs=crossing_face_idxs
+        crossing_face_idxs=crossing_face_idxs,
+        crossing_eps=crossing_eps
     );
 
 // Function: _ps_enriched_poly_with_crossings()
@@ -181,7 +183,7 @@ function _ps_enriched_poly_record(
 // Arguments:
 //   enriched = existing enriched-poly record
 //   crossings = raw geometric face-crossing events in intrinsic face frames
-function _ps_enriched_poly_with_crossings(enriched, crossings, crossing_face_idxs=undef) =
+function _ps_enriched_poly_with_crossings(enriched, crossings, crossing_face_idxs=undef, crossing_eps=undef) =
     _ps_enriched_poly_record(
         poly=_ps_enriched_poly_poly(enriched),
         edges=_ps_enriched_poly_edges(enriched),
@@ -194,7 +196,8 @@ function _ps_enriched_poly_with_crossings(enriched, crossings, crossing_face_idx
         vertex_geometry=_ps_enriched_poly_vertex_geometry(enriched),
         crossings=crossings,
         faces_oriented=_ps_enriched_poly_faces_oriented(enriched),
-        crossing_face_idxs=crossing_face_idxs
+        crossing_face_idxs=crossing_face_idxs,
+        crossing_eps=crossing_eps
     );
 
 // Function: _ps_enriched_poly()
@@ -395,6 +398,15 @@ function _ps_enriched_poly_crossings(enriched) = enriched["crossings"];
 // Arguments:
 //   enriched = enriched-poly record
 function _ps_enriched_poly_crossing_face_idxs(enriched) = enriched["crossing_face_idxs"];
+
+// Function: _ps_enriched_poly_crossing_eps()
+// Usage:
+//   result = _ps_enriched_poly_crossing_eps(enriched);
+// Description:
+//   Return the intrinsic tolerance used to derive cached crossing events.
+// Arguments:
+//   enriched = enriched-poly record
+function _ps_enriched_poly_crossing_eps(enriched) = enriched["crossing_eps"];
 
 // Function: _ps_enriched_poly_crossing_target_face_idx()
 // Usage:

@@ -1455,6 +1455,33 @@ function _ps_seg_cut_entries_dedupe(entries, eps=1e-8, i=0, acc=[]) =
     )
     _ps_seg_cut_entries_dedupe(entries, eps, i + 1, acc2);
 
+// Derive the uniform placement scale from the longest corresponding source
+// face edge.  The first edge may be a tiny or collinear edge, so it must not
+// determine whether scale can be recovered.
+function _ps_face_geom_placement_scale(source_verts, source_face, local_verts, local_face) =
+    let(
+        n = min([len(source_face), len(local_face)]),
+        source_lens = (n == 0)
+            ? []
+            : [
+                for (k = [0:1:n-1])
+                    norm(source_verts[source_face[(k + 1) % len(source_face)]] - source_verts[source_face[k]])
+            ],
+        usable = len(source_lens) == 0
+            ? []
+            : [for (k = [0:1:len(source_lens)-1]) if (source_lens[k] > 0) k]
+    )
+    len(usable) == 0
+        ? 1
+        : let(
+            longest = max([for (k = usable) source_lens[k]]),
+            k = [for (i = usable) if (source_lens[i] == longest) i][0]
+        )
+        norm(local_verts[local_face[(k + 1) % len(local_face)]] - local_verts[local_face[k]]) / source_lens[k];
+
+function _ps_face_geom_intrinsic_eps(eps, scale) =
+    eps / max([1e-15, abs(scale)]);
+
 // Function: _ps_enriched_poly_crossing_events()
 // Usage:
 //   result = _ps_enriched_poly_crossing_events(enriched, target_face_idxs, eps);
@@ -1517,21 +1544,28 @@ function _ps_enriched_poly_crossing_events(enriched, target_face_idxs=undef, eps
 //   enriched = enriched-poly snapshot
 //   face_idx = target face index
 //   eps = geometric tolerance
-function _ps_enriched_poly_with_face_crossings(enriched, face_idx, eps=1e-8) =
+//   scale = target-local placement scale relative to intrinsic coordinates
+function _ps_enriched_poly_with_face_crossings(enriched, face_idx, eps=1e-8, scale=1) =
     let(
         scope = is_undef(enriched) ? undef : _ps_enriched_poly_crossing_face_idxs(enriched),
+        source_eps = _ps_face_geom_intrinsic_eps(eps, scale),
+        cached_eps = is_undef(enriched) ? undef : _ps_enriched_poly_crossing_eps(enriched),
+        eps_match = !is_undef(cached_eps)
+            && abs(cached_eps - source_eps) <= 1e-15 * max([1, abs(cached_eps), abs(source_eps)]),
         needs_events = is_undef(enriched)
             ? false
             : is_undef(_ps_enriched_poly_crossings(enriched))
                 || (!is_undef(scope) && !_ps_list_contains(scope, face_idx))
+                || !eps_match
     )
     is_undef(enriched)
         ? undef
         : needs_events
         ? _ps_enriched_poly_with_crossings(
             enriched,
-            _ps_enriched_poly_crossing_events(enriched, [face_idx], eps),
-            [face_idx]
+            _ps_enriched_poly_crossing_events(enriched, [face_idx], source_eps),
+            [face_idx],
+            source_eps
         )
         : enriched;
 
@@ -1564,15 +1598,18 @@ function _ps_face_geom_cut_entries_from_enriched(
         source_faces = _ps_enriched_poly_faces(enriched),
         source_face = source_faces[face_idx],
         local_face = poly_faces_idx[face_idx],
+        scale = _ps_face_geom_placement_scale(source_verts, source_face, poly_verts_local, local_face),
+        source_eps = _ps_face_geom_intrinsic_eps(eps, scale),
         crossing_face_idxs = _ps_enriched_poly_crossing_face_idxs(enriched),
+        cached_eps = _ps_enriched_poly_crossing_eps(enriched),
+        eps_match = !is_undef(cached_eps)
+            && abs(cached_eps - source_eps) <= 1e-15 * max([1, abs(cached_eps), abs(source_eps)]),
         has_events = !is_undef(_ps_enriched_poly_crossings(enriched))
-            && (is_undef(crossing_face_idxs) || _ps_list_contains(crossing_face_idxs, face_idx)),
+            && (is_undef(crossing_face_idxs) || _ps_list_contains(crossing_face_idxs, face_idx))
+            && eps_match,
         events = !has_events
-            ? _ps_enriched_poly_crossing_events(enriched, [face_idx], eps)
+            ? _ps_enriched_poly_crossing_events(enriched, [face_idx], source_eps)
             : _ps_enriched_poly_crossings(enriched),
-        source_len = len(source_face) < 2 ? 0 : norm(source_verts[source_face[1]] - source_verts[source_face[0]]),
-        local_len = len(local_face) < 2 ? 0 : norm(poly_verts_local[local_face[1]] - poly_verts_local[local_face[0]]),
-        scale = source_len > eps ? local_len / source_len : 1,
         raw = [
             for (event = events)
                 if (_ps_enriched_poly_crossing_target_face_idx(event) == face_idx)
@@ -2306,11 +2343,16 @@ function _ps_face_seam_segment_sites_from_context(
         poly_center_local = ps_face_local_context_poly_center_local(face_ctx),
         target_context = ps_face_local_context_target_local_poly_context(face_ctx),
         face_component_ids = ps_target_local_poly_context_face_component_ids(target_context),
-        enriched = _ps_enriched_poly_with_face_crossings(
-            ps_target_local_poly_context_enriched_poly(target_context),
-            face_idx,
-            eps
-        ),
+        enriched0 = ps_target_local_poly_context_enriched_poly(target_context),
+        crossing_scale = is_undef(enriched0)
+            ? 1
+            : _ps_face_geom_placement_scale(
+                _ps_enriched_poly_verts(enriched0),
+                _ps_enriched_poly_faces(enriched0)[face_idx],
+                poly_verts_local,
+                poly_faces_idx[face_idx]
+            ),
+        enriched = _ps_enriched_poly_with_face_crossings(enriched0, face_idx, eps, crossing_scale),
         boundary_sites = include_boundary
             ? _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps)
             : [],

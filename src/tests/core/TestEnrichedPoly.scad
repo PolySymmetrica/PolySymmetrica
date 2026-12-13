@@ -125,6 +125,50 @@ module test_enriched_poly_crossing_fixture__small_collinear_face() {
     assert(len(events) > 0, "small collinear face retains foreign crossing events");
 }
 
+module test_enriched_poly_placement_scale__ignores_tiny_first_edge() {
+    source_verts = [
+        [0, 0, 0], [1e-9, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]
+    ];
+    local_verts = [for (p = source_verts) p * 10];
+    face = [0, 1, 2, 3, 4];
+
+    assert(
+        abs(_ps_face_geom_placement_scale(source_verts, face, local_verts, face) - 10) < 1e-12,
+        "placement scale uses a usable corresponding edge"
+    );
+}
+
+module test_enriched_poly_crossing_fixture__placement_tolerance() {
+    source_verts = [
+        [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
+        [0.25, 0.25, 5e-9], [0.75, 0.25, -5e-9], [0.5, 0.75, 5e-9]
+    ];
+    faces = [[0, 1, 2, 3], [4, 5, 6]];
+    source = _ps_poly_object(source_verts, faces, 1);
+    enriched = _ps_enriched_poly(source);
+    cached_at_unit_scale = _ps_enriched_poly_with_face_crossings(enriched, 0, 1e-8, 1);
+    local_verts = [for (p = source_verts) p * 10];
+    local_face_pts2d = [for (vi = faces[0]) [local_verts[vi][0], local_verts[vi][1]]];
+    cuts = ps_face_geom_cut_entries(
+        local_face_pts2d,
+        0,
+        faces,
+        local_verts,
+        1e-8,
+        true,
+        cached_at_unit_scale
+    );
+
+    assert(
+        abs(_ps_enriched_poly_crossing_eps(cached_at_unit_scale) - 1e-8) < 1e-15,
+        "cached crossing tolerance records its intrinsic scale"
+    );
+    assert(
+        len(cuts) > 0,
+        "placed crossing recomputes cached events at the effective intrinsic tolerance"
+    );
+}
+
 module test_enriched_poly_record_named_fact_fields() {
     source = tetrahedron();
     edges = [[0, 1], [1, 2]];
@@ -168,6 +212,8 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__retrograde();
     test_enriched_poly_crossing_fixture__compound_6_2();
     test_enriched_poly_crossing_fixture__small_collinear_face();
+    test_enriched_poly_placement_scale__ignores_tiny_first_edge();
+    test_enriched_poly_crossing_fixture__placement_tolerance();
 }
 
 run_TestEnrichedPoly();
