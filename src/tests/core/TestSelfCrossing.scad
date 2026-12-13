@@ -1195,6 +1195,122 @@ module test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates
     }
 }
 
+module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_from_foreign() {
+    p = poly_prism(6, p = 2);
+
+    assert_list_eq(
+        [for (i = [0:1]) poly_faces(p)[i]],
+        [[0, 2, 4], [1, 3, 5]],
+        "6/2 prism cap cycles should remain separate source components"
+    );
+    assert_list_eq(
+        poly_face_component_ids(p),
+        [0, 1, 0, 1, 0, 0, 0, 1, 1, 1],
+        "6/2 prism face component ids"
+    );
+
+    place_on_faces(p) {
+        if ($ps_face_idx == 0 || $ps_face_idx == 1) {
+            expected_foreign = $ps_face_idx == 0 ? [7, 8, 9] : [4, 5, 6];
+            face_ctx = ps_face_local_context(
+                $ps_face_pts3d_local,
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                $ps_face_neighbors_idx,
+                $ps_face_dihedrals,
+                $ps_poly_center_local,
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+            );
+            cuts = ps_face_geom_cut_entries(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                EPS,
+                true
+            );
+            records = ps_face_foreign_intrusion_records(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                EPS,
+                true,
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+            );
+            sites = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", true, true);
+            proxy_sites = ps_face_foreign_proxy_replay_sites(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_target_local_poly_context,
+                EPS,
+                true
+            );
+            proxy_groups = ps_face_foreign_proxy_volume_groups(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_target_local_poly_context,
+                EPS,
+                true
+            );
+            foreign_sites = [for (site = sites) if (ps_seam_site_source(site) == "foreign") site];
+            support_sites = [for (site = foreign_sites) if (ps_seam_site_is_support_candidate(site)) site];
+
+            assert_list_eq(
+                [for (cut = cuts) cut[1]],
+                expected_foreign,
+                str("6/2 cap ", $ps_face_idx, " foreign crossing faces")
+            );
+            assert_list_eq(
+                [for (record = records) ps_intrusion_foreign_idx(record)],
+                [],
+                str("6/2 cap ", $ps_face_idx, " component crossings are not foreign")
+            );
+            assert_int_eq(len(sites), 3, str("6/2 cap ", $ps_face_idx, " seam site count"));
+            assert_int_eq(len(foreign_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign seam count"));
+            assert_int_eq(len(support_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign support count"));
+            assert_int_eq(len(proxy_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign proxy site count"));
+            assert_int_eq(len(proxy_groups), 0, str("6/2 cap ", $ps_face_idx, " foreign proxy group count"));
+        }
+    }
+}
+
+module test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context() {
+    p = poly_prism(10, p = 4);
+    expected_component_ids = poly_face_component_ids(p);
+
+    place_on_faces(p) {
+        if ($ps_face_idx == 4) {
+            sites = ps_face_foreign_face_replay_sites(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_target_local_poly_context,
+                EPS,
+                true
+            );
+
+            assert_int_eq(len(sites), 4, "10/4 side face replay count");
+            for (site = sites) {
+                foreign_idx = ps_replay_site_foreign_idx(site);
+                replay_face_site = ps_replay_site_face_site(site);
+                replay_ctx = ps_face_site_target_local_poly_context(replay_face_site);
+
+                assert(
+                    expected_component_ids[foreign_idx] == expected_component_ids[$ps_face_idx],
+                    str("10/4 replay should retain same-component foreign face: ", foreign_idx)
+                );
+                assert_list_eq(
+                    ps_target_local_poly_context_face_component_ids(replay_ctx),
+                    expected_component_ids,
+                    "10/4 replay face context should preserve component ids"
+                );
+            }
+        }
+    }
+}
+
 module test_ps_face_seam_segment_sites__5_2_15_canonicalizes_current_face_side() {
     place_on_faces(_test_penta_punch_poly()) {
         if ($ps_face_idx == 2 || $ps_face_idx == 9) {
@@ -1438,6 +1554,8 @@ module run_TestSelfCrossing() {
     test_place_on_face_seam_segments__element_coords_exposes_frame_backed_edge_aliases();
     test_ps_face_seam_segment_sites__source_partial_spans_are_not_support_candidates();
     test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates();
+    test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_from_foreign();
+    test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context();
     test_ps_face_seam_segment_sites__5_2_15_canonicalizes_current_face_side();
     test_place_on_face_foreign_face_replay_sites__7_3_15_triangle_exposes_context();
     test_place_on_face_foreign_proxy_sites__7_3_15_triangle_dispatches_face_child();

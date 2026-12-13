@@ -37,9 +37,10 @@ Each semantic record family also has:
 
 - `target-local poly context`
   A compact object for "the whole source poly, but expressed in the current
-  target frame", with `faces_idx`, `verts_local`, and `center_local` members.
-  This is used by nested replay/proxy code when it needs to reconstruct a
-  foreign face/edge/vertex frame inside an already placed target face.
+  target frame", with `faces_idx`, `verts_local`, and `center_local` members,
+  plus optional `face_component_ids` aligned with `faces_idx`. This is used by
+  nested replay/proxy code when it needs to reconstruct a foreign
+  face/edge/vertex frame inside an already placed target face.
 
 - `face-local context`
   A compact object for "the current face plus the whole source poly, expressed
@@ -136,6 +137,14 @@ Accessors:
 - `ps_target_local_poly_context_faces_idx(ctx)`
 - `ps_target_local_poly_context_verts_local(ctx)`
 - `ps_target_local_poly_context_center_local(ctx)`
+- `ps_target_local_poly_context_face_component_ids(ctx)`
+
+`face_component_ids` is source-component metadata supplied by constructors such
+as the raw non-coprime prism and antiprism constructors. It distinguishes a
+geometric crossing between separate compound components from foreign
+interference within one component. It is optional: contexts without it retain
+the legacy interpretation in which every non-parent geometric cut may be a
+foreign intrusion.
 
 If the center is omitted, `ps_target_local_poly_context(...)` stores
 `[0, 0, 0]` in its `center_local` member.
@@ -542,6 +551,13 @@ Accessors:
 Intrusion records are exact provenance records. They are intentionally not
 expanded into a solid here; replay and proxy volume grouping are later stages
 that decide how much geometry to emit from the same source record.
+
+When the target-local context carries `face_component_ids`, crossings between
+different raw-compound components remain available through
+`ps_face_geom_cut_entries(...)` as geometric cuts, but are excluded from
+`ps_face_foreign_intrusion_records(...)`. Consequently they do not become
+foreign proxy sites, volume groups, or seam-support candidates. Crossings
+within one component retain the ordinary foreign-interference behavior.
 
 Describe example:
 
