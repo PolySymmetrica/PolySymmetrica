@@ -40,25 +40,26 @@ function _ps_enriched_poly_build_vertex_edges(edges, vertex_count) =
             ]
     ];
 
-function _ps_enriched_poly_face_facts(poly, eps) =
-    let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
-        component_ids = poly_face_component_ids(poly)
-    )
+function _ps_enriched_poly_face_facts(verts, faces, component_ids, eps) =
     [
         for (fi = [0:1:len(faces)-1])
             let(
                 f = faces[fi],
                 center = ps_face_centroid(verts, f),
-                normal = ps_face_frame_normal(verts, f, eps)
+                normal = ps_face_frame_normal(verts, f, eps),
+                ex_raw = verts[f[0]] - center,
+                ex_proj = ex_raw - normal * v_dot(ex_raw, normal),
+                fallback_raw = verts[f[1]] - verts[f[0]],
+                fallback_proj = fallback_raw - normal * v_dot(fallback_raw, normal),
+                ex = norm(ex_proj) > eps ? v_norm(ex_proj) : v_norm(fallback_proj),
+                ey = v_cross(normal, ex)
             )
             object(
                 face_idx=fi,
                 center=center,
                 normal=normal,
-                ex=poly_face_ex(poly, fi, 1),
-                ey=poly_face_ey(poly, fi, 1),
+                ex=ex,
+                ey=ey,
                 planarity_error=_ps_face_planarity_err(verts, f, eps),
                 self_intersection_count=_ps_face_self_intersections(verts, f, eps),
                 component_id=is_undef(component_ids) ? undef : component_ids[fi]
@@ -145,7 +146,8 @@ function _ps_enriched_poly_record(
     face_geometry=undef,
     edge_geometry=undef,
     vertex_geometry=undef,
-    crossings=undef
+    crossings=undef,
+    faces_oriented=undef
 ) =
     let(
         _poly_ok = assert(is_object(poly), "_ps_enriched_poly_record: poly must be an object")
@@ -155,6 +157,7 @@ function _ps_enriched_poly_record(
         poly=poly,
         verts=poly_verts(poly),
         faces=poly_faces(poly),
+        faces_oriented=faces_oriented,
         e_over_ir=poly_e_over_ir(poly),
         face_component_ids=poly_face_component_ids(poly),
         edges=edges,
@@ -184,12 +187,13 @@ function _ps_enriched_poly(poly, eps=1e-8) =
     let(
         verts = poly_verts(poly),
         faces = poly_faces(poly),
+        faces_oriented = ps_orient_all_faces_outward(verts, faces),
         edges = _ps_edges_from_faces(faces),
-        edge_faces = ps_edge_faces_table(faces, edges),
-        face_edges = _ps_enriched_poly_build_face_edges(faces, edges),
+        edge_faces = ps_edge_faces_table(faces_oriented, edges),
+        face_edges = _ps_enriched_poly_build_face_edges(faces_oriented, edges),
         vertex_faces = _ps_enriched_poly_build_vertex_faces(faces, len(verts)),
         vertex_edges = _ps_enriched_poly_build_vertex_edges(edges, len(verts)),
-        face_geometry = _ps_enriched_poly_face_facts(poly, eps),
+        face_geometry = _ps_enriched_poly_face_facts(verts, faces_oriented, poly_face_component_ids(poly), eps),
         edge_geometry = _ps_enriched_poly_edge_facts(verts, edges, edge_faces, face_geometry),
         vertex_geometry = _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges, edge_faces)
     )
@@ -203,7 +207,8 @@ function _ps_enriched_poly(poly, eps=1e-8) =
         face_geometry,
         edge_geometry,
         vertex_geometry,
-        undef
+        undef,
+        faces_oriented
     );
 
 // Function: _ps_enriched_poly_is_record()
@@ -242,6 +247,16 @@ function _ps_enriched_poly_verts(enriched) = enriched["verts"];
 // Arguments:
 //   enriched = enriched-poly record
 function _ps_enriched_poly_faces(enriched) = enriched["faces"];
+
+// Function: _ps_enriched_poly_faces_oriented()
+// Usage:
+//   result = _ps_enriched_poly_faces_oriented(enriched);
+// Description:
+//   Return derived outward-oriented face cycles for geometric consumers.
+//   The source face cycles remain available through `_ps_enriched_poly_faces()`.
+// Arguments:
+//   enriched = enriched-poly record
+function _ps_enriched_poly_faces_oriented(enriched) = enriched["faces_oriented"];
 
 // Function: _ps_enriched_poly_e_over_ir()
 // Usage:

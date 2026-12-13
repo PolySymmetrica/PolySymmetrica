@@ -6,6 +6,7 @@
 
 // LibFile: polysymmetrica/core/placement.scad
 use <funcs.scad>
+use <enriched_poly.scad>
 use <vertex.scad>
 include <placement_data.scad>
 include <segments.scad>
@@ -48,14 +49,16 @@ function _ps_resolve_classify(poly, classify=undef, classify_opts=undef) =
 
 function _ps_placement_base(poly, inter_radius=1, edge_len=undef, classify=undef, classify_opts=undef) =
     let(
+        enriched = _ps_enriched_poly(poly),
         exp_edge_len = is_undef(edge_len) ? inter_radius * poly_e_over_ir(poly) : edge_len,
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
-        faces0 = ps_orient_all_faces_outward(verts, faces),
-        edges = _ps_edges_from_faces(faces),
-        edge_faces = ps_edge_faces_table(faces0, edges),
-        face_n = [for (f = faces0) ps_face_frame_normal(verts, f)],
-        face_component_ids = poly_face_component_ids(poly),
+        verts = _ps_enriched_poly_verts(enriched),
+        faces = _ps_enriched_poly_faces(enriched),
+        faces0 = _ps_enriched_poly_faces_oriented(enriched),
+        edges = _ps_enriched_poly_edges(enriched),
+        edge_faces = _ps_enriched_poly_edge_faces(enriched),
+        face_geometry = _ps_enriched_poly_face_geometry(enriched),
+        face_n = [for (fact = face_geometry) fact["normal"]],
+        face_component_ids = _ps_enriched_poly_face_component_ids(enriched),
         cls = _ps_resolve_classify(poly, classify, classify_opts),
         family_counts = is_undef(cls) ? undef : ps_classify_counts(cls)
     )
@@ -71,7 +74,8 @@ function _ps_placement_base(poly, inter_radius=1, edge_len=undef, classify=undef
         face_n,
         face_component_ids,
         cls,
-        family_counts
+        family_counts,
+        enriched
     ];
 
 function _ps_placement_base_poly(base) = base[1];
@@ -85,6 +89,7 @@ function _ps_placement_base_face_normals(base) = base[8];
 function _ps_placement_base_face_component_ids(base) = base[9];
 function _ps_placement_base_classify(base) = base[10];
 function _ps_placement_base_family_counts(base) = base[11];
+function _ps_placement_base_enriched_poly(base) = base[12];
 
 function _ps_edge_region_context(edge_sites, face_sites, face_span_sites, eps) =
     ["edge_region_context", edge_sites, face_sites, face_span_sites, eps];
