@@ -1530,6 +1530,40 @@ function ps_face_foreign_intrusion_records(
                 _ps_intrusion_record("face_plane_cut", face_idx, "face", e[1], e[0], e[2], "exact")
     ];
 
+// Function: ps_face_component_crossing_records()
+// Usage:
+//   result = ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids);
+// Description:
+//   Derive exact geometric crossing records between distinct source components.
+//   These records are available to geometric seam consumers but are not foreign
+//   intrusion records and must not drive proxy replay or proxy volume grouping.
+//   .
+//   - Returns: crossing records with the source-indexed fields used by seam sites
+// Arguments:
+//   face_pts2d = target face loop
+//   face_idx = target face index
+//   poly_faces_idx = full poly in target face-local coordinates
+//   poly_verts_local = full poly in target face-local coordinates
+//   eps = tolerance
+//   filter_parent = drop cuts that coincide with parent edges
+//   face_component_ids = source-component id per face
+function ps_face_component_crossing_records(
+    face_pts2d,
+    face_idx,
+    poly_faces_idx,
+    poly_verts_local,
+    eps=1e-8,
+    filter_parent=true,
+    face_component_ids=undef
+) =
+    is_undef(face_component_ids)
+        ? []
+        : [
+            for (e = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent))
+                if (face_component_ids[e[1]] != face_component_ids[face_idx])
+                    _ps_intrusion_record("face_component_crossing", face_idx, "face", e[1], e[0], e[2], "exact")
+        ];
+
 // Function: ps_face_geom_cut_segments()
 // Usage:
 //   result = ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent);
@@ -1994,6 +2028,42 @@ function _ps_seg_foreign_support_reason(target_simple, foreign_simple, foreign_k
         ? "foreign_self_crossing"
         : "simple_face_cut";
 
+// Function: _ps_seg_component_crossing_support_kind()
+// Usage:
+//   result = _ps_seg_component_crossing_support_kind(target_simple, crossing_simple, confidence);
+// Description:
+//   Classify a cross-component geometric seam as a printable support kind.
+//   .
+//   - Returns: support kind string, or `"none"`
+// Arguments:
+//   target_simple = target face loop simplicity flag
+//   crossing_simple = crossing face loop simplicity flag
+//   confidence = crossing confidence
+function _ps_seg_component_crossing_support_kind(target_simple, crossing_simple, confidence) =
+    confidence == "exact" && target_simple && crossing_simple
+        ? "geometric_crossing"
+        : "none";
+
+// Function: _ps_seg_component_crossing_support_reason()
+// Usage:
+//   result = _ps_seg_component_crossing_support_reason(target_simple, crossing_simple, confidence);
+// Description:
+//   Explain the cross-component geometric seam support classification.
+//   .
+//   - Returns: reason string
+// Arguments:
+//   target_simple = target face loop simplicity flag
+//   crossing_simple = crossing face loop simplicity flag
+//   confidence = crossing confidence
+function _ps_seg_component_crossing_support_reason(target_simple, crossing_simple, confidence) =
+    confidence != "exact"
+        ? "not_exact"
+        : !target_simple
+        ? "target_self_crossing"
+        : !crossing_simple
+        ? "crossing_self_crossing"
+        : "component_crossing";
+
 // Function: _ps_seg_boundary_support_kind()
 // Usage:
 //   result = _ps_seg_boundary_support_kind(source_kind);
@@ -2020,7 +2090,7 @@ function _ps_seg_boundary_support_reason(source_kind) =
 
 // Function: _ps_face_seam_segment_sites_from_context()
 // Usage:
-//   result = _ps_face_seam_segment_sites_from_context(face_ctx, eps, boundary_kind, include_boundary, include_foreign, filter_parent);
+//   result = _ps_face_seam_segment_sites_from_context(face_ctx, eps, boundary_kind, include_boundary, include_foreign, filter_parent, include_crossings);
 // Description:
 //   Build edge-like placement sites for current-face seam segments from a face-local context.
 //   .
@@ -2032,13 +2102,15 @@ function _ps_seg_boundary_support_reason(source_kind) =
 //   include_boundary = source controls
 //   include_foreign = source controls
 //   filter_parent = source controls
+//   include_crossings = include cross-component geometric seams
 function _ps_face_seam_segment_sites_from_context(
     face_ctx,
     eps=1e-8,
     boundary_kind="generated_cut",
     include_boundary=true,
     include_foreign=true,
-    filter_parent=true
+    filter_parent=true,
+    include_crossings=true
 ) =
     let(
         face_pts3d_local = ps_face_local_context_pts3d_local(face_ctx),
@@ -2114,13 +2186,40 @@ function _ps_face_seam_segment_sites_from_context(
                     poly_center_local,
                     eps
                 )
+        ],
+        crossing_records = include_crossings
+            ? ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids)
+            : [],
+        crossing_out = [
+            for (ci = [0:1:len(crossing_records)-1])
+                let(
+                    record = crossing_records[ci],
+                    crossing_idx = ps_intrusion_foreign_idx(record),
+                    crossing_simple = _ps_seg_indexed_face_is_simple(poly_verts_local, poly_faces_idx, crossing_idx, eps)
+                )
+                _ps_face_seam_segment_site(
+                    len(boundary_out) + len(foreign_out) + ci,
+                    ps_intrusion_segment2d_local(record),
+                    "crossing",
+                    ps_intrusion_kind(record),
+                    "face",
+                    crossing_idx,
+                    ps_face_frame_normal(poly_verts_local, poly_faces_idx[crossing_idx], eps),
+                    ps_intrusion_dihedral(record),
+                    ps_intrusion_confidence(record),
+                    record,
+                    _ps_seg_component_crossing_support_kind(target_simple, crossing_simple, ps_intrusion_confidence(record)),
+                    _ps_seg_component_crossing_support_reason(target_simple, crossing_simple, ps_intrusion_confidence(record)),
+                    poly_center_local,
+                    eps
+                )
         ]
     )
-    concat(boundary_out, foreign_out);
+    concat(boundary_out, foreign_out, crossing_out);
 
 // Function: ps_face_seam_segment_sites()
 // Usage:
-//   result = ps_face_seam_segment_sites(face_ctx, eps, boundary_kind, include_boundary, include_foreign, filter_parent);
+//   result = ps_face_seam_segment_sites(face_ctx, eps, boundary_kind, include_boundary, include_foreign, filter_parent, include_crossings);
 // Description:
 //   Build edge-like placement sites for current-face seam segments from a face-local context.
 //   .
@@ -2134,13 +2233,15 @@ function _ps_face_seam_segment_sites_from_context(
 //   include_boundary = source controls
 //   include_foreign = source controls
 //   filter_parent = source controls
+//   include_crossings = include cross-component geometric seams
 function ps_face_seam_segment_sites(
     face_ctx,
     eps=1e-8,
     boundary_kind="generated_cut",
     include_boundary=true,
     include_foreign=true,
-    filter_parent=true
+    filter_parent=true,
+    include_crossings=true
 ) =
     _ps_face_seam_segment_sites_from_context(
         face_ctx,
@@ -2148,7 +2249,8 @@ function ps_face_seam_segment_sites(
         boundary_kind,
         include_boundary,
         include_foreign,
-        filter_parent
+        filter_parent,
+        include_crossings
     );
 
 function _ps_seg_optional_idx_selected(idx, indices) =
@@ -2160,7 +2262,7 @@ function _ps_seg_optional_idx_selected(idx, indices) =
 
 // Module: place_on_face_seam_segments()
 // Usage:
-//   place_on_face_seam_segments(eps, coords, boundary_kind, include_boundary, include_foreign, filter_parent, foreign_indices, support_only);
+//   place_on_face_seam_segments(eps, coords, boundary_kind, include_boundary, include_foreign, filter_parent, foreign_indices, support_only, include_crossings);
 // Description:
 //   Place children on edge-like seam segments for the current placed face.
 //   .
@@ -2176,6 +2278,7 @@ function _ps_seg_optional_idx_selected(idx, indices) =
 //   filter_parent = source controls
 //   foreign_indices = optional accepted foreign element id or ids
 //   support_only = visit only classified printable support candidates
+//   include_crossings = include cross-component geometric seams
 module place_on_face_seam_segments(
     eps=1e-8,
     coords="element",
@@ -2184,7 +2287,8 @@ module place_on_face_seam_segments(
     include_foreign=true,
     filter_parent=true,
     foreign_indices=undef,
-    support_only=false
+    support_only=false,
+    include_crossings=true
 ) {
     assert(!is_undef($ps_face_pts3d_local), "place_on_face_seam_segments: requires place_on_faces context ($ps_face_pts3d_local)");
     assert(!is_undef($ps_face_pts2d), "place_on_face_seam_segments: requires place_on_faces context ($ps_face_pts2d)");
@@ -2199,7 +2303,8 @@ module place_on_face_seam_segments(
         boundary_kind,
         include_boundary,
         include_foreign,
-        filter_parent
+        filter_parent,
+        include_crossings
     );
     sites = [
         for (site = all_sites)

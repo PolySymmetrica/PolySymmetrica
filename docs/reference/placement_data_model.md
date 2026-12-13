@@ -63,6 +63,12 @@ Each semantic record family also has:
   target face, foreign source kind/index, 2D cut segment, dihedral metadata,
   and a confidence label.
 
+- `geometric crossing record`
+  A source-indexed record for an exact crossing between distinct compound
+  components. It has the same segment and angle fields needed by seam
+  placement, but is not a foreign intrusion and does not drive proxy replay or
+  proxy volume grouping.
+
 - `anti-interference shell`
   A mesh record for one filled boundary loop projected between the requested
   `z0`/`z1` planes. It stores the generated polyhedron points/faces plus the
@@ -556,8 +562,9 @@ When the target-local context carries `face_component_ids`, crossings between
 different raw-compound components remain available through
 `ps_face_geom_cut_entries(...)` as geometric cuts, but are excluded from
 `ps_face_foreign_intrusion_records(...)`. Consequently they do not become
-foreign proxy sites, volume groups, or seam-support candidates. Crossings
-within one component retain the ordinary foreign-interference behavior.
+foreign proxy sites or volume groups. Seam consumers can request them
+separately as geometric crossing sites. Crossings within one component retain
+the ordinary foreign-interference behavior.
 
 Describe example:
 
@@ -717,8 +724,8 @@ place_on_face_seam_segments(...);
 ```
 
 Seam sites are edge-like records expressed in the current target face-local
-coordinate system. They can come from filled-boundary spans or from exact
-foreign face-plane cuts. The seam frame canonicalizes segment direction so
+coordinate system. They can come from filled-boundary spans, exact foreign
+face-plane cuts, or exact cross-component geometric crossings. The seam frame canonicalizes segment direction so
 `+Y` is the current target face side: the current target face normal has
 non-negative seam-local `Y`. `+X` therefore follows the seam segment but does
 not promise to preserve the raw source endpoint order.
@@ -740,14 +747,14 @@ Accessors:
 | `ps_seam_site_len(site)` | Seam length. |
 | `ps_seam_site_edge_pts_local(site)` | Edge-like seam endpoints in seam-local coordinates. |
 | `ps_seam_site_segment2d_local(site)` | Source seam segment in target face-local XY. |
-| `ps_seam_site_source(site)` | `"boundary"` or `"foreign"`. |
+| `ps_seam_site_source(site)` | `"boundary"`, `"foreign"`, or `"crossing"`. |
 | `ps_seam_site_source_kind(site)` | Boundary span kind or intrusion kind. |
-| `ps_seam_site_foreign_kind(site)` | Foreign source kind, or `undef`. |
-| `ps_seam_site_foreign_idx(site)` | Foreign source index, or `undef`. |
+| `ps_seam_site_foreign_kind(site)` | Source element kind for foreign/crossing seams, or `undef`. |
+| `ps_seam_site_foreign_idx(site)` | Source face index for foreign/crossing seams, or `undef`. |
 | `ps_seam_site_dihedral(site)` | Dihedral metadata when known. |
 | `ps_seam_site_confidence(site)` | Confidence metadata such as `"exact"`. |
-| `ps_seam_site_record(site)` | Boundary span site or intrusion record used as source data. |
-| `ps_seam_site_foreign_normal_local(site)` | Foreign normal in target face-local coordinates, or `undef`. |
+| `ps_seam_site_record(site)` | Boundary span, intrusion, or geometric crossing record used as source data. |
+| `ps_seam_site_foreign_normal_local(site)` | Source face normal in target face-local coordinates, or `undef`. |
 | `ps_seam_site_support_kind(site)` | Printable support classification. |
 | `ps_seam_site_support_reason(site)` | Reason for the support classification. |
 | `ps_seam_site_current_normal_seam_local(site)` | Current target face normal expressed in the seam frame. |

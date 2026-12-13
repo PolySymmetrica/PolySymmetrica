@@ -1256,7 +1256,9 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 true
             );
             foreign_sites = [for (site = sites) if (ps_seam_site_source(site) == "foreign") site];
-            support_sites = [for (site = foreign_sites) if (ps_seam_site_is_support_candidate(site)) site];
+            crossing_sites = [for (site = sites) if (ps_seam_site_source(site) == "crossing") site];
+            foreign_support_sites = [for (site = foreign_sites) if (ps_seam_site_is_support_candidate(site)) site];
+            crossing_support_sites = [for (site = crossing_sites) if (ps_seam_site_is_support_candidate(site)) site];
 
             assert_list_eq(
                 [for (cut = cuts) cut[1]],
@@ -1268,11 +1270,53 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 [],
                 str("6/2 cap ", $ps_face_idx, " component crossings are not foreign")
             );
-            assert_int_eq(len(sites), 3, str("6/2 cap ", $ps_face_idx, " seam site count"));
+            assert_int_eq(len(sites), 6, str("6/2 cap ", $ps_face_idx, " seam site count"));
             assert_int_eq(len(foreign_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign seam count"));
-            assert_int_eq(len(support_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign support count"));
+            assert_int_eq(len(crossing_sites), 3, str("6/2 cap ", $ps_face_idx, " crossing seam count"));
+            assert_int_eq(len(foreign_support_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign support count"));
+            assert_int_eq(len(crossing_support_sites), 3, str("6/2 cap ", $ps_face_idx, " crossing support count"));
+            for (site = crossing_sites) {
+                assert(ps_seam_site_source_kind(site) == "face_component_crossing", "6/2 crossing seam kind");
+                assert(ps_seam_site_support_kind(site) == "geometric_crossing", "6/2 crossing support kind");
+                assert(ps_seam_site_support_reason(site) == "component_crossing", "6/2 crossing support reason");
+            }
             assert_int_eq(len(proxy_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign proxy site count"));
             assert_int_eq(len(proxy_groups), 0, str("6/2 cap ", $ps_face_idx, " foreign proxy group count"));
+        }
+    }
+}
+
+module test_ps_face_seam_segment_sites__6_2_side_exposes_component_crossings() {
+    p = poly_prism(6, p = 2);
+
+    place_on_faces(p) {
+        if ($ps_face_idx == 4) {
+            face_ctx = ps_face_local_context(
+                $ps_face_pts3d_local,
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                $ps_face_neighbors_idx,
+                $ps_face_dihedrals,
+                $ps_poly_center_local,
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+            );
+            sites = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", false, true, true);
+            sites_without_crossings = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", false, true, true, false);
+
+            assert_int_eq(len(sites), 4, "6/2 side component crossing seam count");
+            assert_int_eq(len(sites_without_crossings), 0, "6/2 side crossings can be disabled");
+            assert_list_eq(
+                [for (site = sites) ps_seam_site_foreign_idx(site)],
+                [7, 7, 9, 9],
+                "6/2 side crossing face indices"
+            );
+            for (site = sites) {
+                assert(ps_seam_site_source(site) == "crossing", "6/2 side seam source");
+                assert(ps_seam_site_source_kind(site) == "face_component_crossing", "6/2 side seam kind");
+                assert(ps_seam_site_support_kind(site) == "geometric_crossing", "6/2 side support kind");
+            }
         }
     }
 }
@@ -1555,6 +1599,7 @@ module run_TestSelfCrossing() {
     test_ps_face_seam_segment_sites__source_partial_spans_are_not_support_candidates();
     test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates();
     test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_from_foreign();
+    test_ps_face_seam_segment_sites__6_2_side_exposes_component_crossings();
     test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context();
     test_ps_face_seam_segment_sites__5_2_15_canonicalizes_current_face_side();
     test_place_on_face_foreign_face_replay_sites__7_3_15_triangle_exposes_context();
