@@ -6,6 +6,7 @@
 
 // LibFile: polysymmetrica/core/vertex.scad
 use <funcs.scad>
+use <enriched_poly.scad>
 use <reciprocation.scad>
 
 _PS_VERTEX_FIGURE_CAP_MODES = ["edge_fraction", "edge_intrinsic", "unit_edge", "centric", "radial", "polar"];
@@ -125,8 +126,11 @@ function _ps_vertex_has_closed_fan(faces, edges, edge_faces, vertex_idx) =
 // Arguments:
 //   poly = poly descriptor
 //   vi = vertex index
-function ps_vertex_incident_faces(poly, vi) =
-    _ps_vertex_incident_face_indices(poly_faces(poly), vi);
+//   enriched = optional private enriched-poly record to reuse vertex incidence facts
+function ps_vertex_incident_faces(poly, vi, enriched=undef) =
+    is_undef(enriched)
+        ? _ps_vertex_incident_face_indices(poly_faces(poly), vi)
+        : _ps_enriched_poly_vertex_geometry(enriched)[vi]["face_idxs"];
 
 // Function: _ps_next_face_around_vertex()
 // Usage:
@@ -205,10 +209,11 @@ function _ps_faces_around_vertex_rec(v, f_cur, f_prev, f_start, faces, edges, ed
 //   v = vertex index
 //   edges = edge list
 //   edge_faces = edge-face table
-function ps_faces_around_vertex(poly, v, edges, edge_faces) =
+//   enriched = optional private enriched-poly record to reuse vertex incidence facts
+function ps_faces_around_vertex(poly, v, edges, edge_faces, enriched=undef) =
     let(
         faces = poly_faces(poly),
-        inc = ps_vertex_incident_faces(poly, v),
+        inc = ps_vertex_incident_faces(poly, v, enriched),
         _has_inc = assert(len(inc) > 0, str("ps_faces_around_vertex: vertex ", v, " has no incident faces")),
         start = inc[0]
     )
@@ -252,13 +257,18 @@ function _ps_vertex_fan_neighbor_for_face(faces, face_idx, vertex_idx) =
 //   vertex_idx = source vertex index
 //   edges = optional edge list for reuse
 //   edge_faces = optional edge-face table for reuse
-function ps_vertex_fan(poly, vertex_idx, edges=undef, edge_faces=undef) =
+//   enriched = optional private enriched-poly record for shared topology facts
+function ps_vertex_fan(poly, vertex_idx, edges=undef, edge_faces=undef, enriched=undef) =
     let(
         faces = poly_faces(poly),
-        e = is_undef(edges) ? _ps_edges_from_faces(faces) : edges,
-        ef = is_undef(edge_faces) ? ps_edge_faces_table(faces, e) : edge_faces,
-        incident_faces = ps_vertex_incident_faces(poly, vertex_idx),
-        faces_idx0 = ps_faces_around_vertex(poly, vertex_idx, e, ef),
+        e = is_undef(edges)
+            ? (is_undef(enriched) ? _ps_edges_from_faces(faces) : _ps_enriched_poly_edges(enriched))
+            : edges,
+        ef = is_undef(edge_faces)
+            ? (is_undef(enriched) ? ps_edge_faces_table(faces, e) : _ps_enriched_poly_edge_faces(enriched))
+            : edge_faces,
+        incident_faces = ps_vertex_incident_faces(poly, vertex_idx, enriched),
+        faces_idx0 = ps_faces_around_vertex(poly, vertex_idx, e, ef, enriched),
         _complete = assert(
             len(faces_idx0) == len(incident_faces),
             str(
@@ -360,8 +370,9 @@ function _ps_vertex_figure_from_fan(fan) =
 //   vertex_idx = source vertex index
 //   edges = optional edge list for reuse
 //   edge_faces = optional edge-face table for reuse
-function ps_vertex_figure(poly, vertex_idx, edges=undef, edge_faces=undef) =
-    _ps_vertex_figure_from_fan(ps_vertex_fan(poly, vertex_idx, edges, edge_faces));
+//   enriched = optional private enriched-poly record for shared topology facts
+function ps_vertex_figure(poly, vertex_idx, edges=undef, edge_faces=undef, enriched=undef) =
+    _ps_vertex_figure_from_fan(ps_vertex_fan(poly, vertex_idx, edges, edge_faces, enriched));
 
 // Function: ps_vertex_figure_idx()
 // Usage:

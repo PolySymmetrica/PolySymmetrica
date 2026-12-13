@@ -22,7 +22,7 @@ function _ps_dual_faces(poly, centers, enriched=undef) =
     )
     [
         for (vi = [0 : len(verts)-1])
-            ps_vertex_fan_faces_idx(ps_vertex_fan(poly, vi, edges, edge_faces))
+            ps_vertex_fan_faces_idx(ps_vertex_fan(poly, vi, edges, edge_faces, facts))
     ];
 
 
