@@ -249,10 +249,10 @@ function _ps_truncate_cap_modes_ok(cap_modes) =
     )
     0;
 
-function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef) =
+function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef, context=undef) =
     let(
         verts = poly_verts(poly0),
-        fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
+        fig = ps_vertex_figure(poly0, vi, edges, edge_faces, _ps_transform_context_enriched(context)),
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
         neighbor_pts = [for (ni = neighbors_idx) verts[ni]],
         realization = ps_vertex_figure_realize(
@@ -280,7 +280,7 @@ function _ps_truncate_vertex_cap_point_for_edge(vertex_cap_data, edge_idx) =
     )
     (idx < 0) ? undef : cap_points[idx];
 
-function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef) =
+function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef, context=undef) =
     let(
         _modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
         vertex_cap_data = [
@@ -296,7 +296,8 @@ function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert,
                     edge_intrinsic_distance,
                     parent_center,
                     polar_planes_by_vert,
-                    reciprocation
+                    reciprocation,
+                    context
                 )
         ]
     )
@@ -350,11 +351,11 @@ function _ps_vertex_figure_edge_fraction(vertex_pt, neighbor_pt, point, eps) =
     )
     v_dot(point - vertex_pt, dir) / denom;
 
-function _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps) =
+function _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps, context=undef) =
     [
         for (vi = [0:1:len(verts)-1])
             let(
-                fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
+                fig = ps_vertex_figure(poly0, vi, edges, edge_faces, _ps_transform_context_enriched(context)),
                 neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
                 neighbor_pts = [for (ni = neighbors_idx) verts[ni]]
             )
@@ -392,13 +393,14 @@ function _ps_rectify_shared_edge_midpoints(realizations, edges, eps) =
 
 function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
     let(
-        base = _ps_poly_base(poly),
+        context = _ps_transform_context(poly),
+        base = _ps_poly_base(poly, context),
         verts = base[0],
         faces0 = base[1],
         edges = base[2],
         edge_faces = base[3],
         poly0 = base[5],
-        vertex_realizations = _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps),
+        vertex_realizations = _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps, context),
         edge_mid = _ps_rectify_shared_edge_midpoints(vertex_realizations, edges, eps),
         face_faces = [
             for (f = faces0)
@@ -481,15 +483,13 @@ function poly_truncate(
         _pwarn = _ps_override_warn_unsupported(rows, "poly_truncate", [["vert", ["t", "c", "cap_mode"]]])
     )
     let(
-            base = _ps_poly_base(poly),
+            context = _ps_transform_context(poly),
+            base = _ps_poly_base(poly, context),
             verts = base[0],
             faces = base[1],
             edges = base[2],
             edge_faces = base[3],
-            // Vertex realization must use the same coordinates as `verts`.
-            // poly_make() would recenter an explicitly non-normalized dual,
-            // separating polar planes and cap points from the source edges.
-            poly0 = _ps_poly_object(verts, faces, poly_e_over_ir(poly)),
+            poly0 = base[5],
             vert_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "vert"))
                 ? ps_classify_vert_ids(poly_classify(poly, 1, 1e-6, 1, false), len(verts))
                 : undef,
@@ -552,7 +552,8 @@ function poly_truncate(
                     edge_intrinsic_distance,
                     _ps_poly_mid_center(verts, faces),
                     resolved_polar_planes,
-                    resolved_reciprocation
+                    resolved_reciprocation,
+                    context
                 ),
                 overlapping_edges = _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, eps),
                 realized_fractions = [
@@ -606,7 +607,7 @@ function poly_truncate(
                 vert_cycles = [
                     for (vi = [0:1:len(verts)-1])
                         let(
-                            fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
+                            fig = ps_vertex_figure(poly0, vi, edges, edge_faces, _ps_transform_context_enriched(context)),
                             cap_edges = ps_vertex_figure_edges_idx(fig)
                         )
                         [
@@ -894,7 +895,8 @@ function poly_cantellate(
         _pwarn = _ps_override_warn_unsupported(rows, "poly_cantellate", [["face", ["df", "c"]]])
     )
     let(
-        base = _ps_poly_base(poly),
+        context = _ps_transform_context(poly),
+        base = _ps_poly_base(poly, context),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -969,7 +971,13 @@ function poly_cantellate(
         ],
         vert_cycles = [
             for (vi = [0:1:len(verts0)-1])
-                let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)))
+                let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(
+                    poly0,
+                    vi,
+                    edges,
+                    edge_faces,
+                    _ps_transform_context_enriched(context)
+                )))
                 [
                     for (fi = fc)
                         let(pos = _ps_index_of(faces0[fi], vi))
@@ -1859,7 +1867,8 @@ function poly_cantitruncate(
         c_base = is_undef(sol[1]) ? 0 : sol[1]
     )
     let(
-        base = _ps_poly_base(poly),
+        context = _ps_transform_context(poly),
+        base = _ps_poly_base(poly, context),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -1992,7 +2001,15 @@ function poly_cantitruncate(
         site_points = concat(face_edge_pts_flat, face_pts_flat),
         face_cycles = _ps_face_cycles_from_face_edge_sites(faces0, [for (x = face_edge_offsets) edge_site_offset + x]),
         edge_cycles = _ps_edge_cycles_from_face_edge_sites(faces0, edges, edge_faces, [for (x = face_edge_offsets) edge_site_offset + x]),
-        vert_cycles = _ps_vert_cycles_from_face_edge_sites(verts0, faces0, edges, edge_faces, [for (x = face_edge_offsets) edge_site_offset + x], poly0),
+        vert_cycles = _ps_vert_cycles_from_face_edge_sites(
+            verts0,
+            faces0,
+            edges,
+            edge_faces,
+            [for (x = face_edge_offsets) edge_site_offset + x],
+            poly0,
+            context
+        ),
         cycles_all = concat(face_cycles, edge_cycles, vert_cycles)
     )
     let(q = ps_poly_transform_from_sites(

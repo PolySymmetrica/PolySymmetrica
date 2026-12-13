@@ -11,6 +11,7 @@
 // Shared helpers for transform-style operators.
 
 use <funcs.scad>
+use <enriched_poly.scad>
 use <vertex.scad>
 use <cleanup.scad>
 
@@ -76,17 +77,71 @@ function _ps_face_edge_sites_for_face_edge(faces, fidx, v0, v1, base) =
         flip ? _ps_face_edge_site(base, k, false) : _ps_face_edge_site(base, k, true)
     ];
 
-// Common poly prep: oriented faces, edges, edge->faces, normals, poly0.
-function _ps_poly_base(poly) =
+// Build the private operation context once for a transform chain.  The public
+// poly descriptor remains unchanged; this is only shared internal state.
+function _ps_transform_context(poly, enriched=undef) =
     let(
-        verts0 = poly_verts(poly),
-        faces0 = ps_orient_all_faces_outward(verts0, poly_faces(poly)),
-        edges = _ps_edges_from_faces(faces0),
-        edge_faces = ps_edge_faces_table(faces0, edges),
-        face_n = [ for (f = faces0) ps_face_frame_normal(verts0, f) ],
-        poly0 = poly_make(verts0, faces0, poly_e_over_ir(poly))
+        facts = is_undef(enriched)
+            ? _ps_enriched_poly(poly, normal_eps=1e-12)
+            : enriched,
+        verts0 = _ps_enriched_poly_verts(facts),
+        faces0 = _ps_enriched_poly_faces_oriented(facts),
+        edges = _ps_enriched_poly_edges(facts),
+        edge_faces = _ps_enriched_poly_edge_faces(facts),
+        face_geometry = _ps_enriched_poly_face_geometry(facts),
+        face_n = [for (fact = face_geometry) fact["normal"]],
+        poly0 = _ps_poly_object(
+            verts0,
+            faces0,
+            _ps_enriched_poly_e_over_ir(facts),
+            _ps_enriched_poly_face_component_ids(facts)
+        )
     )
-    [verts0, faces0, edges, edge_faces, face_n, poly0];
+    object(
+        context_kind="transform_context",
+        enriched=facts,
+        verts=verts0,
+        faces=faces0,
+        edges=edges,
+        edge_faces=edge_faces,
+        face_n=face_n,
+        poly0=poly0
+    );
+
+function _ps_transform_context_enriched(context) =
+    is_undef(context) ? undef : context["enriched"];
+
+function _ps_transform_context_verts(context) = context["verts"];
+function _ps_transform_context_faces(context) = context["faces"];
+function _ps_transform_context_edges(context) = context["edges"];
+function _ps_transform_context_edge_faces(context) = context["edge_faces"];
+function _ps_transform_context_face_normals(context) = context["face_n"];
+function _ps_transform_context_poly(context) = context["poly0"];
+
+// Common poly prep: oriented faces, edges, edge->faces, normals, poly0.
+// A supplied context reuses all of those facts and appends it at index 6;
+// retaining the original first six positions keeps older private callers
+// source-compatible while migration proceeds operator by operator.
+function _ps_poly_base(poly, context=undef) =
+    is_undef(context)
+        ? let(
+            verts0 = poly_verts(poly),
+            faces0 = ps_orient_all_faces_outward(verts0, poly_faces(poly)),
+            edges = _ps_edges_from_faces(faces0),
+            edge_faces = ps_edge_faces_table(faces0, edges),
+            face_n = [ for (f = faces0) ps_face_frame_normal(verts0, f) ],
+            poly0 = poly_make(verts0, faces0, poly_e_over_ir(poly))
+        )
+        [verts0, faces0, edges, edge_faces, face_n, poly0]
+        : [
+            _ps_transform_context_verts(context),
+            _ps_transform_context_faces(context),
+            _ps_transform_context_edges(context),
+            _ps_transform_context_edge_faces(context),
+            _ps_transform_context_face_normals(context),
+            _ps_transform_context_poly(context),
+            context
+        ];
 
 // Edge points: two per edge, located at fraction t along each edge.
 function _ps_edge_points(verts0, edges, t) =
@@ -157,10 +212,16 @@ function _ps_edge_cycles_from_face_edge_sites(faces0, edges, edge_faces, face_ed
     ];
 
 // Vertex cycles from face-edge sites (2*valence-gons).
-function _ps_vert_cycles_from_face_edge_sites(verts0, faces0, edges, edge_faces, face_edge_offsets, poly0) =
+function _ps_vert_cycles_from_face_edge_sites(verts0, faces0, edges, edge_faces, face_edge_offsets, poly0, context=undef) =
     [
         for (vi = [0:1:len(verts0)-1])
-            let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)))
+            let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(
+                poly0,
+                vi,
+                edges,
+                edge_faces,
+                _ps_transform_context_enriched(context)
+            )))
             [
                 for (fi = fc)
                     let(
