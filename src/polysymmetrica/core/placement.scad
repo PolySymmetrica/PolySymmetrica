@@ -49,7 +49,9 @@ function _ps_resolve_classify(poly, classify=undef, classify_opts=undef) =
 
 function _ps_placement_base(poly, inter_radius=1, edge_len=undef, classify=undef, classify_opts=undef) =
     let(
-        enriched = _ps_enriched_poly(poly),
+        // Keep placement's historical frame-normal tolerance independent from
+        // the broader enrichment measurements.
+        enriched = _ps_enriched_poly(poly, normal_eps = 1e-12),
         exp_edge_len = is_undef(edge_len) ? inter_radius * poly_e_over_ir(poly) : edge_len,
         verts = _ps_enriched_poly_verts(enriched),
         faces = _ps_enriched_poly_faces(enriched),

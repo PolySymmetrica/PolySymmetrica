@@ -40,18 +40,18 @@ function _ps_enriched_poly_build_vertex_edges(edges, vertex_count) =
             ]
     ];
 
-function _ps_enriched_poly_face_facts(verts, faces, component_ids, eps) =
+function _ps_enriched_poly_face_facts(verts, faces, component_ids, eps, normal_eps) =
     [
         for (fi = [0:1:len(faces)-1])
             let(
                 f = faces[fi],
                 center = ps_face_centroid(verts, f),
-                normal = ps_face_frame_normal(verts, f, eps),
+                normal = ps_face_frame_normal(verts, f, normal_eps),
                 ex_raw = verts[f[0]] - center,
                 ex_proj = ex_raw - normal * v_dot(ex_raw, normal),
                 fallback_raw = verts[f[1]] - verts[f[0]],
                 fallback_proj = fallback_raw - normal * v_dot(fallback_raw, normal),
-                ex = norm(ex_proj) > eps ? v_norm(ex_proj) : v_norm(fallback_proj),
+                ex = norm(ex_proj) > normal_eps ? v_norm(ex_proj) : v_norm(fallback_proj),
                 ey = v_cross(normal, ex)
             )
             object(
@@ -202,7 +202,7 @@ function _ps_enriched_poly_with_crossings(enriched, crossings, crossing_face_idx
 
 // Function: _ps_enriched_poly()
 // Usage:
-//   result = _ps_enriched_poly(poly, eps);
+//   result = _ps_enriched_poly(poly, eps, normal_eps);
 // Description:
 //   Build a private enriched-poly snapshot from a source poly.  This first
 //   builder covers intrinsic topology and local geometry only; it does not
@@ -212,7 +212,8 @@ function _ps_enriched_poly_with_crossings(enriched, crossings, crossing_face_idx
 // Arguments:
 //   poly = source poly descriptor
 //   eps = geometric tolerance for intrinsic measurements
-function _ps_enriched_poly(poly, eps=1e-8) =
+//   normal_eps = degeneracy tolerance for placement-frame normals
+function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
     let(
         verts = poly_verts(poly),
         faces = poly_faces(poly),
@@ -222,7 +223,7 @@ function _ps_enriched_poly(poly, eps=1e-8) =
         face_edges = _ps_enriched_poly_build_face_edges(faces_oriented, edges),
         vertex_faces = _ps_enriched_poly_build_vertex_faces(faces, len(verts)),
         vertex_edges = _ps_enriched_poly_build_vertex_edges(edges, len(verts)),
-        face_geometry = _ps_enriched_poly_face_facts(verts, faces_oriented, poly_face_component_ids(poly), eps),
+        face_geometry = _ps_enriched_poly_face_facts(verts, faces_oriented, poly_face_component_ids(poly), eps, normal_eps),
         edge_geometry = _ps_enriched_poly_edge_facts(verts, edges, edge_faces, face_geometry),
         vertex_geometry = _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges, edge_faces)
     )

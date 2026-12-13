@@ -103,6 +103,20 @@ module test_ps_placement_frame__accessors_and_matrix_match_raw_frame() {
     assert(ps_placement_frame_matrix(frame) == ps_frame_matrix(center, ex, ey, ez), "placement frame matrix");
 }
 
+module test_ps_placement_base__small_collinear_face_preserves_normal() {
+    s = 1e-5;
+    verts = [[0, 0, 0], [s, 0, 0], [2 * s, 0, 0], [2 * s, 0, s], [0, 0, s]];
+    faces = [[0, 1, 2, 3, 4]];
+    p = _ps_poly_object(verts, faces, 1);
+    base = _ps_placement_base(p);
+    oriented_face = _ps_placement_base_faces_oriented(base)[0];
+    actual = _ps_placement_base_face_normals(base)[0];
+    expected = ps_face_frame_normal(verts, oriented_face, 1e-12);
+
+    assert(norm(actual) > 0.5, "small collinear-start face retains a placement normal");
+    assert(norm(actual - expected) < 1e-9, "placement keeps its historical normal tolerance");
+}
+
 module test_ps_placement_frame_describe_str__summary_and_formatter() {
     frame = ps_placement_frame([1, 2, 3], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
     s0 = ps_placement_frame_describe_str(frame);
@@ -1174,6 +1188,7 @@ module run_TestPlacement() {
     test_place_on_vertices__family_ids_and_counts_from_classify();
     test_place_on_faces__auto_classify_matches_precomputed();
     test_ps_placement_frame__accessors_and_matrix_match_raw_frame();
+    test_ps_placement_base__small_collinear_face_preserves_normal();
     test_ps_placement_frame_describe_str__summary_and_formatter();
     test_ps_target_local_poly_context__accessors_and_default_center();
     test_ps_target_local_poly_context_describe_str__summary();
