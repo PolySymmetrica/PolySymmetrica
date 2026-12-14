@@ -1500,7 +1500,7 @@ function _ps_enriched_poly_crossing_events(enriched, target_face_idxs=undef, eps
     let(
         verts = _ps_enriched_poly_verts(enriched),
         faces = _ps_enriched_poly_faces(enriched),
-        component_ids = _ps_enriched_poly_face_component_ids(enriched)
+        component_ids = _ps_enriched_poly_face_topology_component_ids(enriched)
     )
     [
         for (fi = [0:1:len(faces)-1])

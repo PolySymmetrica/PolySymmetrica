@@ -96,7 +96,14 @@ module test_enriched_poly_intrinsic_fixture__retrograde() {
 }
 
 module test_enriched_poly_crossing_fixture__compound_6_2() {
-    p = poly_prism(6, p = 2);
+    p0 = poly_prism(6, p = 2);
+    p = poly_make(
+        poly_verts(p0),
+        poly_faces(p0),
+        poly_e_over_ir(p0),
+        [for (fi = [0:1:len(poly_faces(p0))-1]) 99]
+    );
+    expected_component_ids = _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(p));
 
     place_on_faces(p) {
         if ($ps_face_idx == 0) {
@@ -118,6 +125,10 @@ module test_enriched_poly_crossing_fixture__compound_6_2() {
             );
 
             assert(!is_undef(enriched0), "placement carries enriched-poly snapshot");
+            assert(
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context) == expected_component_ids,
+                "placement derives current component labels from topology"
+            );
             assert(len(events) > 0, "compound prism caches target-face crossing events");
             assert(len(cuts) == 3, "cached compound prism crossings project to three cuts");
         }

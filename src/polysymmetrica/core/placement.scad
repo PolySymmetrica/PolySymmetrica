@@ -60,7 +60,7 @@ function _ps_placement_base(poly, inter_radius=1, edge_len=undef, classify=undef
         edge_faces = _ps_enriched_poly_edge_faces(enriched),
         face_geometry = _ps_enriched_poly_face_geometry(enriched),
         face_n = [for (fact = face_geometry) fact["normal"]],
-        face_component_ids = _ps_enriched_poly_face_component_ids(enriched),
+        face_component_ids = _ps_enriched_poly_face_topology_component_ids(enriched),
         cls = _ps_resolve_classify(poly, classify, classify_opts),
         family_counts = is_undef(cls) ? undef : ps_classify_counts(cls)
     )
