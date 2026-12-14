@@ -17,18 +17,18 @@ octa = octahedron();
 tetra = tetrahedron();
 // Asymmetric triangular attachee so rotate_step/mirror effects are visible.
 tetra_skew = let(
-    v = poly_verts(tetra),
-    f = poly_faces(tetra),
+    v = tetra.verts,
+    f = tetra.faces,
     apex = v[3] + [0.28, -0.12, 0.22]
 ) object(
     verts=[v[0], v[1], v[2], apex],
     faces=f,
-    e_over_ir=poly_e_over_ir(tetra)
+    e_over_ir=tetra.e_over_ir
 );
 tetra_skew_scaled = object(
-    verts=[for (v = poly_verts(tetra_skew)) v * 1.6],
-    faces=poly_faces(tetra_skew),
-    e_over_ir=poly_e_over_ir(tetra_skew)
+    verts=[for (v = tetra_skew.verts) v * 1.6],
+    faces=tetra_skew.faces,
+    e_over_ir=tetra_skew.e_over_ir
 );
 
 trunc_dod = poly_truncate(dodecahedron());

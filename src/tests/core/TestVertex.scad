@@ -53,9 +53,9 @@ function _ray_lambda(vertex_pt, neighbor_pt, p) =
 
 function _first_vertex_figure_of_valence(poly, valence) =
     let(
-        verts = poly_verts(poly),
+        verts = poly.verts,
         edges = poly_edges(poly),
-        edge_faces = ps_edge_faces_table(poly_faces(poly), edges),
+        edge_faces = ps_edge_faces_table(poly.faces, edges),
         matches = [
             for (vi = [0:1:len(verts)-1])
                 let(fig = ps_vertex_figure(poly, vi, edges, edge_faces))
@@ -81,7 +81,7 @@ module test_ps_vertex_figure_cap_modes__recognizes_supported_modes() {
 
 module test_ps_vertex_figure_points__edge_fraction_matches_raw_edge_points() {
     p = tetrahedron();
-    verts = poly_verts(p);
+    verts = p.verts;
     vi = 0;
     t = 0.25;
     fig = ps_vertex_figure(p, vi);
@@ -102,7 +102,7 @@ module test_ps_vertex_figure_points__edge_fraction_preserves_skew_irregular_vale
 
 module test_ps_vertex_figure_realize__edge_intrinsic_uses_fixed_reference_distance() {
     p = ps_fixture_cuboid_4x1x2();
-    verts = poly_verts(p);
+    verts = p.verts;
     vi = 0;
     fig = ps_vertex_figure(p, vi);
     neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
@@ -134,7 +134,7 @@ module test_ps_vertex_figure_realize__edge_intrinsic_uses_fixed_reference_distan
 module test_ps_vertex_figure_realize__unit_edge_is_fixed_at_one() {
     p = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
     vi = _first_vertex_figure_of_valence(p, 4);
-    verts = poly_verts(p);
+    verts = p.verts;
     fig = ps_vertex_figure(p, vi);
     neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
     realization = ps_vertex_figure_realize(
@@ -157,7 +157,7 @@ module test_ps_vertex_figure_realize__unit_edge_is_fixed_at_one() {
 module test_ps_vertex_figure_realize__centric_chooses_a_planar_reference_plane() {
     p = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
     vi = _first_vertex_figure_of_valence(p, 4);
-    verts = poly_verts(p);
+    verts = p.verts;
     fig = ps_vertex_figure(p, vi);
     neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
     vertex_pt = verts[vi];
@@ -190,8 +190,8 @@ module test_ps_vertex_figure_realize__centric_chooses_a_planar_reference_plane()
 
 module test_ps_vertex_figure_realize__radial_uses_parent_center_plane() {
     p = ps_fixture_cuboid_4x1x2();
-    verts = poly_verts(p);
-    faces = poly_faces(p);
+    verts = p.verts;
+    faces = p.faces;
     vi = 0;
     fig = ps_vertex_figure(p, vi);
     vertex_pt = verts[vi];
@@ -242,11 +242,11 @@ module test_ps_vertex_figure_realize__radial_uses_parent_center_plane() {
 module test_ps_vertex_figure_realize__polar_uses_explicit_reciprocal_face() {
     p = ps_fixture_cuboid_4x1x2();
     reciprocal = poly_dual(p);
-    verts = poly_verts(p);
+    verts = p.verts;
     vi = 0;
     fig = ps_vertex_figure(p, vi);
     neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
-    polar_plane = ps_vertex_figure_polar_plane_from_face(poly_verts(reciprocal), poly_faces(reciprocal)[vi]);
+    polar_plane = ps_vertex_figure_polar_plane_from_face(reciprocal.verts, reciprocal.faces[vi]);
     realization = ps_vertex_figure_realize(
         fig,
         verts[vi],
@@ -276,7 +276,7 @@ module test_ps_vertex_figure_realize__polar_uses_explicit_reciprocal_face() {
 
 module test_ps_vertex_figure_points__polar_uses_explicit_reciprocation_sphere() {
     p = ps_fixture_cuboid_4x1x2();
-    verts = poly_verts(p);
+    verts = p.verts;
     vi = 0;
     sphere = ps_reciprocation_sphere([0, 0, 0], 1);
     plane = ps_reciprocation_polar_plane(sphere, verts[vi]);
@@ -296,14 +296,14 @@ function _count_near(values, target, eps=EPS) =
 
 module test_vertex_realization_fixture__cuboid_has_three_edge_lengths() {
     p = ps_fixture_cuboid_4x1x2();
-    verts = poly_verts(p);
+    verts = p.verts;
     lengths = [
         for (e = poly_edges(p))
             norm(verts[e[0]] - verts[e[1]])
     ];
 
     assert_int_eq(len(verts), 8, "4x1x2 cuboid vertex count");
-    assert_int_eq(len(poly_faces(p)), 6, "4x1x2 cuboid face count");
+    assert_int_eq(len(p.faces), 6, "4x1x2 cuboid face count");
     assert_int_eq(_count_near(lengths, 1), 4, "4x1x2 cuboid unit edges");
     assert_int_eq(_count_near(lengths, 2), 4, "4x1x2 cuboid depth edges");
     assert_int_eq(_count_near(lengths, 4), 4, "4x1x2 cuboid width edges");
@@ -312,11 +312,11 @@ module test_vertex_realization_fixture__cuboid_has_three_edge_lengths() {
 module test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices() {
     p = ps_fixture_cuboid_4x1x2_dual();
     edges = poly_edges(p);
-    edge_faces = ps_edge_faces_table(poly_faces(p), edges);
+    edge_faces = ps_edge_faces_table(p.faces, edges);
 
-    assert_int_eq(len(poly_verts(p)), 6, "dual vertex count");
-    assert_int_eq(len(poly_faces(p)), 8, "dual face count");
-    for (vi = [0:1:len(poly_verts(p))-1]) {
+    assert_int_eq(len(p.verts), 6, "dual vertex count");
+    assert_int_eq(len(p.faces), 8, "dual face count");
+    for (vi = [0:1:len(p.verts)-1]) {
         fig = ps_vertex_figure(p, vi, edges, edge_faces);
         assert_int_eq(len(ps_vertex_figure_neighbors_idx(fig)), 4, "dual vertex valence");
     }
@@ -325,7 +325,7 @@ module test_vertex_realization_fixture__dual_has_irregular_valence_four_vertices
 module test_vertex_realization_fixture__dual_raw_edge_fraction_figure_is_planar() {
     p = ps_fixture_cuboid_4x1x2_dual();
     errs = [
-        for (vi = [0:1:len(poly_verts(p))-1])
+        for (vi = [0:1:len(p.verts)-1])
             let(pts = ps_vertex_figure_points(p, vi, t=0.22, cap_mode="edge_fraction"))
                 _ps_face_planarity_err(pts, _idx_loop(len(pts)))
     ];
@@ -338,8 +338,8 @@ module test_vertex_realization_fixture__off_center_dual_exposes_skew_valence4() 
     off_center_dual = ps_fixture_off_center_cuboidal_cuboctahedron_dual(1/3);
     midpoint_vi = _first_vertex_figure_of_valence(midpoint_dual, 4);
     off_center_vi = _first_vertex_figure_of_valence(off_center_dual, 4);
-    midpoint_verts = poly_verts(midpoint_dual);
-    off_center_verts = poly_verts(off_center_dual);
+    midpoint_verts = midpoint_dual.verts;
+    off_center_verts = off_center_dual.verts;
     midpoint_fig = ps_vertex_figure(midpoint_dual, midpoint_vi);
     off_center_fig = ps_vertex_figure(off_center_dual, off_center_vi);
     midpoint_neighbors = [for (ni = ps_vertex_figure_neighbors_idx(midpoint_fig)) midpoint_verts[ni]];
@@ -347,9 +347,9 @@ module test_vertex_realization_fixture__off_center_dual_exposes_skew_valence4() 
     midpoint_realization = ps_vertex_figure_realize(midpoint_fig, midpoint_verts[midpoint_vi], midpoint_neighbors, 0.4);
     off_center_realization = ps_vertex_figure_realize(off_center_fig, off_center_verts[off_center_vi], off_center_neighbors, 0.4);
 
-    assert_int_eq(len(poly_verts(off_center_dual)), 14, "off-centre dual vertex count");
-    assert_int_eq(len(poly_faces(off_center_dual)), 12, "off-centre dual face count");
-    face_sizes = [for (face = poly_faces(off_center_dual)) len(face)];
+    assert_int_eq(len(off_center_dual.verts), 14, "off-centre dual vertex count");
+    assert_int_eq(len(off_center_dual.faces), 12, "off-centre dual face count");
+    face_sizes = [for (face = off_center_dual.faces) len(face)];
     assert(min(face_sizes) == 4 && max(face_sizes) == 4, "off-centre dual should have quadrilateral faces");
     assert(ps_vertex_realization_status(midpoint_realization) == "planar", "midpoint dual should provide a planar valence-four baseline");
     assert(ps_vertex_realization_status(off_center_realization) == "skew", "off-centre dual should expose a skew valence-four figure");
@@ -358,7 +358,7 @@ module test_vertex_realization_fixture__off_center_dual_exposes_skew_valence4() 
 
 module test_ps_vertex_figure_realize__records_raw_edge_fraction_contract() {
     p = tetrahedron();
-    verts = poly_verts(p);
+    verts = p.verts;
     vi = 0;
     fig = ps_vertex_figure(p, vi);
     neighbors_idx = ps_vertex_figure_neighbors_idx(fig);
@@ -386,7 +386,7 @@ module test_ps_vertex_figure_realize__records_raw_edge_fraction_contract() {
 
 module test_ps_vertex_figure_realize__t_zero_and_signed_t_use_same_reference() {
     p = _irregular_valence4_bipyramid();
-    verts = poly_verts(p);
+    verts = p.verts;
     vi = 0;
     fig = ps_vertex_figure(p, vi);
     neighbors = [for (ni = ps_vertex_figure_neighbors_idx(fig)) verts[ni]];
@@ -403,7 +403,7 @@ module test_ps_vertex_figure_realize__t_zero_and_signed_t_use_same_reference() {
 
 module test_ps_vertex_figure_points__anti_trunc_points_are_on_opposite_rays() {
     p = _irregular_valence4_bipyramid();
-    verts = poly_verts(p);
+    verts = p.verts;
     vi = 0;
     fig = ps_vertex_figure(p, vi);
     neighbors = ps_vertex_figure_neighbors_idx(fig);

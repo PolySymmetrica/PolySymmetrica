@@ -74,8 +74,8 @@ function _ps_override_warn_unsupported(rows, op_name, allowed_specs) =
 // True if poly has a single face size and single edge length (within eps).
 function _ps_is_regular_base(poly, eps=1e-6) =
     let(
-        verts = poly_verts(poly),
-        faces0 = ps_orient_all_faces_outward(verts, poly_faces(poly)),
+        verts = poly.verts,
+        faces0 = ps_orient_all_faces_outward(verts, poly.faces),
         edges = _ps_edges_from_faces(faces0),
         face_sizes = [for (f = faces0) len(f)],
         edge_lens = [for (e = edges) norm(verts[e[1]] - verts[e[0]])]
@@ -251,7 +251,7 @@ function _ps_truncate_cap_modes_ok(cap_modes) =
 
 function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef, context=undef) =
     let(
-        verts = poly_verts(poly0),
+        verts = poly0.verts,
         fig = ps_vertex_figure(poly0, vi, edges, edge_faces, _ps_transform_context_enriched(context)),
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
         neighbor_pts = [for (ni = neighbors_idx) verts[ni]],
@@ -395,11 +395,11 @@ function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
     let(
         context = _ps_transform_context(poly),
         base = _ps_poly_base(poly, context),
-        verts = base[0],
-        faces0 = base[1],
-        edges = base[2],
-        edge_faces = base[3],
-        poly0 = base[5],
+        verts = base.verts,
+        faces0 = base.faces,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        poly0 = base.poly0,
         vertex_realizations = _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps, context),
         edge_mid = _ps_rectify_shared_edge_midpoints(vertex_realizations, edges, eps),
         face_faces = [
@@ -485,11 +485,11 @@ function poly_truncate(
     let(
             context = _ps_transform_context(poly),
             base = _ps_poly_base(poly, context),
-            verts = base[0],
-            faces = base[1],
-            edges = base[2],
-            edge_faces = base[3],
-            poly0 = base[5],
+            verts = base.verts,
+            faces = base.faces,
+            edges = base.edges,
+            edge_faces = base.edge_faces,
+            poly0 = base.poly0,
             vert_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "vert"))
                 ? ps_classify_vert_ids(poly_classify(poly, 1, 1e-6, 1, false), len(verts))
                 : undef,
@@ -691,11 +691,11 @@ function poly_chamfer(
         rows = is_undef(profile) ? [] : profile,
         _pwarn = _ps_override_warn_unsupported(rows, "poly_chamfer", [["face", ["t", "c"]]]),
         base = _ps_poly_base(poly),
-        verts0 = base[0],
-        faces0 = base[1],
-        edges = base[2],
-        edge_faces = base[3],
-        face_n = base[4],
+        verts0 = base.verts,
+        faces0 = base.faces,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        face_n = base.face_n,
         face_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "face"))
             ? ps_classify_face_ids(poly_classify(poly, 1, 1e-6, 1, false), len(faces0))
             : undef,
@@ -831,7 +831,7 @@ function _ps_cantellate_df_map(poly, df_max=undef, steps=16, family_edge_idx=0, 
         edges = _ps_transform_context_edges(context_eff),
         e0 = edges[0],
         edge_len = norm(verts[e0[1]] - verts[e0[0]]),
-        ir = edge_len / poly_e_over_ir(poly),
+        ir = edge_len / poly.e_over_ir,
         df_max_eff = is_undef(df_max) ? (2 * ir) : df_max,
         df_mid = solve_cantellate_square_df(poly, 0, df_max_eff, steps, family_edge_idx, context=context_eff)
     )
@@ -926,12 +926,12 @@ function _ps_poly_cantellate(
     let(
         context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
         base = _ps_poly_base(poly, context_eff),
-        verts0 = base[0],
-        faces0 = base[1],
-        edges = base[2],
-        edge_faces = base[3],
-        face_n = base[4],
-        poly0 = base[5],
+        verts0 = base.verts,
+        faces0 = base.faces,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        face_n = base.face_n,
+        poly0 = base.poly0,
         need_face_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "face")),
         cls = need_face_fid ? poly_classify(poly, 1, 1e-6, 1, false) : undef,
         face_fid = need_face_fid
@@ -1075,9 +1075,9 @@ function solve_cantellate_square_df(poly, df_min, df_max, steps=40, family_edge_
             for (df = df_vals)
                 let(
                     q = _ps_poly_cantellate(poly, df=df, context=context_eff),
-                    faces_q = poly_faces(q),
+                    faces_q = q.faces,
                     face_count = len(faces0),
-                    errs = [for (ei = family_edges) _ps_face_edge_spread(poly_verts(q), faces_q[face_count + ei])],
+                    errs = [for (ei = family_edges) _ps_face_edge_spread(q.verts, faces_q[face_count + ei])],
                     ok = len([for (e = errs) if (!is_undef(e)) 1]) == len(errs)
                 )
                 if (ok) [df, ps_sum(errs)]
@@ -1368,12 +1368,12 @@ function _ps_snub_default_angle_df_de(poly, d_f, d_e, handedness=1, steps=60, a_
     let(
         context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
         base = _ps_poly_base(poly, context_eff),
-        verts0 = base[0],
-        faces0 = base[1],
-        edges = base[2],
-        edge_faces = base[3],
-        face_n = base[4],
-        poly0 = base[5],
+        verts0 = base.verts,
+        faces0 = base.faces,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        face_n = base.face_n,
+        poly0 = base.poly0,
         is_reg = _ps_is_regular_base(poly),
         cls = is_reg ? undef : poly_classify(poly, 1),
         edge_reps = is_reg ? [0] : [for (f = cls[1]) f[1][0]],
@@ -1423,12 +1423,12 @@ function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1, contex
     let(
         context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
         base = _ps_poly_base(poly, context_eff),
-        verts0 = base[0],
-        faces0 = base[1],
-        edges = base[2],
-        edge_faces = base[3],
-        face_n = base[4],
-        poly0 = base[5],
+        verts0 = base.verts,
+        faces0 = base.faces,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        face_n = base.face_n,
+        poly0 = base.poly0,
         is_reg = _ps_is_regular_base(poly),
         cls = is_reg ? undef : poly_classify(poly, 1),
         cmap = _ps_cantellate_df_map(poly, steps=6, context=context_eff),
@@ -1519,12 +1519,12 @@ function _ps_snub_default_params_full(poly, handedness=1, c_steps=10, a_steps=12
     let(
         context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
         base0 = is_undef(base) ? _ps_poly_base(poly, context_eff) : base,
-        verts0 = base0[0],
-        faces0 = base0[1],
-        edges = base0[2],
-        edge_faces = base0[3],
-        face_n = base0[4],
-        poly0 = base0[5],
+        verts0 = base0.verts,
+        faces0 = base0.faces,
+        edges = base0.edges,
+        edge_faces = base0.edge_faces,
+        face_n = base0.face_n,
+        poly0 = base0.poly0,
         cls = is_undef(edge_reps) ? poly_classify(poly, 1) : undef,
         edge_reps_eff = is_undef(edge_reps) ? [for (f = cls[1]) f[1][0]] : edge_reps,
         map = _ps_cantellate_df_map(poly, steps=6, context=context_eff),
@@ -1690,12 +1690,12 @@ function poly_snub(
     )
     let(
         base = _ps_poly_base(poly, context),
-        verts0 = base[0],
-        faces0 = base[1],
-        edges = base[2],
-        edge_faces = base[3],
-        face_n = base[4],
-        poly0 = base[5],
+        verts0 = base.verts,
+        faces0 = base.faces,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        face_n = base.face_n,
+        poly0 = base.poly0,
         need_family_ids = len(profile_rows) > 0,
         cls = need_family_ids ? poly_classify(poly, 1) : undef,
         face_fid = need_family_ids ? _ps_family_ids_from_fams(len(faces0), cls[0]) : undef,
@@ -1830,8 +1830,8 @@ function poly_snub(
             len_eps,
             "global"
         ),
-        verts = poly_verts(q),
-        faces_q = poly_faces(q),
+        verts = q.verts,
+        faces_q = q.faces,
         face_cycle_indices = [
             for (i = [0:1:len(face_cycles)-1])
                 if (cycle_keep[i]) i
@@ -1867,7 +1867,7 @@ function poly_snub(
             : 0
     )
     let(
-        p_snub = poly_make(verts, faces_oriented, poly_e_over_ir(q))
+        p_snub = poly_make(verts, faces_oriented, q.e_over_ir)
     )
     ps_finalize_poly(p_snub, cleanup, cleanup_eps);
 
@@ -1914,12 +1914,12 @@ function poly_cantitruncate(
     let(
         context = _ps_transform_context(poly),
         base = _ps_poly_base(poly, context),
-        verts0 = base[0],
-        faces0 = base[1],
-        edges = base[2],
-        edge_faces = base[3],
-        face_n = base[4],
-        poly0 = base[5],
+        verts0 = base.verts,
+        faces0 = base.faces,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        face_n = base.face_n,
+        poly0 = base.poly0,
         need_face_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "face")),
         need_vert_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "vert")),
         need_edge_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "edge")),

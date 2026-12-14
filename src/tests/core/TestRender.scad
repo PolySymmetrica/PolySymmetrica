@@ -17,7 +17,7 @@ module assert_int_eq(a, b, msg="") {
 module test_ps_render_mesh__auto_keeps_raw_on_convex_cube() {
     p = hexahedron();
     mesh = ps_render_mesh(p, 1, "auto");
-    assert_int_eq(len(mesh[1]), len(poly_faces(p)), "cube auto should keep raw faces");
+    assert_int_eq(len(mesh[1]), len(p.faces), "cube auto should keep raw faces");
     assert(max([for (f = mesh[1]) len(f)]) > 3, "cube raw faces should remain non-triangulated");
 }
 
@@ -34,7 +34,7 @@ module test_ps_render_mesh__auto_triangulates_star_faces() {
     mesh_raw = ps_render_mesh(p, 1, "raw");
     mesh_auto = ps_render_mesh(p, 1, "auto");
 
-    assert_int_eq(len(mesh_raw[1]), len(poly_faces(p)), "star raw face count");
+    assert_int_eq(len(mesh_raw[1]), len(p.faces), "star raw face count");
     assert(max([for (f = mesh_raw[1]) len(f)]) > 3, "star raw includes non-triangle faces");
 
     assert(min([for (f = mesh_auto[1]) len(f)]) == 3, "star auto triangulated min arity");

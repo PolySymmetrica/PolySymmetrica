@@ -14,9 +14,9 @@ use <../../../../examples/experiments/vertex_figures/vertex_realization_fixtures
 
 function _first_vertex_of_valence(poly, valence) =
     let(
-        verts = poly_verts(poly),
+        verts = poly.verts,
         edges = poly_edges(poly),
-        edge_faces = ps_edge_faces_table(poly_faces(poly), edges),
+        edge_faces = ps_edge_faces_table(poly.faces, edges),
         matches = [
             for (vi = [0:1:len(verts)-1])
                 let(fig = ps_vertex_figure(poly, vi, edges, edge_faces))
@@ -27,9 +27,9 @@ function _first_vertex_of_valence(poly, valence) =
 
 function _figure_neighbors(poly, vi) =
     let(
-        verts = poly_verts(poly),
+        verts = poly.verts,
         edges = poly_edges(poly),
-        edge_faces = ps_edge_faces_table(poly_faces(poly), edges),
+        edge_faces = ps_edge_faces_table(poly.faces, edges),
         fig = ps_vertex_figure(poly, vi, edges, edge_faces),
         vertex_pt = verts[vi],
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig)
@@ -47,10 +47,10 @@ function _figure_polar_plane(poly, vi, scale = 1) =
     let(
         reciprocal = poly_dual(poly),
         plane = ps_vertex_figure_polar_plane_from_face(
-            poly_verts(reciprocal),
-            poly_faces(reciprocal)[vi]
+            reciprocal.verts,
+            reciprocal.faces[vi]
         ),
-        vertex_pt = poly_verts(poly)[vi]
+        vertex_pt = poly.verts[vi]
     )
     [plane[0], scale * (plane[1] - v_dot(plane[0], vertex_pt))];
 
@@ -64,15 +64,15 @@ module _figure_beam(a, b, r = 0.20, color_name = "black") {
 }
 
 module _figure_probe(poly, vi, t, rule, reference_distance = 1, scale = 1, display_scale = 1) {
-    vertex_pt = poly_verts(poly)[vi];
+    vertex_pt = poly.verts[vi];
     neighbors = [for (p = _figure_neighbors(poly, vi)) p * scale];
     parent_center = rule == "radial"
-        ? (_ps_poly_mid_center(poly_verts(poly), poly_faces(poly)) - vertex_pt) * scale
+        ? (_ps_poly_mid_center(poly.verts, poly.faces) - vertex_pt) * scale
         : undef;
     polar_plane = rule == "polar" ? _figure_polar_plane(poly, vi, scale) : undef;
     fig = let(
         edges = poly_edges(poly),
-        edge_faces = ps_edge_faces_table(poly_faces(poly), edges)
+        edge_faces = ps_edge_faces_table(poly.faces, edges)
     ) ps_vertex_figure(poly, vi, edges, edge_faces);
     realization = ps_vertex_figure_realize(
         fig,

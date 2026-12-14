@@ -124,9 +124,9 @@ function _ps_render_tri_mesh(verts, faces, eps=1e-8) =
 //   eps = triangulation tolerance
 function ps_render_mesh(poly, inter_radius = 1, triangulate = "auto", eps=1e-8) =
     let(
-        k = inter_radius * poly_e_over_ir(poly),
-        verts = poly_verts(poly) * k,
-        faces = poly_faces(poly),
+        k = inter_radius * poly.e_over_ir,
+        verts = poly.verts * k,
+        faces = poly.faces,
         force_tri = (triangulate == true) || (triangulate == "always") || (triangulate == "triangulate"),
         force_raw = (triangulate == false) || (triangulate == "never") || (triangulate == "raw"),
         need_tri = force_tri ? true :
@@ -166,13 +166,13 @@ module poly_render(poly, inter_radius = 1, triangulate = "auto", eps=1e-8) {
 //   detail = verbosity level for per-face, per-vertex, and per-edge details
 module poly_describe(poly, name = undef, detail = 1) {
     echo ("==========", is_undef(name)? "Polyhedron" : name, "============");
-    verts = poly_verts(poly);
-    faces = poly_faces(poly);
+    verts = poly.verts;
+    faces = poly.faces;
 
     echo ("#vertices: ", len(verts));
     echo ("#faces: ", len(faces));
     echo ("#edges: ", len(_ps_edges_from_faces(faces)));
-    echo ("e_over_ir: ", poly_e_over_ir(poly));
+    echo ("e_over_ir: ", poly.e_over_ir);
     
     if (detail > 0) {
         place_on_faces(poly, 1) {

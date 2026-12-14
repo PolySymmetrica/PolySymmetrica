@@ -21,7 +21,7 @@ TXT_S = 3.8;
 PANEL_X = 125;
 
 P = poly_antiprism(5, 2);
-FACES = poly_faces(P);
+FACES = P.faces;
 STAR_FACE_IDX = 1;
 SIDE_FACE_IDX = 8;
 

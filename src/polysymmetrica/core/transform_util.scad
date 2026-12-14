@@ -46,9 +46,9 @@ function ps_finalize_poly(
         // Preserve the operator's e_over_ir descriptor to avoid re-scaling
         // regressions when transformed meshes carry large coordinates.
         poly_make(
-            poly_verts(cleaned),
-            poly_faces(cleaned),
-            poly_e_over_ir(poly)
+            cleaned.verts,
+            cleaned.faces,
+            poly.e_over_ir
         )
         : poly;
 
@@ -118,29 +118,37 @@ function _ps_transform_context_face_normals(context) = context["face_n"];
 function _ps_transform_context_poly(context) = context["poly0"];
 
 // Common poly prep: oriented faces, edges, edge->faces, normals, poly0.
-// A supplied context reuses all of those facts and appends it at index 6;
-// retaining the original first six positions keeps older private callers
-// source-compatible while migration proceeds operator by operator.
+// A supplied context reuses all of those facts and is retained as metadata for
+// callers which need to carry the shared transform context forward.
 function _ps_poly_base(poly, context=undef) =
     is_undef(context)
         ? let(
-            verts0 = poly_verts(poly),
-            faces0 = ps_orient_all_faces_outward(verts0, poly_faces(poly)),
+            verts0 = poly.verts,
+            faces0 = ps_orient_all_faces_outward(verts0, poly.faces),
             edges = _ps_edges_from_faces(faces0),
             edge_faces = ps_edge_faces_table(faces0, edges),
             face_n = [ for (f = faces0) ps_face_frame_normal(verts0, f) ],
-            poly0 = poly_make(verts0, faces0, poly_e_over_ir(poly))
+            poly0 = poly_make(verts0, faces0, poly.e_over_ir)
         )
-        [verts0, faces0, edges, edge_faces, face_n, poly0]
-        : [
-            _ps_transform_context_verts(context),
-            _ps_transform_context_faces(context),
-            _ps_transform_context_edges(context),
-            _ps_transform_context_edge_faces(context),
-            _ps_transform_context_face_normals(context),
-            _ps_transform_context_poly(context),
-            context
-        ];
+        object(
+            record_kind="poly_base",
+            verts=verts0,
+            faces=faces0,
+            edges=edges,
+            edge_faces=edge_faces,
+            face_n=face_n,
+            poly0=poly0
+        )
+        : object(
+            record_kind="poly_base",
+            verts=_ps_transform_context_verts(context),
+            faces=_ps_transform_context_faces(context),
+            edges=_ps_transform_context_edges(context),
+            edge_faces=_ps_transform_context_edge_faces(context),
+            face_n=_ps_transform_context_face_normals(context),
+            poly0=_ps_transform_context_poly(context),
+            context=context
+        );
 
 // Edge points: two per edge, located at fraction t along each edge.
 function _ps_edge_points(verts0, edges, t) =

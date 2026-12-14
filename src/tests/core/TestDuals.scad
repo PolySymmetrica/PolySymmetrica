@@ -47,7 +47,7 @@ module test_ps_vertex_incident_faces__tetra_valence3() {
 
 // ps_find_edge_index (depends on the ordered edge list returned by _ps_edges_from_faces)
 module test_find_edge_index__finds_sorted_edge() {
-    faces = poly_faces(_tetra_poly());
+    faces = _tetra_poly().faces;
     edges = _ps_edges_from_faces(faces);
     // edges are sorted pairs
     i = ps_find_edge_index(edges, 0, 1);
@@ -59,8 +59,8 @@ module test_find_edge_index__finds_sorted_edge() {
 // _ps_next_face_around_vertex + ps_faces_around_vertex cycle
 module test_ps_faces_around_vertex__tetra_cycle_len3() {
     p=_tetra_poly();
-    edges=_ps_edges_from_faces(poly_faces(p));
-    ef=ps_edge_faces_table(poly_faces(p), edges);
+    edges=_ps_edges_from_faces(p.faces);
+    ef=ps_edge_faces_table(p.faces, edges);
     cyc = ps_faces_around_vertex(p, 0, edges, ef);
     assert_int_eq(len(cyc), 3, "cycle length 3");
 }
@@ -69,8 +69,8 @@ module test_ps_faces_around_vertex__tetra_cycle_len3() {
 // _ps_dual_faces: count should equal #original vertices
 module test__ps_dual_faces__count_equals_original_vertices() {
     p=_octa_poly();
-    v=poly_verts(p);
-    f=ps_orient_all_faces_outward(v, poly_faces(p));
+    v=p.verts;
+    f=ps_orient_all_faces_outward(v, p.faces);
     centers = ps_face_polar_verts(v, f);
     df = _ps_dual_faces(p, centers);
     assert_int_eq(len(df), len(v), "dual faces == original vertices");
@@ -86,15 +86,15 @@ module test_dual__validity() {
 module test__ps_dual_unit_edge_and_e_over_ir__positive() {
     p=_octa_poly();
     d=poly_dual(p);
-    ue_eir = _ps_dual_unit_edge_and_e_over_ir(poly_verts(d), poly_faces(d));
+    ue_eir = _ps_dual_unit_edge_and_e_over_ir(d.verts, d.faces);
     assert(ue_eir[0] > 0, "unit edge > 0");
     assert(ue_eir[1] > 0, "e_over_ir > 0");
 }
 
 module test__ps_dual_unit_edge_and_e_over_ir__stable_under_face_rotation() {
     p = j1_square_pyramid();
-    verts0 = poly_verts(p);
-    faces0 = ps_orient_all_faces_outward(verts0, poly_faces(p));
+    verts0 = p.verts;
+    faces0 = ps_orient_all_faces_outward(verts0, p.faces);
     dual_vf_raw = poly_dual_polar_vf(verts0, faces0);
     dv_raw = dual_vf_raw[0];
     df_raw = dual_vf_raw[1];
@@ -124,9 +124,9 @@ module test__ps_dual_unit_edge_and_e_over_ir__stable_under_face_rotation() {
 module test__ps_dual_unit_edge_and_e_over_ir__large_source_uses_scale_relative_tolerance() {
     s = 1e9;
     p0 = j1_square_pyramid();
-    p = _ps_poly_object([for (v = poly_verts(p0)) v * s], poly_faces(p0), poly_e_over_ir(p0));
-    verts0 = poly_verts(p);
-    faces0 = ps_orient_all_faces_outward(verts0, poly_faces(p));
+    p = _ps_poly_object([for (v = p0.verts) v * s], p0.faces, p0.e_over_ir);
+    verts0 = p.verts;
+    faces0 = ps_orient_all_faces_outward(verts0, p.faces);
     dual_vf_raw = poly_dual_polar_vf(verts0, faces0);
     dv_raw = dual_vf_raw[0];
     df_raw = dual_vf_raw[1];
@@ -149,8 +149,8 @@ module test__ps_dual_unit_edge_and_e_over_ir__large_source_uses_scale_relative_t
 // ps_face_polar_verts correctness: n·q = 1/d, and q colinear with n
 module test_ps_face_polar_verts__incidence_relation() {
     p=_octa_poly();
-    v=poly_verts(p);
-    f=ps_orient_all_faces_outward(v, poly_faces(p));
+    v=p.verts;
+    f=ps_orient_all_faces_outward(v, p.faces);
     qs = ps_face_polar_verts(v, f);
 
     for (fi=[0:3]) {
@@ -190,8 +190,8 @@ module test_poly_dual__explicit_reciprocation_preserves_scale() {
     double_sphere = ps_reciprocation_sphere([0, 0, 0], 2);
     d1 = poly_dual(p, reciprocation=unit_sphere);
     d2 = poly_dual(p, reciprocation=double_sphere);
-    e1 = norm(poly_verts(d1)[0] - poly_verts(d1)[1]);
-    e2 = norm(poly_verts(d2)[0] - poly_verts(d2)[1]);
+    e1 = norm(d1.verts[0] - d1.verts[1]);
+    e2 = norm(d2.verts[0] - d2.verts[1]);
 
     assert_near(e2 / e1, 4, 1e-9, "reciprocation radius should scale reciprocal geometry quadratically");
 }
@@ -202,10 +202,10 @@ module test_poly_dual__default_uses_unit_sphere_reciprocation() {
     default_dual = poly_dual(p);
     explicit_dual = poly_dual(p, reciprocation=unit_sphere, normalize=true);
 
-    assert(len(poly_verts(default_dual)) == len(poly_verts(explicit_dual)), "default and explicit dual vertex counts");
-    for (i = [0 : len(poly_verts(default_dual)) - 1])
+    assert(len(default_dual.verts) == len(explicit_dual.verts), "default and explicit dual vertex counts");
+    for (i = [0 : len(default_dual.verts) - 1])
         assert_near(
-            norm(poly_verts(default_dual)[i] - poly_verts(explicit_dual)[i]),
+            norm(default_dual.verts[i] - explicit_dual.verts[i]),
             0,
             1e-12,
             "default dual should use the shared unit-sphere reciprocation path"
@@ -216,9 +216,9 @@ module test_poly_dual__explicit_reciprocation_matches_polar_planes() {
     p = hexahedron();
     sphere = ps_reciprocation_sphere_auto(p);
     d = poly_dual(p, reciprocation=sphere);
-    source_vertex = poly_verts(p)[0];
+    source_vertex = p.verts[0];
     expected = ps_reciprocation_polar_plane(sphere, source_vertex);
-    actual = ps_vertex_figure_polar_plane_from_face(poly_verts(d), poly_faces(d)[0]);
+    actual = ps_vertex_figure_polar_plane_from_face(d.verts, d.faces[0]);
 
     assert(norm(expected[0] - actual[0]) <= 1e-9, "explicit dual face normal should match its source polar plane");
     assert_near(expected[1], actual[1], 1e-9, "explicit dual face plane should match its source polar plane");
@@ -229,13 +229,13 @@ module test_poly_dual__off_center_reciprocation_retains_coordinates() {
     sphere = ps_reciprocation_sphere([0.1, 0, 0], 1);
     d = poly_dual(p, reciprocation=sphere);
     q = poly_dual(d, reciprocation=sphere);
-    source_vertex = poly_verts(p)[0];
+    source_vertex = p.verts[0];
     expected = ps_reciprocation_polar_plane(sphere, source_vertex);
-    actual = ps_vertex_figure_polar_plane_from_face(poly_verts(d), poly_faces(d)[0]);
-    returned_center = _ps_poly_mid_center(poly_verts(d), poly_faces(d));
+    actual = ps_vertex_figure_polar_plane_from_face(d.verts, d.faces[0]);
+    returned_center = _ps_poly_mid_center(d.verts, d.faces);
     round_trip_error = max([
-        for (source = poly_verts(p))
-            min([for (round_trip = poly_verts(q)) norm(source - round_trip)])
+        for (source = p.verts)
+            min([for (round_trip = q.verts) norm(source - round_trip)])
     ]);
 
     assert(norm(expected[0] - actual[0]) <= 1e-9, "off-centre reciprocal face normal should match its source polar plane");
@@ -250,9 +250,9 @@ module test_poly_dual__octa_to_cube_counts() {
     p=_octa_poly();
     d=poly_dual(p);
 
-    assert_int_eq(len(poly_verts(d)), 8, "cube verts=8");
-    assert_int_eq(len(poly_faces(d)), 6, "cube faces=6");
-    for (fi=[0:len(poly_faces(d))-1]) assert_int_eq(len(poly_faces(d)[fi]), 4, "cube face is quad");
+    assert_int_eq(len(d.verts), 8, "cube verts=8");
+    assert_int_eq(len(d.faces), 6, "cube faces=6");
+    for (fi=[0:len(d.faces)-1]) assert_int_eq(len(d.faces[fi]), 4, "cube face is quad");
 }
 
 
@@ -261,25 +261,25 @@ module test_poly_dual__tetra_self_dual_counts() {
     p=_tetra_poly();
     d=poly_dual(p);
 
-    assert_int_eq(len(poly_verts(d)), 4, "tetra dual verts=4");
-    assert_int_eq(len(poly_faces(d)), 4, "tetra dual faces=4");
-    for (fi=[0:3]) assert_int_eq(len(poly_faces(d)[fi]), 3, "tri face");
+    assert_int_eq(len(d.verts), 4, "tetra dual verts=4");
+    assert_int_eq(len(d.faces), 4, "tetra dual faces=4");
+    for (fi=[0:3]) assert_int_eq(len(d.faces[fi]), 3, "tri face");
 }
 
 module test_poly_dual__miswound_input_uses_oriented_fan() {
     p = _tetra_poly();
-    faces = poly_faces(p);
+    faces = p.faces;
     p_bad = _ps_poly_object(
-        poly_verts(p),
+        p.verts,
         concat([[faces[0][2], faces[0][1], faces[0][0]]], [for (i = [1:1:len(faces)-1]) faces[i]]),
-        poly_e_over_ir(p)
+        p.e_over_ir
     );
     d = poly_dual(p_bad);
 
     ps_assert_poly_valid_mode(d, "closed");
-    assert_int_eq(len(poly_verts(d)), 4, "miswound tetra dual verts=4");
-    assert_int_eq(len(poly_faces(d)), 4, "miswound tetra dual faces=4");
-    for (fi=[0:3]) assert_int_eq(len(poly_faces(d)[fi]), 3, "miswound tetra dual tri face");
+    assert_int_eq(len(d.verts), 4, "miswound tetra dual verts=4");
+    assert_int_eq(len(d.faces), 4, "miswound tetra dual faces=4");
+    for (fi=[0:3]) assert_int_eq(len(d.faces[fi]), 3, "miswound tetra dual tri face");
 }
 
 
@@ -334,7 +334,7 @@ module test_poly_dual__empty_profile_noop() {
     p = _octa_poly();
     d0 = poly_dual(p);
     d1 = poly_dual(p, profile=[]);
-    assert_near(poly_e_over_ir(d0), poly_e_over_ir(d1), 1e-9, "poly_dual empty profile e/ir");
+    assert_near(d0.e_over_ir, d1.e_over_ir, 1e-9, "poly_dual empty profile e/ir");
     assert_face_matches(d0, d1);
 }
 

@@ -27,14 +27,14 @@ function _idx_of_max(vals) =
 
 function _top_face_idx(poly) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         zs = [for (fi = [0:1:len(faces)-1]) poly_face_center(poly, fi, 1)[2]]
     )
     _idx_of_max(zs);
 
 function _top_face_verts(poly) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         fi = _top_face_idx(poly)
     )
     faces[fi];
@@ -67,14 +67,14 @@ module test_cleanup_regression__truncate_preserves_e_over_ir() {
     );
 
     assert_near(
-        poly_e_over_ir(q_yes),
-        poly_e_over_ir(q_no),
+        q_yes.e_over_ir,
+        q_no.e_over_ir,
         1e-12,
         "cleanup should preserve operator descriptor scale (e_over_ir)"
     );
-    assert_int_eq(len(poly_verts(q_yes)), len(poly_verts(q_no)), "cleanup verts count");
-    assert_int_eq(len(poly_faces(q_yes)), len(poly_faces(q_no)), "cleanup faces count");
-    assert_near(_maxabs3(poly_verts(q_yes)), _maxabs3(poly_verts(q_no)), 1e-9, "cleanup coordinates");
+    assert_int_eq(len(q_yes.verts), len(q_no.verts), "cleanup verts count");
+    assert_int_eq(len(q_yes.faces), len(q_no.faces), "cleanup faces count");
+    assert_near(_maxabs3(q_yes.verts), _maxabs3(q_no.verts), 1e-9, "cleanup coordinates");
 }
 
 module run_TestCleanup() {

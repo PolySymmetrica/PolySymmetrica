@@ -129,7 +129,7 @@ function _ps_vertex_has_closed_fan(faces, edges, edge_faces, vertex_idx) =
 //   enriched = optional private enriched-poly record to reuse vertex incidence facts
 function ps_vertex_incident_faces(poly, vi, enriched=undef) =
     is_undef(enriched)
-        ? _ps_vertex_incident_face_indices(poly_faces(poly), vi)
+        ? _ps_vertex_incident_face_indices(poly.faces, vi)
         : _ps_enriched_poly_vertex_geometry(enriched)[vi]["face_idxs"];
 
 // Function: _ps_next_face_around_vertex()
@@ -212,7 +212,7 @@ function _ps_faces_around_vertex_rec(v, f_cur, f_prev, f_start, faces, edges, ed
 //   enriched = optional private enriched-poly record to reuse vertex incidence facts
 function ps_faces_around_vertex(poly, v, edges, edge_faces, enriched=undef) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         inc = ps_vertex_incident_faces(poly, v, enriched),
         _has_inc = assert(len(inc) > 0, str("ps_faces_around_vertex: vertex ", v, " has no incident faces")),
         start = inc[0]
@@ -260,7 +260,7 @@ function _ps_vertex_fan_neighbor_for_face(faces, face_idx, vertex_idx) =
 //   enriched = optional private enriched-poly record for shared topology facts
 function ps_vertex_fan(poly, vertex_idx, edges=undef, edge_faces=undef, enriched=undef) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         e = is_undef(edges)
             ? (is_undef(enriched) ? _ps_edges_from_faces(faces) : _ps_enriched_poly_edges(enriched))
             : edges,
@@ -811,7 +811,7 @@ function ps_vertex_figure_points(
     reciprocation=undef
 ) =
     let(
-        verts = poly_verts(poly),
+        verts = poly.verts,
         fig = ps_vertex_figure(poly, vertex_idx, edges, edge_faces),
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
         vertex_pt = verts[vertex_idx],

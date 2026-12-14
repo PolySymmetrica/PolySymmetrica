@@ -118,7 +118,7 @@ function _ta_j(M, i, j, matchR, seen) =
 
 
 module assert_face_matches(p1, p2) {
-    assert(faces_eq_rot(poly_faces(p1), poly_faces(p2)));
+    assert(faces_eq_rot(p1.faces, p2.faces));
 }
 
 module assert_verts_matches(A, B, eps=1e-9) {
@@ -159,8 +159,8 @@ function _ps_faces_outward(verts, faces, eps=1e-9) =
     ]) == 1;
 
 module assert_poly_valid(poly, eps=1e-9) {
-    verts = poly_verts(poly);
-    faces = poly_faces(poly);
+    verts = poly.verts;
+    faces = poly.faces;
 
     assert(len(verts) >= 4, "poly invalid: <4 verts");
     assert(len(faces) >= 4, "poly invalid: <4 faces");
@@ -174,5 +174,5 @@ module assert_poly_valid(poly, eps=1e-9) {
     // outward check (good for the centered polys)
     assert(_ps_faces_outward(verts, faces, eps), "poly invalid: faces not outward");
 
-    assert(poly_e_over_ir(poly) > 0, "poly invalid: e_over_ir <= 0");
+    assert(poly.e_over_ir > 0, "poly invalid: e_over_ir <= 0");
 }

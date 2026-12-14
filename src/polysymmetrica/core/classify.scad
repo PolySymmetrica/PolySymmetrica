@@ -357,7 +357,7 @@ function _ps_vert_keys_from(verts, faces, edges, edge_faces, detail, eps) =
 // Refine face keys using neighboring face topology (by face_nbr_keys).
 function _ps_refine_face_keys(poly, face_keys, face_nbr_keys, vert_ids, edges, edge_faces, edge_keys, nv) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         face_nbr_fams = _ps_group_by_key(face_nbr_keys),
         face_nbr_ids = _ps_family_ids(len(faces), face_nbr_fams)
     )
@@ -401,11 +401,11 @@ function _ps_refine_face_keys(poly, face_keys, face_nbr_keys, vert_ids, edges, e
 //   `edge_faces`: adjacency. =
 function _ps_refine_edge_keys(poly, edge_keys, face_keys, vert_keys, edges, edge_faces) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         face_fams = _ps_group_by_key(face_keys),
         vert_fams = _ps_group_by_key(vert_keys),
         face_ids = _ps_family_ids(len(faces), face_fams),
-        vert_ids = _ps_family_ids(len(poly_verts(poly)), vert_fams)
+        vert_ids = _ps_family_ids(len(poly.verts), vert_fams)
     )
     [
         for (ei = [0:1:len(edges)-1])
@@ -437,12 +437,12 @@ function _ps_refine_edge_keys(poly, edge_keys, face_keys, vert_keys, edges, edge
 //   `edge_faces`: adjacency. =
 function _ps_refine_vert_keys(poly, vert_keys, face_keys, edges, edge_faces) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         face_fams = _ps_group_by_key(face_keys),
         face_ids = _ps_family_ids(len(faces), face_fams)
     )
     [
-        for (vi = [0:1:len(poly_verts(poly))-1])
+        for (vi = [0:1:len(poly.verts)-1])
             let(
                 fc = ps_vertex_fan_faces_idx(ps_vertex_fan(poly, vi, edges, edge_faces)),
                 nbr_ids = [for (fi = fc) face_ids[fi]],
@@ -569,10 +569,10 @@ function _ps_refine_vert_keys_iter(poly, keys, face_keys, edges, edge_faces, max
 function poly_classify(poly, detail=1, eps=1e-6, radius=1, include_geom=false) =
     let(
         radius_eff = is_undef(radius) ? 1 : radius,
-        faces = poly_faces(poly),
+        faces = poly.faces,
         edges = _ps_edges_from_faces(faces),
         edge_faces = ps_edge_faces_table(faces, edges),
-        verts = poly_verts(poly),
+        verts = poly.verts,
         edge_keys = _ps_edge_keys_list(edges, len(verts)),
 
         // Topology-only keys

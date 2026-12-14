@@ -179,7 +179,7 @@ function ps_face_radius_list(poly) =
 //   face_k = face arity filter
 function ps_face_radius_stat(poly, face_k=undef) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         rs_all = ps_face_radius_list(poly),
         rs = is_undef(face_k)
             ? rs_all
@@ -199,7 +199,7 @@ function ps_face_radius_stat(poly, face_k=undef) =
 //   poly = source poly descriptor
 function ps_face_family_list(poly) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         sizes = [ for (f = faces) len(f) ],
         uniq = [
             for (i = [0:len(sizes)-1])
@@ -220,7 +220,7 @@ function ps_face_family_list(poly) =
 //   poly = source poly descriptor
 function ps_face_family_mode(poly) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         sizes = [ for (f = faces) len(f) ],
         uniq = [
             for (i = [0:len(sizes)-1])
@@ -246,7 +246,7 @@ function ps_face_family_mode(poly) =
 //   poly = source poly descriptor
 function ps_face_family_max(poly) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         sizes = [ for (f = faces) len(f) ],
         k = max(sizes),
         count = len([for (s = sizes) if (s == k) 1])
@@ -285,7 +285,7 @@ function _ps_edge_signature_full(edges, faces, edge_faces, valences, ei) =
 //   edge_pos = edge position within that face
 function ps_edge_from_face(poly, face_idx, edge_pos) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         f = faces[face_idx],
         n = len(f),
         a = f[edge_pos % n],
@@ -332,9 +332,9 @@ function ps_dual_scale_edge_cross(poly, dual, face_idx, edge_pos=0, eps=1e-12, l
                 if (sig == ref_sig && abs(len_e - ref_len) <= len_eps) ei
         ],
 
-        dverts = poly_verts(dual),
-        sp = poly_e_over_ir(poly),
-        sd = poly_e_over_ir(dual),
+        dverts = dual.verts,
+        sp = poly.e_over_ir,
+        sd = dual.e_over_ir,
 
         scales = [
             for (ei = edge_ids)
@@ -387,8 +387,8 @@ function ps_dual_scale(poly, dual) =
     let(
         // scaling from unit-edge coords to "per-IR world coords":
         // world = IR * (e_over_ir/unit_edge) * verts_unit
-        sp = poly_e_over_ir(poly),
-        sd = poly_e_over_ir(dual),
+        sp = poly.e_over_ir,
+        sd = dual.e_over_ir,
 
         rp = ps_edge_midradius_stat(poly),
         rd = ps_edge_midradius_stat(dual),
@@ -445,8 +445,8 @@ function poly_dual(poly, profile=undef, reciprocation=undef, normalize=undef) =
     )
     let(
         // Ensure input faces are outward for correct polar normals
-        verts0 = poly_verts(poly),
-        faces0 = ps_orient_all_faces_outward(verts0, poly_faces(poly)),
+        verts0 = poly.verts,
+        faces0 = ps_orient_all_faces_outward(verts0, poly.faces),
 
         // Build raw polar dual in same coordinate system as verts0
         dual_vf_raw = poly_dual_polar_vf(verts0, faces0, sphere),
