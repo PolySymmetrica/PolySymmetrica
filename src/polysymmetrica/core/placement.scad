@@ -60,7 +60,6 @@ function _ps_placement_base(poly, inter_radius=1, edge_len=undef, classify=undef
         edge_faces = _ps_enriched_poly_edge_faces(enriched),
         face_geometry = _ps_enriched_poly_face_geometry(enriched),
         face_n = [for (fact = face_geometry) fact["normal"]],
-        topology_component_ids = _ps_enriched_poly_face_topology_component_ids(enriched),
         cls = _ps_resolve_classify(poly, classify, classify_opts),
         family_counts = is_undef(cls) ? undef : ps_classify_counts(cls)
     )
@@ -74,7 +73,6 @@ function _ps_placement_base(poly, inter_radius=1, edge_len=undef, classify=undef
         edges,
         edge_faces,
         face_n,
-        topology_component_ids,
         cls,
         family_counts,
         enriched
@@ -88,10 +86,9 @@ function _ps_placement_base_faces_oriented(base) = base[5];
 function _ps_placement_base_edges(base) = base[6];
 function _ps_placement_base_edge_faces(base) = base[7];
 function _ps_placement_base_face_normals(base) = base[8];
-function _ps_placement_base_topology_component_ids(base) = base[9];
-function _ps_placement_base_classify(base) = base[10];
-function _ps_placement_base_family_counts(base) = base[11];
-function _ps_placement_base_enriched_poly(base) = base[12];
+function _ps_placement_base_classify(base) = base[9];
+function _ps_placement_base_family_counts(base) = base[10];
+function _ps_placement_base_enriched_poly(base) = base[11];
 
 function _ps_edge_region_context(edge_sites, face_sites, face_span_sites, eps) =
     ["edge_region_context", edge_sites, face_sites, face_span_sites, eps];
@@ -195,7 +192,7 @@ function _ps_vertex_site_neighbors_idx(edges, vi) =
 
 // Function: _ps_face_site_from_local_poly()
 // Usage:
-//   result = _ps_face_site_from_local_poly(face_idx, faces, verts_local, poly_center_local_parent, eps, topology_component_ids);
+//   result = _ps_face_site_from_local_poly(face_idx, faces, verts_local, poly_center_local_parent, eps, enriched_poly);
 // Description:
 //   Build a canonical face placement site from vertices already in a local coordinate system.
 //   .
@@ -206,14 +203,13 @@ function _ps_vertex_site_neighbors_idx(edges, vi) =
 //   verts_local = poly vertices in parent-local coordinates
 //   poly_center_local_parent = optional poly center in parent-local coords
 //   eps = degeneracy tolerance
-//   topology_component_ids = current component labels aligned with the face list
+//   enriched_poly = optional enriched-poly snapshot for the source geometry
 function _ps_face_site_from_local_poly(
     face_idx,
     faces,
     verts_local,
     poly_center_local_parent=undef,
     eps=1e-12,
-    topology_component_ids=undef,
     enriched_poly=undef
 ) =
     let(
@@ -270,7 +266,6 @@ function _ps_face_site_from_local_poly(
             face_neighbors_idx,
             face_dihedrals,
             poly_center_local,
-            topology_component_ids,
             enriched_poly
         )
     )
@@ -538,7 +533,6 @@ function _ps_face_foreign_face_replay_site(replay_idx, record, ctx, eps=1e-12) =
         ctx_faces_idx = ps_target_local_poly_context_faces_idx(ctx),
         ctx_verts_local = ps_target_local_poly_context_verts_local(ctx),
         ctx_center_local = ps_target_local_poly_context_center_local(ctx),
-        topology_component_ids = ps_target_local_poly_context_topology_component_ids(ctx),
         enriched = ps_target_local_poly_context_enriched_poly(ctx),
         face_site = _ps_face_site_from_local_poly(
             foreign_face_idx,
@@ -546,7 +540,6 @@ function _ps_face_foreign_face_replay_site(replay_idx, record, ctx, eps=1e-12) =
             ctx_verts_local,
             ctx_center_local,
             eps,
-            topology_component_ids,
             enriched
         ),
         face_site_faces_idx = ps_face_site_poly_faces_idx(face_site),
@@ -670,10 +663,9 @@ function _ps_face_foreign_face_replay_sites_from_context(face_pts2d, face_idx, c
     let(
         ctx_faces_idx = ps_target_local_poly_context_faces_idx(ctx),
         ctx_verts_local = ps_target_local_poly_context_verts_local(ctx),
-        topology_component_ids = ps_target_local_poly_context_topology_component_ids(ctx),
         enriched = ps_target_local_poly_context_enriched_poly(ctx),
         records = [
-            for (r = ps_face_foreign_intrusion_records(face_pts2d, face_idx, ctx_faces_idx, ctx_verts_local, eps, filter_parent, topology_component_ids, enriched))
+            for (r = ps_face_foreign_intrusion_records(face_pts2d, face_idx, ctx_faces_idx, ctx_verts_local, eps, filter_parent, enriched))
                 if (ps_intrusion_foreign_kind(r) == "face")
                     r
         ]
@@ -781,10 +773,9 @@ function _ps_face_foreign_proxy_replay_sites_from_context(face_pts2d, face_idx, 
     let(
         ctx_faces_idx = ps_target_local_poly_context_faces_idx(ctx),
         ctx_verts_local = ps_target_local_poly_context_verts_local(ctx),
-        topology_component_ids = ps_target_local_poly_context_topology_component_ids(ctx),
         enriched = ps_target_local_poly_context_enriched_poly(ctx),
         face_records = [
-            for (r = ps_face_foreign_intrusion_records(face_pts2d, face_idx, ctx_faces_idx, ctx_verts_local, eps, filter_parent, topology_component_ids, enriched))
+            for (r = ps_face_foreign_intrusion_records(face_pts2d, face_idx, ctx_faces_idx, ctx_verts_local, eps, filter_parent, enriched))
                 if (ps_intrusion_foreign_kind(r) == "face")
                     r
         ]
@@ -1052,10 +1043,9 @@ function _ps_face_foreign_proxy_volume_groups_from_context(face_pts2d, face_idx,
     let(
         ctx_faces_idx = ps_target_local_poly_context_faces_idx(ctx),
         ctx_verts_local = ps_target_local_poly_context_verts_local(ctx),
-        topology_component_ids = ps_target_local_poly_context_topology_component_ids(ctx),
         enriched = ps_target_local_poly_context_enriched_poly(ctx),
         face_records = [
-            for (r = ps_face_foreign_intrusion_records(face_pts2d, face_idx, ctx_faces_idx, ctx_verts_local, eps, filter_parent, topology_component_ids, enriched))
+            for (r = ps_face_foreign_intrusion_records(face_pts2d, face_idx, ctx_faces_idx, ctx_verts_local, eps, filter_parent, enriched))
                 if (ps_intrusion_foreign_kind(r) == "face" && ps_intrusion_confidence(r) == "exact")
                     r
         ]
@@ -1140,7 +1130,6 @@ function _ps_face_sites_from_base(base) =
         edges = _ps_placement_base_edges(base),
         edge_faces = _ps_placement_base_edge_faces(base),
         face_n = _ps_placement_base_face_normals(base),
-        topology_component_ids = _ps_placement_base_topology_component_ids(base),
         enriched = _ps_placement_base_enriched_poly(base),
         cls = _ps_placement_base_classify(base),
         family_counts = _ps_placement_base_family_counts(base),
@@ -1207,7 +1196,6 @@ function _ps_face_sites_from_base(base) =
                     face_neighbors_idx,
                     face_dihedrals,
                     poly_center_local,
-                    topology_component_ids,
                     enriched
                 )
             )

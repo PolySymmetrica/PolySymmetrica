@@ -1713,7 +1713,7 @@ function ps_face_geom_cut_entries(
 
 // Function: ps_face_foreign_intrusion_records()
 // Usage:
-//   result = ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, topology_component_ids, enriched);
+//   result = ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched);
 // Description:
 //   Derive exact foreign intrusion records for the current face plane.
 //   .
@@ -1727,7 +1727,6 @@ function ps_face_geom_cut_entries(
 //   poly_verts_local = full poly in target face-local coordinates
 //   eps = tolerance
 //   filter_parent = drop cuts that coincide with parent edges
-//   topology_component_ids = current component labels aligned with the face list
 //   enriched = optional enriched-poly snapshot with cached crossing events
 function ps_face_foreign_intrusion_records(
     face_pts2d,
@@ -1736,10 +1735,12 @@ function ps_face_foreign_intrusion_records(
     poly_verts_local,
     eps=1e-8,
     filter_parent=true,
-    topology_component_ids=undef,
     enriched=undef
 ) =
     let(
+        topology_component_ids = is_undef(enriched)
+            ? undef
+            : _ps_enriched_poly_face_topology_component_ids(enriched),
         target_component = is_undef(topology_component_ids) ? undef : topology_component_ids[face_idx]
     )
     [
@@ -1750,7 +1751,7 @@ function ps_face_foreign_intrusion_records(
 
 // Function: ps_face_component_crossing_records()
 // Usage:
-//   result = ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, topology_component_ids, enriched);
+//   result = ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched);
 // Description:
 //   Derive exact geometric crossing records between distinct source components.
 //   These records are available to geometric seam consumers but are not foreign
@@ -1764,7 +1765,6 @@ function ps_face_foreign_intrusion_records(
 //   poly_verts_local = full poly in target face-local coordinates
 //   eps = tolerance
 //   filter_parent = drop cuts that coincide with parent edges
-//   topology_component_ids = current component labels aligned with the face list
 //   enriched = optional enriched-poly snapshot with cached crossing events
 function ps_face_component_crossing_records(
     face_pts2d,
@@ -1773,9 +1773,11 @@ function ps_face_component_crossing_records(
     poly_verts_local,
     eps=1e-8,
     filter_parent=true,
-    topology_component_ids=undef,
     enriched=undef
 ) =
+    let(topology_component_ids = is_undef(enriched)
+        ? undef
+        : _ps_enriched_poly_face_topology_component_ids(enriched))
     is_undef(topology_component_ids)
         ? []
         : [
@@ -2137,7 +2139,6 @@ module place_on_face_foreign_intrusions(eps=1e-8, filter_parent=true) {
         $ps_poly_verts_local,
         eps,
         filter_parent,
-        ps_target_local_poly_context_topology_component_ids($ps_target_local_poly_context),
         ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
     );
     for (ii = [0:1:len(records)-1]) {
@@ -2353,7 +2354,6 @@ function _ps_face_seam_segment_sites_from_context(
         face_dihedrals = ps_face_local_context_dihedrals(face_ctx),
         poly_center_local = ps_face_local_context_poly_center_local(face_ctx),
         target_context = ps_face_local_context_target_local_poly_context(face_ctx),
-        topology_component_ids = ps_target_local_poly_context_topology_component_ids(target_context),
         enriched0 = ps_target_local_poly_context_enriched_poly(target_context),
         crossing_scale = is_undef(enriched0)
             ? 1
@@ -2394,7 +2394,7 @@ function _ps_face_seam_segment_sites_from_context(
                 )
         ],
         foreign_records = include_foreign
-            ? ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, topology_component_ids, enriched)
+            ? ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched)
             : [],
         foreign_out = [
             for (fi = [0:1:len(foreign_records)-1])
@@ -2428,7 +2428,7 @@ function _ps_face_seam_segment_sites_from_context(
                 )
         ],
         crossing_records = include_crossings
-            ? ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, topology_component_ids, enriched)
+            ? ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched)
             : [],
         crossing_out = [
             for (ci = [0:1:len(crossing_records)-1])
