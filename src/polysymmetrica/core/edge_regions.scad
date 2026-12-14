@@ -342,19 +342,19 @@ function ps_edge_region_context(poly, inter_radius=1, edge_len=undef, eps=1e-8, 
 //   eps = geometric tolerance for this shell construction; defaults to the context tolerance.
 function ps_edge_region_shells_from_context(ctx, outset, z0, z1, edge_idx=$ps_edge_idx, eps=undef) =
     let(
-        eps0 = is_undef(eps) ? _ps_edge_region_context_eps(ctx) : eps,
-        _kind = assert(ctx[0] == "edge_region_context", "ps_edge_region_shells_from_context: ctx must be an edge-region context"),
+        eps0 = is_undef(eps) ? ctx.eps : eps,
+        _kind = assert(ctx.record_kind == "edge_region_context", "ps_edge_region_shells_from_context: ctx must be an edge-region context"),
         _edge_idx = assert(!is_undef(edge_idx), "ps_edge_region_shells_from_context: edge_idx is required; call inside place_on_edges(...) or pass edge_idx"),
         _outset = assert(outset > eps0, "ps_edge_region_shells_from_context: outset must be positive"),
         _z0 = assert(!is_undef(z0), "ps_edge_region_shells_from_context: z0 must be defined"),
         _z1 = assert(!is_undef(z1), "ps_edge_region_shells_from_context: z1 must be defined"),
         _height = assert(z1 > z0 + eps0, "ps_edge_region_shells_from_context: z1 must be greater than z0"),
-        edge_site = _ps_edge_region_context_edge_sites(ctx)[edge_idx],
+        edge_site = ctx.edge_sites[edge_idx],
         edge_verts = ps_edge_site_verts_idx(edge_site),
         adj_faces = ps_edge_site_adj_faces_idx(edge_site),
         _closed = assert(len(adj_faces) == 2, "ps_edge_region_shells_from_context: edge must have exactly two adjacent faces"),
-        face_sites = _ps_edge_region_context_face_sites(ctx),
-        face_span_sites = _ps_edge_region_context_face_span_sites(ctx),
+        face_sites = ctx.face_sites,
+        face_span_sites = ctx.face_span_sites,
         spans0 = _ps_er_face_edge_boundary_spans_from_sites(face_sites[adj_faces[0]], face_span_sites[adj_faces[0]], edge_verts, eps0),
         spans1 = _ps_er_face_edge_boundary_spans_from_sites(face_sites[adj_faces[1]], face_span_sites[adj_faces[1]], edge_verts, eps0)
     )

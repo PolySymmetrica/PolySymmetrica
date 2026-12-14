@@ -159,6 +159,17 @@ module test_ps_edge_region_shells_from_context__matches_oneoff_tetra() {
     assert_shells_equivalent(cached, oneoff, "tetra context path should match oneoff path");
 }
 
+module test_ps_edge_region_context__is_named_record() {
+    ctx = ps_edge_region_context(tetrahedron(), inter_radius = 12);
+
+    assert(is_object(ctx), "edge-region context should be an object");
+    assert(ctx.record_kind == "edge_region_context", "edge-region context record kind");
+    assert(len(ctx.edge_sites) == 6, "edge-region context edge sites");
+    assert(len(ctx.face_sites) == 4, "edge-region context face sites");
+    assert(len(ctx.face_span_sites) == 4, "edge-region context face span sites");
+    assert(ctx.eps == EPS, "edge-region context tolerance");
+}
+
 module test_ps_edge_region_shells_from_context__matches_oneoff_crossing_wedges() {
     p = poly_truncate(tetrahedron(), t = -1);
     ctx = ps_edge_region_context(p, inter_radius = 26);
@@ -194,6 +205,7 @@ module run_TestEdgeRegions() {
     test_ps_edge_region_shells__side_constraints_preserve_identity();
     test_ps_edge_region_shells__crossing_constraints_are_split_at_crossing_z();
     test_ps_edge_region_shells_from_context__matches_oneoff_tetra();
+    test_ps_edge_region_context__is_named_record();
     test_ps_edge_region_shells_from_context__matches_oneoff_crossing_wedges();
     test_ps_current_edge_region_shells__matches_explicit_context();
     echo("TestEdgeRegions passed");

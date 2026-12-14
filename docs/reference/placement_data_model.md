@@ -8,6 +8,10 @@ owns the public accessors for the placement-site and proxy record families.
 The public contract is the accessor functions and named object members, not
 numeric positions. Persistent placement records are not valid positional lists;
 transient geometry tuples elsewhere in the placement algorithms remain lists.
+Within private core code, fixed-name record fields are read with dot notation;
+accessor functions remain the boundary for public record families or when they
+add semantic computation. Bracket notation is reserved for dynamic member
+names.
 
 This document describes the semantic model: what the records mean, which
 coordinate space each field belongs to, and how they relate to the `$ps_*`

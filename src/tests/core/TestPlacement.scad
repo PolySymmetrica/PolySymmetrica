@@ -109,12 +109,27 @@ module test_ps_placement_base__small_collinear_face_preserves_normal() {
     faces = [[0, 1, 2, 3, 4]];
     p = _ps_poly_object(verts, faces, 1);
     base = _ps_placement_base(p);
-    oriented_face = _ps_placement_base_faces_oriented(base)[0];
-    actual = _ps_placement_base_face_normals(base)[0];
+    oriented_face = base.faces_oriented[0];
+    actual = base.face_normals[0];
     expected = ps_face_frame_normal(verts, oriented_face, 1e-12);
 
     assert(norm(actual) > 0.5, "small collinear-start face retains a placement normal");
     assert(norm(actual - expected) < 1e-9, "placement keeps its historical normal tolerance");
+}
+
+module test_ps_placement_base__is_named_record() {
+    p = hexahedron();
+    base = _ps_placement_base(p, inter_radius = 3);
+
+    assert(is_object(base), "placement base should be an object");
+    assert(base.record_kind == "placement_base", "placement base record kind");
+    assert(base.poly == p, "placement base source poly");
+    assert(base.edge_len == 3 * poly_e_over_ir(p), "placement base target edge length");
+    assert(len(base.verts) == len(poly_verts(p)), "placement base vertices");
+    assert(len(base.faces) == len(poly_faces(p)), "placement base faces");
+    assert(len(base.edges) == 12, "placement base edges");
+    assert(len(base.edge_faces) == 12, "placement base edge incidence");
+    assert(is_object(base.enriched_poly), "placement base carries enriched poly");
 }
 
 module test_ps_placement_frame_describe_str__summary_and_formatter() {
@@ -1189,6 +1204,7 @@ module run_TestPlacement() {
     test_place_on_faces__auto_classify_matches_precomputed();
     test_ps_placement_frame__accessors_and_matrix_match_raw_frame();
     test_ps_placement_base__small_collinear_face_preserves_normal();
+    test_ps_placement_base__is_named_record();
     test_ps_placement_frame_describe_str__summary_and_formatter();
     test_ps_target_local_poly_context__accessors_and_default_center();
     test_ps_target_local_poly_context_describe_str__summary();

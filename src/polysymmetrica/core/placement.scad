@@ -63,40 +63,29 @@ function _ps_placement_base(poly, inter_radius=1, edge_len=undef, classify=undef
         cls = _ps_resolve_classify(poly, classify, classify_opts),
         family_counts = is_undef(cls) ? undef : ps_classify_counts(cls)
     )
-    [
-        "placement_base",
-        poly,
-        exp_edge_len,
-        verts,
-        faces,
-        faces0,
-        edges,
-        edge_faces,
-        face_n,
-        cls,
-        family_counts,
-        enriched
-    ];
-
-function _ps_placement_base_poly(base) = base[1];
-function _ps_placement_base_edge_len(base) = base[2];
-function _ps_placement_base_verts(base) = base[3];
-function _ps_placement_base_faces(base) = base[4];
-function _ps_placement_base_faces_oriented(base) = base[5];
-function _ps_placement_base_edges(base) = base[6];
-function _ps_placement_base_edge_faces(base) = base[7];
-function _ps_placement_base_face_normals(base) = base[8];
-function _ps_placement_base_classify(base) = base[9];
-function _ps_placement_base_family_counts(base) = base[10];
-function _ps_placement_base_enriched_poly(base) = base[11];
+    object(
+        record_kind="placement_base",
+        poly=poly,
+        edge_len=exp_edge_len,
+        verts=verts,
+        faces=faces,
+        faces_oriented=faces0,
+        edges=edges,
+        edge_faces=edge_faces,
+        face_normals=face_n,
+        classify=cls,
+        family_counts=family_counts,
+        enriched_poly=enriched
+    );
 
 function _ps_edge_region_context(edge_sites, face_sites, face_span_sites, eps) =
-    ["edge_region_context", edge_sites, face_sites, face_span_sites, eps];
-
-function _ps_edge_region_context_edge_sites(ctx) = ctx[1];
-function _ps_edge_region_context_face_sites(ctx) = ctx[2];
-function _ps_edge_region_context_face_span_sites(ctx) = ctx[3];
-function _ps_edge_region_context_eps(ctx) = ctx[4];
+    object(
+        record_kind="edge_region_context",
+        edge_sites=edge_sites,
+        face_sites=face_sites,
+        face_span_sites=face_span_sites,
+        eps=eps
+    );
 
 function _ps_edge_region_face_boundary_span_sites(face_site, eps=1e-8) =
     let(face_ctx = ps_face_site_face_local_context(face_site))
@@ -1121,18 +1110,18 @@ function ps_proxy_volume_group_face_replay_sites(group, ctx, eps=1e-8) =
 //   classify_opts = optional `[detail, eps, radius, include_geom]` tuple used to compute classification when `classify` is `undef`.
 function _ps_face_sites_from_base(base) =
     let(
-        poly = _ps_placement_base_poly(base),
-        exp_edge_len = _ps_placement_base_edge_len(base),
+        poly = base.poly,
+        exp_edge_len = base.edge_len,
         scale = exp_edge_len,
-        verts = _ps_placement_base_verts(base),
-        faces = _ps_placement_base_faces(base),
-        faces0 = _ps_placement_base_faces_oriented(base),
-        edges = _ps_placement_base_edges(base),
-        edge_faces = _ps_placement_base_edge_faces(base),
-        face_n = _ps_placement_base_face_normals(base),
-        enriched = _ps_placement_base_enriched_poly(base),
-        cls = _ps_placement_base_classify(base),
-        family_counts = _ps_placement_base_family_counts(base),
+        verts = base.verts,
+        faces = base.faces,
+        faces0 = base.faces_oriented,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        face_n = base.face_normals,
+        enriched = base.enriched_poly,
+        cls = base.classify,
+        family_counts = base.family_counts,
         face_family_ids = is_undef(cls) ? [] : ps_classify_face_ids(cls, len(faces)),
         edge_family_count = is_undef(family_counts) ? undef : family_counts[1],
         vert_family_count = is_undef(family_counts) ? undef : family_counts[2]
@@ -1745,14 +1734,14 @@ module _ps_place_on_face_foreign_proxy_volume_group_hull(group, group_idx, group
 //   classify_opts = optional `[detail, eps, radius, include_geom]` tuple used to compute classification when `classify` is `undef`.
 function _ps_edge_sites_from_base(base) =
     let(
-        exp_edge_len = _ps_placement_base_edge_len(base),
+        exp_edge_len = base.edge_len,
         scale = exp_edge_len,
-        verts = _ps_placement_base_verts(base),
-        edges = _ps_placement_base_edges(base),
-        edge_faces = _ps_placement_base_edge_faces(base),
-        face_n = _ps_placement_base_face_normals(base),
-        cls = _ps_placement_base_classify(base),
-        family_counts = _ps_placement_base_family_counts(base),
+        verts = base.verts,
+        edges = base.edges,
+        edge_faces = base.edge_faces,
+        face_n = base.face_normals,
+        cls = base.classify,
+        family_counts = base.family_counts,
         edge_family_ids = is_undef(cls) ? [] : ps_classify_edge_ids(cls, len(edges)),
         face_family_count = is_undef(family_counts) ? undef : family_counts[0],
         edge_family_count = is_undef(family_counts) ? undef : family_counts[1],
