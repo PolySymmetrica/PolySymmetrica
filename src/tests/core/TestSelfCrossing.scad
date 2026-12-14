@@ -5,6 +5,7 @@
  */
 
 use <../../polysymmetrica/core/funcs.scad>
+use <../../polysymmetrica/core/enriched_poly.scad>
 use <../../polysymmetrica/core/loop_shells.scad>
 use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
@@ -1212,6 +1213,18 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
     place_on_faces(p) {
         if ($ps_face_idx == 0 || $ps_face_idx == 1) {
             expected_foreign = $ps_face_idx == 0 ? [7, 8, 9] : [4, 5, 6];
+            enriched = _ps_enriched_poly_with_face_crossings(
+                ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context),
+                $ps_face_idx,
+                EPS
+            );
+            target_ctx = ps_target_local_poly_context(
+                poly_faces_idx = $ps_poly_faces_idx,
+                poly_verts_local = $ps_poly_verts_local,
+                poly_center_local = $ps_poly_center_local,
+                face_component_ids = ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
+                enriched_poly = enriched
+            );
             face_ctx = ps_face_local_context(
                 $ps_face_pts3d_local,
                 $ps_face_pts2d,
@@ -1221,7 +1234,8 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 $ps_face_neighbors_idx,
                 $ps_face_dihedrals,
                 $ps_poly_center_local,
-                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
+                enriched
             );
             cuts = ps_face_geom_cut_entries(
                 $ps_face_pts2d,
@@ -1229,7 +1243,8 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 $ps_poly_faces_idx,
                 $ps_poly_verts_local,
                 EPS,
-                true
+                true,
+                enriched
             );
             records = ps_face_foreign_intrusion_records(
                 $ps_face_pts2d,
@@ -1238,20 +1253,38 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 $ps_poly_verts_local,
                 EPS,
                 true,
-                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
+                enriched
             );
             sites = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", true, true);
             proxy_sites = ps_face_foreign_proxy_replay_sites(
                 $ps_face_pts2d,
                 $ps_face_idx,
-                $ps_target_local_poly_context,
+                target_ctx,
                 EPS,
                 true
             );
             proxy_groups = ps_face_foreign_proxy_volume_groups(
                 $ps_face_pts2d,
                 $ps_face_idx,
-                $ps_target_local_poly_context,
+                target_ctx,
+                EPS,
+                true
+            );
+            visible_cached = ps_face_visible_segments(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                EPS,
+                true,
+                enriched
+            );
+            visible_direct = ps_face_visible_segments(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
                 EPS,
                 true
             );
@@ -1270,6 +1303,20 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 [],
                 str("6/2 cap ", $ps_face_idx, " component crossings are not foreign")
             );
+            assert(
+                _ps_enriched_poly_crossing_face_idxs(enriched) == [$ps_face_idx],
+                str("6/2 cap ", $ps_face_idx, " consumers share target-scoped crossing cache")
+            );
+            assert_int_eq(len(visible_cached), len(visible_direct), str("6/2 cap ", $ps_face_idx, " cached visibility cell count"));
+            for (ci = [0:1:len(visible_cached)-1]) {
+                assert_int_eq(len(visible_cached[ci][0]), len(visible_direct[ci][0]), str("6/2 cap ", $ps_face_idx, " cached visibility cell arity"));
+                assert(visible_cached[ci][3] == visible_direct[ci][3], str("6/2 cap ", $ps_face_idx, " cached visibility edge policy"));
+                for (pi = [0:1:len(visible_cached[ci][0])-1])
+                    assert(
+                        norm(visible_cached[ci][0][pi] - visible_direct[ci][0][pi]) <= 1e-12,
+                        str("6/2 cap ", $ps_face_idx, " cached visibility geometry")
+                    );
+            }
             assert_int_eq(len(sites), 6, str("6/2 cap ", $ps_face_idx, " seam site count"));
             assert_int_eq(len(foreign_sites), 0, str("6/2 cap ", $ps_face_idx, " foreign seam count"));
             assert_int_eq(len(crossing_sites), 3, str("6/2 cap ", $ps_face_idx, " crossing seam count"));

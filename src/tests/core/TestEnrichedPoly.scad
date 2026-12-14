@@ -1,0 +1,257 @@
+/*
+ * This file is part of PolySymmetrica, a Polyhedral Geometry Modelling System.
+ * Copyright 2025-2026 Susan Witts
+ * SPDX-License-Identifier: MIT
+ */
+
+use <../../polysymmetrica/core/enriched_poly.scad>
+use <../../polysymmetrica/core/funcs.scad>
+use <../../polysymmetrica/core/placement.scad>
+use <../../polysymmetrica/core/prisms.scad>
+use <../../polysymmetrica/core/segments.scad>
+use <../../polysymmetrica/models/platonics_all.scad>
+use <../testing_util.scad>
+
+module test_enriched_poly_record_schema() {
+    source = hexahedron();
+    enriched = _ps_enriched_poly(source);
+
+    assert(_ps_enriched_poly_is_record(enriched), "enriched-poly record kind");
+    assert(_ps_enriched_poly_poly(enriched) == source, "source poly preserved");
+    assert(_ps_enriched_poly_verts(enriched) == poly_verts(source), "vertices accessor");
+    assert(_ps_enriched_poly_faces(enriched) == poly_faces(source), "faces accessor");
+    assert(_ps_enriched_poly_e_over_ir(enriched) == poly_e_over_ir(source), "scale accessor");
+    assert(_ps_enriched_poly_face_component_ids(enriched) == poly_face_component_ids(source), "component accessor");
+
+    assert(len(_ps_enriched_poly_edges(enriched)) == 12, "cube edges");
+    assert(len(_ps_enriched_poly_edge_faces(enriched)) == 12, "cube edge incidence");
+    assert(len(_ps_enriched_poly_face_edges(enriched)) == 6, "cube face incidence");
+    assert(len(_ps_enriched_poly_vertex_faces(enriched)) == 8, "cube vertex faces");
+    assert(len(_ps_enriched_poly_vertex_edges(enriched)) == 8, "cube vertex edges");
+    assert(len(_ps_enriched_poly_face_geometry(enriched)) == 6, "cube face geometry");
+    assert(len(_ps_enriched_poly_edge_geometry(enriched)) == 12, "cube edge geometry");
+    assert(len(_ps_enriched_poly_vertex_geometry(enriched)) == 8, "cube vertex geometry");
+    assert(is_undef(_ps_enriched_poly_crossings(enriched)), "empty crossings are not guessed");
+
+    for (edge_faces = _ps_enriched_poly_edge_faces(enriched))
+        assert(len(edge_faces) == 2, "cube edges are bivalent in face incidence");
+
+    for (face_fact = _ps_enriched_poly_face_geometry(enriched)) {
+        assert(face_fact["self_intersection_count"] == 0, "cube faces are simple");
+        assert(face_fact["planarity_error"] <= 1e-8, "cube faces are planar");
+    }
+
+    for (vertex_fact = _ps_enriched_poly_vertex_geometry(enriched)) {
+        assert(vertex_fact["valence"] == 3, "cube vertex valence");
+        assert(!vertex_fact["boundary"], "cube vertices are not boundary vertices");
+    }
+}
+
+module test_enriched_poly_intrinsic_fixture__self_crossing() {
+    enriched = _ps_enriched_poly(poly_prism(5, p = 2));
+    face_facts = _ps_enriched_poly_face_geometry(enriched);
+
+    assert(len(_ps_enriched_poly_edges(enriched)) > 0, "star prism edges");
+    assert(
+        len([for (fact = face_facts) if (fact["self_intersection_count"] > 0) fact]) >= 2,
+        "star prism retains self-crossing cap facts"
+    );
+}
+
+module test_enriched_poly_intrinsic_fixture__compound_6_2() {
+    source = poly_prism(6, p = 2);
+    enriched = _ps_enriched_poly(source);
+    ids = _ps_enriched_poly_face_component_ids(enriched);
+
+    assert(len(_ps_enriched_poly_edges(enriched)) == 18, "6/2 compound edge count");
+    assert(len(search(0, ids)) > 0 && len(search(1, ids)) > 0, "6/2 source components retained");
+    assert(
+        len([for (fact = _ps_enriched_poly_face_geometry(enriched)) fact["component_id"]]) == len(ids),
+        "6/2 face component facts"
+    );
+}
+
+module test_enriched_poly_intrinsic_fixture__retrograde() {
+    enriched = _ps_enriched_poly(poly_prism(7, p = 4));
+    face_facts = _ps_enriched_poly_face_geometry(enriched);
+
+    assert(len(_ps_enriched_poly_edges(enriched)) > 0, "retrograde prism edges");
+    assert(
+        len([for (fact = face_facts) if (fact["self_intersection_count"] > 0) fact]) >= 2,
+        "retrograde cap facts retain crossings"
+    );
+}
+
+module test_enriched_poly_crossing_fixture__compound_6_2() {
+    p = poly_prism(6, p = 2);
+
+    place_on_faces(p) {
+        if ($ps_face_idx == 0) {
+            enriched0 = ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context);
+            enriched = _ps_enriched_poly_with_face_crossings(enriched0, $ps_face_idx);
+            events = [
+                for (event = _ps_enriched_poly_crossings(enriched))
+                    if (_ps_enriched_poly_crossing_target_face_idx(event) == $ps_face_idx)
+                        event
+            ];
+            cuts = ps_face_geom_cut_entries(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                1e-8,
+                true,
+                enriched
+            );
+
+            assert(!is_undef(enriched0), "placement carries enriched-poly snapshot");
+            assert(len(events) > 0, "compound prism caches target-face crossing events");
+            assert(len(cuts) == 3, "cached compound prism crossings project to three cuts");
+        }
+    }
+}
+
+module test_enriched_poly_crossing_fixture__small_collinear_face() {
+    s = 1e-5;
+    verts = [
+        [0, 0, 0], [s, 0, 0], [2 * s, 0, 0], [2 * s, 0, s], [0, 0, s],
+        [0.5 * s, -s, 0.25 * s], [1.5 * s, s, 0.25 * s], [s, -s, 0.75 * s]
+    ];
+    faces = [[0, 1, 2, 3, 4], [5, 6, 7]];
+    p = _ps_poly_object(verts, faces, 1);
+    enriched = _ps_enriched_poly(p);
+    events = _ps_enriched_poly_crossing_events(enriched, [0], 1e-8);
+
+    assert(len(events) > 0, "small collinear face retains foreign crossing events");
+}
+
+module test_enriched_poly_crossing_fixture__scaled_frame_tolerance() {
+    s = 1e-7;
+    verts = [
+        [0, 0, 0], [s, 0, 0], [2 * s, 0, 0], [2 * s, 0, s], [0, 0, s],
+        [0.5 * s, -s, 0.25 * s], [1.5 * s, s, 0.25 * s], [s, -s, 0.75 * s]
+    ];
+    faces = [[0, 1, 2, 3, 4], [5, 6, 7]];
+    source = _ps_poly_object(verts, faces, 1);
+    enriched = _ps_enriched_poly(source);
+    scaled = _ps_enriched_poly_with_face_crossings(enriched, 0, 1e-8, 100);
+
+    assert(
+        abs(_ps_enriched_poly_crossing_frame_eps(scaled) - 1e-14) < 1e-16,
+        "cached crossing frame tolerance follows placement scale"
+    );
+    assert(
+        len(_ps_enriched_poly_crossings(scaled)) > 0,
+        "scaled placement frame retains crossings from an intrinsically tiny face"
+    );
+}
+
+module test_enriched_poly_crossing_frame__matches_placement_x_fallback() {
+    verts = [
+        [0, 0, 0], [1e-13, 0, 0], [1, 1, 0], [-1, 1, 0], [-1e-13, -2, 0]
+    ];
+    face = [0, 1, 2, 3, 4];
+    source = _ps_poly_object(verts, [face], 1);
+    cached_frame = ps_face_frame(verts, face, 1e-12);
+    placement_ex = poly_face_ex(source, 0, 1);
+
+    assert(
+        norm(ps_placement_frame_ex(cached_frame) - placement_ex) < 1e-12,
+        "cached crossing frame uses the placement X-axis fallback"
+    );
+}
+
+module test_enriched_poly_placement_scale__ignores_tiny_first_edge() {
+    source_verts = [
+        [0, 0, 0], [1e-9, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]
+    ];
+    local_verts = [for (p = source_verts) p * 10];
+    face = [0, 1, 2, 3, 4];
+
+    assert(
+        abs(_ps_face_geom_placement_scale(source_verts, face, local_verts, face) - 10) < 1e-12,
+        "placement scale uses a usable corresponding edge"
+    );
+}
+
+module test_enriched_poly_crossing_fixture__placement_tolerance() {
+    source_verts = [
+        [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
+        [0.25, 0.25, 5e-9], [0.75, 0.25, -5e-9], [0.5, 0.75, 5e-9]
+    ];
+    faces = [[0, 1, 2, 3], [4, 5, 6]];
+    source = _ps_poly_object(source_verts, faces, 1);
+    enriched = _ps_enriched_poly(source);
+    cached_at_unit_scale = _ps_enriched_poly_with_face_crossings(enriched, 0, 1e-8, 1);
+    local_verts = [for (p = source_verts) p * 10];
+    local_face_pts2d = [for (vi = faces[0]) [local_verts[vi][0], local_verts[vi][1]]];
+    cuts = ps_face_geom_cut_entries(
+        local_face_pts2d,
+        0,
+        faces,
+        local_verts,
+        1e-8,
+        true,
+        cached_at_unit_scale
+    );
+
+    assert(
+        abs(_ps_enriched_poly_crossing_eps(cached_at_unit_scale) - 1e-8) < 1e-15,
+        "cached crossing tolerance records its intrinsic scale"
+    );
+    assert(
+        len(cuts) > 0,
+        "placed crossing recomputes cached events at the effective intrinsic tolerance"
+    );
+}
+
+module test_enriched_poly_record_named_fact_fields() {
+    source = tetrahedron();
+    edges = [[0, 1], [1, 2]];
+    edge_faces = [[0], [1, 2]];
+    face_edges = [[0, 1], [1]];
+    vertex_faces = [[0, 1], [1, 2]];
+    vertex_edges = [[0], [0, 1]];
+    face_geometry = [["face-0"]];
+    edge_geometry = [["edge-0"]];
+    vertex_geometry = [["vertex-0"]];
+    crossings = [["crossing-0"]];
+    enriched = _ps_enriched_poly_record(
+        source,
+        edges,
+        edge_faces,
+        face_edges,
+        vertex_faces,
+        vertex_edges,
+        face_geometry,
+        edge_geometry,
+        vertex_geometry,
+        crossings
+    );
+
+    assert(_ps_enriched_poly_edges(enriched) == edges, "named edges field");
+    assert(_ps_enriched_poly_edge_faces(enriched) == edge_faces, "named edge faces field");
+    assert(_ps_enriched_poly_face_edges(enriched) == face_edges, "named face edges field");
+    assert(_ps_enriched_poly_vertex_faces(enriched) == vertex_faces, "named vertex faces field");
+    assert(_ps_enriched_poly_vertex_edges(enriched) == vertex_edges, "named vertex edges field");
+    assert(_ps_enriched_poly_face_geometry(enriched) == face_geometry, "named face geometry field");
+    assert(_ps_enriched_poly_edge_geometry(enriched) == edge_geometry, "named edge geometry field");
+    assert(_ps_enriched_poly_vertex_geometry(enriched) == vertex_geometry, "named vertex geometry field");
+    assert(_ps_enriched_poly_crossings(enriched) == crossings, "named crossings field");
+}
+
+module run_TestEnrichedPoly() {
+    test_enriched_poly_record_schema();
+    test_enriched_poly_record_named_fact_fields();
+    test_enriched_poly_intrinsic_fixture__self_crossing();
+    test_enriched_poly_intrinsic_fixture__compound_6_2();
+    test_enriched_poly_intrinsic_fixture__retrograde();
+    test_enriched_poly_crossing_fixture__compound_6_2();
+    test_enriched_poly_crossing_fixture__small_collinear_face();
+    test_enriched_poly_crossing_fixture__scaled_frame_tolerance();
+    test_enriched_poly_crossing_frame__matches_placement_x_fallback();
+    test_enriched_poly_placement_scale__ignores_tiny_first_edge();
+    test_enriched_poly_crossing_fixture__placement_tolerance();
+}
+
+run_TestEnrichedPoly();

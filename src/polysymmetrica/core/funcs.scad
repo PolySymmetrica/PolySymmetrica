@@ -1642,6 +1642,56 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
     )
     v_norm(n_aligned);
 
+// Function: _ps_any_perp()
+// Usage:
+//   result = _ps_any_perp(n);
+// Description:
+//   Pick a stable axis perpendicular to a normal for degenerate local face frames.
+//   .
+//   - Returns: unit vector perpendicular to `n`
+// Arguments:
+//   n = unit normal
+function _ps_any_perp(n) =
+    abs(n[0]) < 0.9
+        ? v_norm(v_cross(n, [1, 0, 0]))
+        : v_norm(v_cross(n, [0, 1, 0]));
+
+function _ps_face_frame_ex(verts, f, center, ez, eps=1e-12) =
+    let(
+        ex_raw = verts[f[0]] - center,
+        ex_proj = ex_raw - ez * v_dot(ex_raw, ez),
+        fallback_raw = verts[f[1]] - verts[f[0]],
+        fallback_proj = fallback_raw - ez * v_dot(fallback_raw, ez)
+    )
+    norm(ex_proj) > eps
+        ? v_norm(ex_proj)
+        : norm(fallback_proj) > 0
+        ? v_norm(fallback_proj)
+        : _ps_any_perp(ez);
+
+// Function: ps_face_frame()
+// Usage:
+//   result = ps_face_frame(verts, f, eps);
+// Description:
+//   Build the canonical placement frame for an indexed face.
+//   .
+//   - Returns: placement-frame object with the face centroid and orthonormal axes
+//   .
+//   - Limitations/Gotchas: `eps` controls both the best-fit normal degeneracy and
+//     the projected X-axis fallback; use the placement tolerance for small faces.
+// Arguments:
+//   verts = 3D vertex list
+//   f = face index loop
+//   eps = placement-frame degeneracy tolerance
+function ps_face_frame(verts, f, eps=1e-12) =
+    let(
+        center = ps_face_centroid(verts, f),
+        ez = ps_face_frame_normal(verts, f, eps),
+        ex = _ps_face_frame_ex(verts, f, center, ez, eps),
+        ey = v_cross(ez, ex)
+    )
+    ps_placement_frame(center, ex, ey, ez);
+
 function _ps_face_area_projected_term(a, b, axis) =
     (axis == 0) ? (a[1] * b[2] - b[1] * a[2]) :
     (axis == 1) ? (a[2] * b[0] - b[2] * a[0]) :
@@ -1834,18 +1884,10 @@ function poly_face_center(poly, fi, scale) =
 function poly_face_ex(poly, fi, scale) =
     let(f      = poly_faces(poly)[fi],
         vs     = poly_verts(poly),
+        vs_scaled = [for (v = vs) v * scale],
         center = poly_face_center(poly, fi, scale),
-        v0     = vs[f[0]] * scale,
-        ez     = poly_face_ez(poly, fi, scale),
-        ex_raw = v0 - center,
-        // Keep face frame orthonormal even for non-planar faces:
-        // project candidate x-axis into the local face plane.
-        ex_proj = ex_raw - ez * v_dot(ex_raw, ez),
-        ex_fallback_raw = (vs[f[1]] * scale) - (vs[f[0]] * scale),
-        ex_fallback = ex_fallback_raw - ez * v_dot(ex_fallback_raw, ez))
-    (norm(ex_proj) > 1e-12)
-        ? v_norm(ex_proj)
-        : v_norm(ex_fallback);   // local +X points towards face vertex order
+        ez     = ps_face_frame_normal(vs_scaled, f))
+    _ps_face_frame_ex(vs_scaled, f, center, ez);   // local +X points towards face vertex order
 
 
 // Function: poly_face_ey()
@@ -2026,7 +2068,7 @@ module ps_placement_frame_describe(frame, detail=0, kvpair_to_str=undef, field_s
 
 // Function: ps_target_local_poly_context()
 // Usage:
-//   result = ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids);
+//   result = ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids, enriched_poly);
 // Description:
 //   Build a target-local poly context record.
 //   .
@@ -2036,12 +2078,14 @@ module ps_placement_frame_describe(frame, detail=0, kvpair_to_str=undef, field_s
 //   poly_verts_local = poly vertices in target-local coordinates
 //   poly_center_local = optional poly center in target-local coordinates
 //   face_component_ids = optional source-component id per face
-function ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local=undef, face_component_ids=undef) =
+//   enriched_poly = optional private enriched-poly snapshot for the source geometry
+function ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local=undef, face_component_ids=undef, enriched_poly=undef) =
     object(
         faces_idx=poly_faces_idx,
         verts_local=poly_verts_local,
         center_local=is_undef(poly_center_local) ? [0, 0, 0] : poly_center_local,
-        face_component_ids=face_component_ids
+        face_component_ids=face_component_ids,
+        enriched_poly=enriched_poly
     );
 
 // Function: ps_target_local_poly_context_faces_idx()
@@ -2085,6 +2129,15 @@ function ps_target_local_poly_context_center_local(ctx) = ctx["center_local"];
 // Arguments:
 //   ctx = target-local poly context
 function ps_target_local_poly_context_face_component_ids(ctx) = ctx["face_component_ids"];
+
+// Function: ps_target_local_poly_context_enriched_poly()
+// Usage:
+//   result = ps_target_local_poly_context_enriched_poly(ctx);
+// Description:
+//   Get the optional private enriched-poly snapshot carried by a target-local context.
+// Arguments:
+//   ctx = target-local poly context
+function ps_target_local_poly_context_enriched_poly(ctx) = ctx["enriched_poly"];
 
 // Function: ps_target_local_poly_context_describe_str()
 // Usage:
@@ -2132,7 +2185,7 @@ module ps_target_local_poly_context_describe(ctx, detail=0, kvpair_to_str=undef,
 
 // Function: ps_face_local_context()
 // Usage:
-//   result = ps_face_local_context(face_pts3d_local, face_pts2d, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, poly_center_local, face_component_ids);
+//   result = ps_face_local_context(face_pts3d_local, face_pts2d, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, poly_center_local, face_component_ids, enriched_poly);
 // Description:
 //   Build a face-local context record for nested face operations.
 //   .
@@ -2147,6 +2200,7 @@ module ps_target_local_poly_context_describe(ctx, detail=0, kvpair_to_str=undef,
 //   face_dihedrals = optional edge dihedrals
 //   poly_center_local = optional poly center in target-local coordinates
 //   face_component_ids = optional source-component id per face
+//   enriched_poly = optional private enriched-poly snapshot for the source geometry
 function ps_face_local_context(
     face_pts3d_local,
     face_pts2d,
@@ -2156,13 +2210,14 @@ function ps_face_local_context(
     face_neighbors_idx=undef,
     face_dihedrals=undef,
     poly_center_local=undef,
-    face_component_ids=undef
+    face_component_ids=undef,
+    enriched_poly=undef
 ) =
     object(
         pts3d_local=face_pts3d_local,
         pts2d=face_pts2d,
         idx=face_idx,
-        target_local_poly_context=ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids),
+        target_local_poly_context=ps_target_local_poly_context(poly_faces_idx, poly_verts_local, poly_center_local, face_component_ids, enriched_poly),
         neighbors_idx=face_neighbors_idx,
         dihedrals=face_dihedrals
     );

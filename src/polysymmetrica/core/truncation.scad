@@ -249,10 +249,10 @@ function _ps_truncate_cap_modes_ok(cap_modes) =
     )
     0;
 
-function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef) =
+function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef, context=undef) =
     let(
         verts = poly_verts(poly0),
-        fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
+        fig = ps_vertex_figure(poly0, vi, edges, edge_faces, _ps_transform_context_enriched(context)),
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
         neighbor_pts = [for (ni = neighbors_idx) verts[ni]],
         realization = ps_vertex_figure_realize(
@@ -280,7 +280,7 @@ function _ps_truncate_vertex_cap_point_for_edge(vertex_cap_data, edge_idx) =
     )
     (idx < 0) ? undef : cap_points[idx];
 
-function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef) =
+function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert, poly0, edge_faces, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef, context=undef) =
     let(
         _modes_ok = _ps_truncate_cap_modes_ok(cap_mode_by_vert),
         vertex_cap_data = [
@@ -296,7 +296,8 @@ function _ps_truncate_edge_points_by_vert_cap_mode(vert_count, edges, t_by_vert,
                     edge_intrinsic_distance,
                     parent_center,
                     polar_planes_by_vert,
-                    reciprocation
+                    reciprocation,
+                    context
                 )
         ]
     )
@@ -350,11 +351,11 @@ function _ps_vertex_figure_edge_fraction(vertex_pt, neighbor_pt, point, eps) =
     )
     v_dot(point - vertex_pt, dir) / denom;
 
-function _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps) =
+function _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps, context=undef) =
     [
         for (vi = [0:1:len(verts)-1])
             let(
-                fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
+                fig = ps_vertex_figure(poly0, vi, edges, edge_faces, _ps_transform_context_enriched(context)),
                 neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
                 neighbor_pts = [for (ni = neighbors_idx) verts[ni]]
             )
@@ -392,13 +393,14 @@ function _ps_rectify_shared_edge_midpoints(realizations, edges, eps) =
 
 function _ps_rectify_strict(poly, eps=1e-8, cleanup=false, cleanup_eps=1e-8) =
     let(
-        base = _ps_poly_base(poly),
+        context = _ps_transform_context(poly),
+        base = _ps_poly_base(poly, context),
         verts = base[0],
         faces0 = base[1],
         edges = base[2],
         edge_faces = base[3],
         poly0 = base[5],
-        vertex_realizations = _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps),
+        vertex_realizations = _ps_rectify_vertex_realizations(poly0, verts, edges, edge_faces, eps, context),
         edge_mid = _ps_rectify_shared_edge_midpoints(vertex_realizations, edges, eps),
         face_faces = [
             for (f = faces0)
@@ -481,15 +483,13 @@ function poly_truncate(
         _pwarn = _ps_override_warn_unsupported(rows, "poly_truncate", [["vert", ["t", "c", "cap_mode"]]])
     )
     let(
-            base = _ps_poly_base(poly),
+            context = _ps_transform_context(poly),
+            base = _ps_poly_base(poly, context),
             verts = base[0],
             faces = base[1],
             edges = base[2],
             edge_faces = base[3],
-            // Vertex realization must use the same coordinates as `verts`.
-            // poly_make() would recenter an explicitly non-normalized dual,
-            // separating polar planes and cap points from the source edges.
-            poly0 = _ps_poly_object(verts, faces, poly_e_over_ir(poly)),
+            poly0 = base[5],
             vert_fid = (len(rows) > 0 && ps_profile_uses_family(rows, "vert"))
                 ? ps_classify_vert_ids(poly_classify(poly, 1, 1e-6, 1, false), len(verts))
                 : undef,
@@ -552,7 +552,8 @@ function poly_truncate(
                     edge_intrinsic_distance,
                     _ps_poly_mid_center(verts, faces),
                     resolved_polar_planes,
-                    resolved_reciprocation
+                    resolved_reciprocation,
+                    context
                 ),
                 overlapping_edges = _ps_truncate_overlapping_edge_cuts(verts, edges, edge_pts, eps),
                 realized_fractions = [
@@ -606,7 +607,7 @@ function poly_truncate(
                 vert_cycles = [
                     for (vi = [0:1:len(verts)-1])
                         let(
-                            fig = ps_vertex_figure(poly0, vi, edges, edge_faces),
+                            fig = ps_vertex_figure(poly0, vi, edges, edge_faces, _ps_transform_context_enriched(context)),
                             cap_edges = ps_vertex_figure_edges_idx(fig)
                         )
                         [
@@ -823,15 +824,16 @@ function _ps_face_offset_pts(verts0, faces0, face_n, df) =
             ]
     ];
 
-function _ps_cantellate_df_map(poly, df_max=undef, steps=16, family_edge_idx=0) =
+function _ps_cantellate_df_map(poly, df_max=undef, steps=16, family_edge_idx=0, context=undef) =
     let(
-        verts = poly_verts(poly),
-        edges = _ps_edges_from_faces(poly_faces(poly)),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        verts = _ps_transform_context_verts(context_eff),
+        edges = _ps_transform_context_edges(context_eff),
         e0 = edges[0],
         edge_len = norm(verts[e0[1]] - verts[e0[0]]),
         ir = edge_len / poly_e_over_ir(poly),
         df_max_eff = is_undef(df_max) ? (2 * ir) : df_max,
-        df_mid = solve_cantellate_square_df(poly, 0, df_max_eff, steps, family_edge_idx)
+        df_mid = solve_cantellate_square_df(poly, 0, df_max_eff, steps, family_edge_idx, context=context_eff)
     )
     [df_mid, df_max_eff, ir];
 
@@ -840,9 +842,9 @@ function _ps_cantellate_df_from_c_linear(c, df_mid, df_max_eff) =
         ? (2 * c * df_mid)
         : (df_mid + (c - 0.5) * 2 * (df_max_eff - df_mid));
 
-function _ps_cantellate_df_from_c(poly, c, df_max=undef, steps=16, family_edge_idx=0) =
+function _ps_cantellate_df_from_c(poly, c, df_max=undef, steps=16, family_edge_idx=0, context=undef) =
     let(
-        map = _ps_cantellate_df_map(poly, df_max, steps, family_edge_idx),
+        map = _ps_cantellate_df_map(poly, df_max, steps, family_edge_idx, context),
         df_mid = map[0],
         df_max_eff = map[1]
     )
@@ -889,12 +891,41 @@ function poly_cantellate(
     len_eps = 1e-6,
     cleanup_eps=1e-8
 ) =
+    _ps_poly_cantellate(
+        poly,
+        df,
+        c,
+        df_max,
+        steps,
+        family_edge_idx,
+        profile,
+        cleanup,
+        eps,
+        len_eps,
+        cleanup_eps
+    );
+
+function _ps_poly_cantellate(
+    poly,
+    df=undef,
+    c=undef,
+    df_max=undef,
+    steps=16,
+    family_edge_idx=0,
+    profile=undef,
+    cleanup=false,
+    eps = 1e-8,
+    len_eps = 1e-6,
+    cleanup_eps=1e-8,
+    context=undef
+) =
     let(
         rows = is_undef(profile) ? [] : profile,
         _pwarn = _ps_override_warn_unsupported(rows, "poly_cantellate", [["face", ["df", "c"]]])
     )
     let(
-        base = _ps_poly_base(poly),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        base = _ps_poly_base(poly, context_eff),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -914,7 +945,7 @@ function poly_cantellate(
         face_c_by_idx = is_undef(params_compiled) ? undef : params_compiled[1],
         has_c_overrides = !is_undef(face_c_by_idx) && (len([for (x = face_c_by_idx) if (!is_undef(x)) 1]) > 0),
         need_c_map = is_undef(df) || !is_undef(c) || has_c_overrides,
-        cmap = need_c_map ? _ps_cantellate_df_map(poly, df_max, steps, family_edge_idx) : undef,
+        cmap = need_c_map ? _ps_cantellate_df_map(poly, df_max, steps, family_edge_idx, context_eff) : undef,
         df_mid = is_undef(cmap) ? undef : cmap[0],
         df_max_eff = is_undef(cmap) ? undef : cmap[1],
         df_by_face = [
@@ -969,7 +1000,13 @@ function poly_cantellate(
         ],
         vert_cycles = [
             for (vi = [0:1:len(verts0)-1])
-                let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)))
+                let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(
+                    poly0,
+                    vi,
+                    edges,
+                    edge_faces,
+                    _ps_transform_context_enriched(context_eff)
+                )))
                 [
                     for (fi = fc)
                         let(pos = _ps_index_of(faces0[fi], vi))
@@ -1013,11 +1050,12 @@ function _ps_face_edge_spread(verts, face) =
 //   steps = number of search steps
 //   family_edge_idx = representative edge-family index
 //   eps = comparison tolerance
-function solve_cantellate_square_df(poly, df_min, df_max, steps=40, family_edge_idx=0, eps=1e-9) =
+function solve_cantellate_square_df(poly, df_min, df_max, steps=40, family_edge_idx=0, eps=1e-9, context=undef) =
     let(
-        faces0 = ps_orient_all_faces_outward(poly_verts(poly), poly_faces(poly)),
-        edges0 = _ps_edges_from_faces(faces0),
-        edge_faces0 = ps_edge_faces_table(faces0, edges0),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        faces0 = _ps_transform_context_faces(context_eff),
+        edges0 = _ps_transform_context_edges(context_eff),
+        edge_faces0 = _ps_transform_context_edge_faces(context_eff),
         fpair = edge_faces0[family_edge_idx],
         key = (len(fpair) == 2) ? ((len(faces0[fpair[0]]) <= len(faces0[fpair[1]]))
             ? [len(faces0[fpair[0]]), len(faces0[fpair[1]])]
@@ -1036,7 +1074,7 @@ function solve_cantellate_square_df(poly, df_min, df_max, steps=40, family_edge_
         cands = [
             for (df = df_vals)
                 let(
-                    q = poly_cantellate(poly, df),
+                    q = _ps_poly_cantellate(poly, df=df, context=context_eff),
                     faces_q = poly_faces(q),
                     face_count = len(faces0),
                     errs = [for (ei = family_edges) _ps_face_edge_spread(poly_verts(q), faces_q[face_count + ei])],
@@ -1082,8 +1120,11 @@ function poly_cantellate_norm(
     len_eps=1e-6,
     cleanup_eps=1e-8
 ) =
-    let(df = _ps_cantellate_df_from_c(poly, c, df_max, steps, family_edge_idx))
-    poly_cantellate(
+    let(
+        context = _ps_transform_context(poly),
+        df = _ps_cantellate_df_from_c(poly, c, df_max, steps, family_edge_idx, context)
+    )
+    _ps_poly_cantellate(
         poly,
         df = df,
         c = undef,
@@ -1094,7 +1135,8 @@ function poly_cantellate_norm(
         cleanup = cleanup,
         eps = eps,
         len_eps = len_eps,
-        cleanup_eps = cleanup_eps
+        cleanup_eps = cleanup_eps,
+        context = context
     );
 
 // --- Snub helpers ---
@@ -1322,9 +1364,10 @@ function _ps_family_id_for_index(idx, fams) =
 function _ps_family_ids_from_fams(n, fams) =
     [for (i = [0:1:n-1]) _ps_family_id_for_index(i, fams)];
 
-function _ps_snub_default_angle_df_de(poly, d_f, d_e, handedness=1, steps=60, a_max=35, eps=1e-9, verbose=1) =
+function _ps_snub_default_angle_df_de(poly, d_f, d_e, handedness=1, steps=60, a_max=35, eps=1e-9, verbose=1, context=undef) =
     let(
-        base = _ps_poly_base(poly),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        base = _ps_poly_base(poly, context_eff),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -1362,22 +1405,24 @@ function _ps_snub_default_angle_df_de(poly, d_f, d_e, handedness=1, steps=60, a_
     cands[idx][0];
 
 // Solve angle for fixed c using representative-edge objective.
-function _ps_snub_default_angle_c(poly, c, df=undef, handedness=1, steps=16, a_max=30, eps=1e-9, verbose=1) =
+function _ps_snub_default_angle_c(poly, c, df=undef, handedness=1, steps=16, a_max=30, eps=1e-9, verbose=1, context=undef) =
     let(
-        map = _ps_cantellate_df_map(poly, steps=6),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        map = _ps_cantellate_df_map(poly, steps=6, context=context_eff),
         df_mid = map[0],
         df_max_eff = map[1],
         de = _ps_cantellate_df_from_c_linear(c, df_mid, df_max_eff),
         d_f = is_undef(df) ? de : df
     )
-    _ps_snub_default_angle_df_de(poly, d_f, de, handedness, steps, a_max, eps, verbose);
+    _ps_snub_default_angle_df_de(poly, d_f, de, handedness, steps, a_max, eps, verbose, context_eff);
 
 // Solve default snub parameters with a tiered strategy.
 // Regular -> family representative -> bounded heuristic.
 // Return tuple `[df, angle, c, tier]`.
-function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1) =
+function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1, context=undef) =
     let(
-        base = _ps_poly_base(poly),
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        base = _ps_poly_base(poly, context_eff),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -1386,7 +1431,7 @@ function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1) =
         poly0 = base[5],
         is_reg = _ps_is_regular_base(poly),
         cls = is_reg ? undef : poly_classify(poly, 1),
-        cmap = _ps_cantellate_df_map(poly, steps=6),
+        cmap = _ps_cantellate_df_map(poly, steps=6, context=context_eff),
         df_mid = cmap[0],
         df_max_eff = cmap[1],
         ff = is_reg ? 1 : len(cls[0]),
@@ -1405,7 +1450,7 @@ function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1) =
         edge_reps = (!is_reg && len(edge_reps_all) > 48)
             ? [for (i = [0:1:47]) edge_reps_all[i]]
             : edge_reps_all,
-        reg_best = is_reg ? _ps_snub_default_params_full(poly, handedness, c_steps=reg_c_steps, a_steps=reg_a_steps, c_max=0.15, a_max=25, eps=eps, base=base, edge_reps=edge_reps_all, verbose=verbose) : undef,
+        reg_best = is_reg ? _ps_snub_default_params_full(poly, handedness, c_steps=reg_c_steps, a_steps=reg_a_steps, c_max=0.15, a_max=25, eps=eps, base=base, edge_reps=edge_reps_all, verbose=verbose, context=context_eff) : undef,
         c_vals = is_reg ? [] : [for (i = [1:1:c_steps]) c_max * i / (c_steps + 1)],
         angs = is_reg ? [] : [for (i = [0:1:a_steps]) a_max * i / a_steps],
         cands = is_reg ? [] : [
@@ -1470,9 +1515,10 @@ function _ps_snub_default_params(poly, handedness=1, eps=1e-9, verbose=1) =
 
 // Solve for a c/angle pair by minimizing representative-edge snub uniformity.
 // This avoids full-poly rebuilds in the default path.
-function _ps_snub_default_params_full(poly, handedness=1, c_steps=10, a_steps=12, c_max=0.2, a_max=30, eps=1e-9, base=undef, edge_reps=undef, verbose=1) =
+function _ps_snub_default_params_full(poly, handedness=1, c_steps=10, a_steps=12, c_max=0.2, a_max=30, eps=1e-9, base=undef, edge_reps=undef, verbose=1, context=undef) =
     let(
-        base0 = is_undef(base) ? _ps_poly_base(poly) : base,
+        context_eff = is_undef(context) ? _ps_transform_context(poly) : context,
+        base0 = is_undef(base) ? _ps_poly_base(poly, context_eff) : base,
         verts0 = base0[0],
         faces0 = base0[1],
         edges = base0[2],
@@ -1481,7 +1527,7 @@ function _ps_snub_default_params_full(poly, handedness=1, c_steps=10, a_steps=12
         poly0 = base0[5],
         cls = is_undef(edge_reps) ? poly_classify(poly, 1) : undef,
         edge_reps_eff = is_undef(edge_reps) ? [for (f = cls[1]) f[1][0]] : edge_reps,
-        map = _ps_cantellate_df_map(poly, steps=6),
+        map = _ps_cantellate_df_map(poly, steps=6, context=context_eff),
         df_mid = map[0],
         df_max_eff = map[1],
         // Coarse seed
@@ -1600,9 +1646,10 @@ function poly_snub(
     verbose=1
 ) =
     let(
+        context = _ps_transform_context(poly),
         _ = assert(poly_valid(poly, "star_ok"), "snub: requires manifold poly (star_ok)"),
         auto_params = (is_undef(c) && is_undef(df) && is_undef(angle) && is_undef(de))
-            ? _ps_snub_default_params(poly, handedness, 1e-9, verbose)
+            ? _ps_snub_default_params(poly, handedness, 1e-9, verbose, context)
             : undef,
         auto_rows = is_undef(auto_params) ? [] : _ps_snub_profile_rows(auto_params[0], auto_params[1], auto_params[2], (len(auto_params) > 4) ? auto_params[4] : undef),
         profile_rows = is_undef(profile) ? auto_rows : concat(auto_rows, profile),
@@ -1612,7 +1659,7 @@ function poly_snub(
             : 0,
         _pf = (!verbose || len(profile_rows) == 0) ? 0
             : echo(str("snub: profile face_rows=", ps_profile_count_kind(profile_rows, "face"), " vert_rows=", ps_profile_count_kind(profile_rows, "vert"))),
-        cmap = _ps_cantellate_df_map(poly, steps=6),
+        cmap = _ps_cantellate_df_map(poly, steps=6, context=context),
         df_mid = cmap[0],
         df_max_eff = cmap[1],
         df_base = !is_undef(df)
@@ -1633,16 +1680,16 @@ function poly_snub(
                     // Keep the fast scalar paths unless de is explicitly provided.
                     // When de is explicit, solve against [df,de] so angle matches built geometry.
                     : (!is_undef(de)
-                        ? _ps_snub_default_angle_df_de(poly, df_base, de_base, handedness, verbose=verbose)
+                        ? _ps_snub_default_angle_df_de(poly, df_base, de_base, handedness, verbose=verbose, context=context)
                         : (!is_undef(c)
-                            ? _ps_snub_default_angle_c(poly, c, df_base, handedness, verbose=verbose)
-                            : _ps_snub_default_angle_df_de(poly, df_base, df_base, handedness, verbose=verbose))),
+                            ? _ps_snub_default_angle_c(poly, c, df_base, handedness, verbose=verbose, context=context)
+                            : _ps_snub_default_angle_df_de(poly, df_base, df_base, handedness, verbose=verbose, context=context))),
                 _ = verbose ? echo(str("snub: angle unspecified, default=", a, " (df=", df_base, ", de=", de_base, is_undef(c) ? ")" : str(", c=", c, ")"))) : 0
               ) a
             : angle
     )
     let(
-        base = _ps_poly_base(poly),
+        base = _ps_poly_base(poly, context),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -1742,7 +1789,13 @@ function poly_snub(
         ],
         vert_cycles = [
             for (vi = [0:1:len(verts0)-1])
-                let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(poly0, vi, edges, edge_faces)))
+                let(fc = ps_vertex_fan_faces_idx(ps_vertex_fan(
+                    poly0,
+                    vi,
+                    edges,
+                    edge_faces,
+                    _ps_transform_context_enriched(context)
+                )))
                 [
                     for (fi = fc)
                         let(pos = _ps_index_of(faces0[fi], vi))
@@ -1859,7 +1912,8 @@ function poly_cantitruncate(
         c_base = is_undef(sol[1]) ? 0 : sol[1]
     )
     let(
-        base = _ps_poly_base(poly),
+        context = _ps_transform_context(poly),
+        base = _ps_poly_base(poly, context),
         verts0 = base[0],
         faces0 = base[1],
         edges = base[2],
@@ -1992,7 +2046,15 @@ function poly_cantitruncate(
         site_points = concat(face_edge_pts_flat, face_pts_flat),
         face_cycles = _ps_face_cycles_from_face_edge_sites(faces0, [for (x = face_edge_offsets) edge_site_offset + x]),
         edge_cycles = _ps_edge_cycles_from_face_edge_sites(faces0, edges, edge_faces, [for (x = face_edge_offsets) edge_site_offset + x]),
-        vert_cycles = _ps_vert_cycles_from_face_edge_sites(verts0, faces0, edges, edge_faces, [for (x = face_edge_offsets) edge_site_offset + x], poly0),
+        vert_cycles = _ps_vert_cycles_from_face_edge_sites(
+            verts0,
+            faces0,
+            edges,
+            edge_faces,
+            [for (x = face_edge_offsets) edge_site_offset + x],
+            poly0,
+            context
+        ),
         cycles_all = concat(face_cycles, edge_cycles, vert_cycles)
     )
     let(q = ps_poly_transform_from_sites(

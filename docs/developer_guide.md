@@ -113,6 +113,7 @@ Related deep-dive notes:
 - [Construction helpers](guides/construction.md)
 - [Vertex figures and realization rules](guides/vertex_figures.md)
 - [Placement data model](reference/placement_data_model.md)
+- [Private enriched-poly derived facts](design/enriched_poly.md)
 
 ---
 

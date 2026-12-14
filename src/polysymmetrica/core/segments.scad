@@ -19,6 +19,7 @@
 // this analysis live elsewhere.
 
 use <funcs.scad>
+use <enriched_poly.scad>
 use <loop_shells.scad>
 include <segments_data.scad>
 
@@ -1454,9 +1455,195 @@ function _ps_seg_cut_entries_dedupe(entries, eps=1e-8, i=0, acc=[]) =
     )
     _ps_seg_cut_entries_dedupe(entries, eps, i + 1, acc2);
 
-// Function: ps_face_geom_cut_entries()
+// Derive the uniform placement scale from the longest corresponding source
+// face edge.  The first edge may be a tiny or collinear edge, so it must not
+// determine whether scale can be recovered.
+function _ps_face_geom_placement_scale(source_verts, source_face, local_verts, local_face) =
+    let(
+        n = min([len(source_face), len(local_face)]),
+        source_lens = (n == 0)
+            ? []
+            : [
+                for (k = [0:1:n-1])
+                    norm(source_verts[source_face[(k + 1) % len(source_face)]] - source_verts[source_face[k]])
+            ],
+        usable = len(source_lens) == 0
+            ? []
+            : [for (k = [0:1:len(source_lens)-1]) if (source_lens[k] > 0) k]
+    )
+    len(usable) == 0
+        ? 1
+        : let(
+            longest = max([for (k = usable) source_lens[k]]),
+            k = [for (i = usable) if (source_lens[i] == longest) i][0]
+        )
+        norm(local_verts[local_face[(k + 1) % len(local_face)]] - local_verts[local_face[k]]) / source_lens[k];
+
+function _ps_face_geom_intrinsic_eps(eps, scale) =
+    eps / max([1e-15, abs(scale)]);
+
+// Function: _ps_enriched_poly_crossing_events()
 // Usage:
-//   result = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent);
+//   result = _ps_enriched_poly_crossing_events(enriched, target_face_idxs, eps);
+// Description:
+//   Derive neutral geometric face-crossing events for an enriched-poly
+//   snapshot.  Events are retained in the intrinsic target-face frame and
+//   carry no segmentation, support, or proxy policy.
+//   .
+//   - Returns: raw enriched-poly crossing-event records
+// Arguments:
+//   enriched = enriched-poly snapshot
+//   target_face_idxs = optional target face index filter
+//   eps = geometric tolerance
+//   frame_eps = placement-frame degeneracy tolerance
+function _ps_enriched_poly_crossing_events(enriched, target_face_idxs=undef, eps=1e-8, frame_eps=1e-12) =
+    let(
+        verts = _ps_enriched_poly_verts(enriched),
+        faces = _ps_enriched_poly_faces(enriched),
+        component_ids = _ps_enriched_poly_face_component_ids(enriched)
+    )
+    [
+        for (fi = [0:1:len(faces)-1])
+            if (is_undef(target_face_idxs) || _ps_list_contains(target_face_idxs, fi))
+            let(
+                f = faces[fi],
+                frame = ps_face_frame(verts, f, frame_eps),
+                center = ps_placement_frame_center(frame),
+                ex = ps_placement_frame_ex(frame),
+                ey = ps_placement_frame_ey(frame),
+                ez = ps_placement_frame_ez(frame),
+                verts_local = [
+                    for (p = verts)
+                        let(d = p - center)
+                            [v_dot(d, ex), v_dot(d, ey), v_dot(d, ez)]
+                ],
+                face_pts2d = [for (vi = f) [verts_local[vi][0], verts_local[vi][1]]],
+                entries = ps_face_geom_cut_entries(face_pts2d, fi, faces, verts_local, eps, false)
+            )
+            for (entry = entries)
+                object(
+                    record_kind="face_crossing_event",
+                    target_face_idx=fi,
+                    foreign_face_idx=entry[1],
+                    segment2d_intrinsic=entry[0],
+                    dihedral=entry[2],
+                    confidence="exact",
+                    target_component_id=is_undef(component_ids) ? undef : component_ids[fi],
+                    foreign_component_id=is_undef(component_ids) ? undef : component_ids[entry[1]]
+                )
+    ];
+
+// Function: _ps_enriched_poly_with_face_crossings()
+// Usage:
+//   result = _ps_enriched_poly_with_face_crossings(enriched, face_idx, eps);
+// Description:
+//   Lazily attach the cached crossing events needed by one target face.  The
+//   ordinary placement path therefore retains the cheap intrinsic snapshot;
+//   seam and cut consumers pay for crossing analysis only when they request it.
+// Arguments:
+//   enriched = enriched-poly snapshot
+//   face_idx = target face index
+//   eps = geometric tolerance
+//   scale = target-local placement scale relative to intrinsic coordinates
+function _ps_enriched_poly_with_face_crossings(enriched, face_idx, eps=1e-8, scale=1) =
+    let(
+        scope = is_undef(enriched) ? undef : _ps_enriched_poly_crossing_face_idxs(enriched),
+        source_eps = _ps_face_geom_intrinsic_eps(eps, scale),
+        source_frame_eps = _ps_face_geom_intrinsic_eps(1e-12, scale),
+        cached_eps = is_undef(enriched) ? undef : _ps_enriched_poly_crossing_eps(enriched),
+        cached_frame_eps = is_undef(enriched) ? undef : _ps_enriched_poly_crossing_frame_eps(enriched),
+        eps_match = !is_undef(cached_eps)
+            && abs(cached_eps - source_eps) <= 1e-15 * max([1, abs(cached_eps), abs(source_eps)]),
+        frame_eps_match = !is_undef(cached_frame_eps)
+            && abs(cached_frame_eps - source_frame_eps) <= 1e-15 * max([1, abs(cached_frame_eps), abs(source_frame_eps)]),
+        needs_events = is_undef(enriched)
+            ? false
+            : is_undef(_ps_enriched_poly_crossings(enriched))
+                || (!is_undef(scope) && !_ps_list_contains(scope, face_idx))
+                || !eps_match
+                || !frame_eps_match
+    )
+    is_undef(enriched)
+        ? undef
+        : needs_events
+        ? _ps_enriched_poly_with_crossings(
+            enriched,
+            _ps_enriched_poly_crossing_events(enriched, [face_idx], source_eps, source_frame_eps),
+            [face_idx],
+            source_eps,
+            source_frame_eps
+        )
+        : enriched;
+
+// Function: _ps_face_geom_cut_entries_from_enriched()
+// Usage:
+//   result = _ps_face_geom_cut_entries_from_enriched(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, enriched, eps, filter_parent);
+// Description:
+//   Project cached intrinsic crossing events into the current target-local
+//   face frame.  The target-local frame differs only by the placement scale
+//   and the later z translation, so the cached XY segments scale directly.
+// Arguments:
+//   face_pts2d = current face loop
+//   face_idx = current face index
+//   poly_faces_idx = full poly face loops
+//   poly_verts_local = full poly vertices in target-local coordinates
+//   enriched = enriched-poly snapshot containing crossing events
+//   eps = tolerance
+//   filter_parent = drop cuts coincident with parent edges
+function _ps_face_geom_cut_entries_from_enriched(
+    face_pts2d,
+    face_idx,
+    poly_faces_idx,
+    poly_verts_local,
+    enriched,
+    eps=1e-8,
+    filter_parent=true
+) =
+    let(
+        source_verts = _ps_enriched_poly_verts(enriched),
+        source_faces = _ps_enriched_poly_faces(enriched),
+        source_face = source_faces[face_idx],
+        local_face = poly_faces_idx[face_idx],
+        scale = _ps_face_geom_placement_scale(source_verts, source_face, poly_verts_local, local_face),
+        source_eps = _ps_face_geom_intrinsic_eps(eps, scale),
+        source_frame_eps = _ps_face_geom_intrinsic_eps(1e-12, scale),
+        crossing_face_idxs = _ps_enriched_poly_crossing_face_idxs(enriched),
+        cached_eps = _ps_enriched_poly_crossing_eps(enriched),
+        cached_frame_eps = _ps_enriched_poly_crossing_frame_eps(enriched),
+        eps_match = !is_undef(cached_eps)
+            && abs(cached_eps - source_eps) <= 1e-15 * max([1, abs(cached_eps), abs(source_eps)]),
+        frame_eps_match = !is_undef(cached_frame_eps)
+            && abs(cached_frame_eps - source_frame_eps) <= 1e-15 * max([1, abs(cached_frame_eps), abs(source_frame_eps)]),
+        has_events = !is_undef(_ps_enriched_poly_crossings(enriched))
+            && (is_undef(crossing_face_idxs) || _ps_list_contains(crossing_face_idxs, face_idx))
+            && eps_match
+            && frame_eps_match,
+        events = !has_events
+            ? _ps_enriched_poly_crossing_events(enriched, [face_idx], source_eps, source_frame_eps)
+            : _ps_enriched_poly_crossings(enriched),
+        raw = [
+            for (event = events)
+                if (_ps_enriched_poly_crossing_target_face_idx(event) == face_idx)
+                    [
+                        [
+                            _ps_enriched_poly_crossing_segment2d(event)[0] * scale,
+                            _ps_enriched_poly_crossing_segment2d(event)[1] * scale
+                        ],
+                        _ps_enriched_poly_crossing_foreign_face_idx(event),
+                        _ps_enriched_poly_crossing_dihedral(event)
+                    ]
+        ],
+        out = [
+            for (entry = raw)
+                if (!(filter_parent && _ps_seg_is_parent_edge(entry[0], face_pts2d, eps)))
+                    entry
+        ]
+    )
+    out;
+
+// Function: _ps_face_geom_cut_entries_from_geometry()
+// Usage:
+//   result = _ps_face_geom_cut_entries_from_geometry(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent);
 // Description:
 //   Derive geometry cut entries where other faces cross the current face plane.
 //   .
@@ -1468,7 +1655,7 @@ function _ps_seg_cut_entries_dedupe(entries, eps=1e-8, i=0, acc=[]) =
 //   poly_verts_local = full poly in current face-local coordinates
 //   eps = tolerance
 //   filter_parent = drop cuts that coincide with parent edges
-function ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true) =
+function _ps_face_geom_cut_entries_from_geometry(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true) =
     (is_undef(face_pts2d) || is_undef(poly_faces_idx) || is_undef(poly_verts_local)) ? [] :
     let(
         raw = [
@@ -1495,9 +1682,38 @@ function ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_ver
     )
     out;
 
+// Function: ps_face_geom_cut_entries()
+// Usage:
+//   result = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched);
+// Description:
+//   Return face-plane crossing entries, using cached enriched-poly crossing
+//   events when supplied and retaining the direct geometry path otherwise.
+//   .
+//   - Returns: `[[seg2d, cutter_face_idx, cut_dihed], ...]`
+// Arguments:
+//   face_pts2d = current face loop
+//   face_idx = current face index
+//   poly_faces_idx = full poly in current face-local coordinates
+//   poly_verts_local = full poly in current face-local coordinates
+//   eps = tolerance
+//   filter_parent = drop cuts that coincide with parent edges
+//   enriched = optional enriched-poly snapshot with cached crossing events
+function ps_face_geom_cut_entries(
+    face_pts2d,
+    face_idx,
+    poly_faces_idx,
+    poly_verts_local,
+    eps=1e-8,
+    filter_parent=true,
+    enriched=undef
+) =
+    is_undef(enriched)
+        ? _ps_face_geom_cut_entries_from_geometry(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent)
+        : _ps_face_geom_cut_entries_from_enriched(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, enriched, eps, filter_parent);
+
 // Function: ps_face_foreign_intrusion_records()
 // Usage:
-//   result = ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids);
+//   result = ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids, enriched);
 // Description:
 //   Derive exact foreign intrusion records for the current face plane.
 //   .
@@ -1512,6 +1728,7 @@ function ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_ver
 //   eps = tolerance
 //   filter_parent = drop cuts that coincide with parent edges
 //   face_component_ids = optional source-component id per face
+//   enriched = optional enriched-poly snapshot with cached crossing events
 function ps_face_foreign_intrusion_records(
     face_pts2d,
     face_idx,
@@ -1519,20 +1736,21 @@ function ps_face_foreign_intrusion_records(
     poly_verts_local,
     eps=1e-8,
     filter_parent=true,
-    face_component_ids=undef
+    face_component_ids=undef,
+    enriched=undef
 ) =
     let(
         target_component = is_undef(face_component_ids) ? undef : face_component_ids[face_idx]
     )
     [
-        for (e = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent))
+        for (e = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched))
             if (is_undef(face_component_ids) || face_component_ids[e[1]] == target_component)
                 _ps_intrusion_record("face_plane_cut", face_idx, "face", e[1], e[0], e[2], "exact")
     ];
 
 // Function: ps_face_component_crossing_records()
 // Usage:
-//   result = ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids);
+//   result = ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids, enriched);
 // Description:
 //   Derive exact geometric crossing records between distinct source components.
 //   These records are available to geometric seam consumers but are not foreign
@@ -1547,6 +1765,7 @@ function ps_face_foreign_intrusion_records(
 //   eps = tolerance
 //   filter_parent = drop cuts that coincide with parent edges
 //   face_component_ids = source-component id per face
+//   enriched = optional enriched-poly snapshot with cached crossing events
 function ps_face_component_crossing_records(
     face_pts2d,
     face_idx,
@@ -1554,19 +1773,20 @@ function ps_face_component_crossing_records(
     poly_verts_local,
     eps=1e-8,
     filter_parent=true,
-    face_component_ids=undef
+    face_component_ids=undef,
+    enriched=undef
 ) =
     is_undef(face_component_ids)
         ? []
         : [
-            for (e = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent))
+            for (e = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched))
                 if (face_component_ids[e[1]] != face_component_ids[face_idx])
                     _ps_intrusion_record("face_component_crossing", face_idx, "face", e[1], e[0], e[2], "exact")
         ];
 
 // Function: ps_face_geom_cut_segments()
 // Usage:
-//   result = ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent);
+//   result = ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched);
 // Description:
 //   Return only the 2D cut segments from `ps_face_geom_cut_entries(...)`.
 //   .
@@ -1578,8 +1798,9 @@ function ps_face_component_crossing_records(
 //   poly_verts_local =
 //   eps =
 //   filter_parent =
-function ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true) =
-    [for (e = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent)) e[0]];
+//   enriched = optional enriched-poly snapshot with cached crossing events
+function ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true, enriched=undef) =
+    [for (e = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched)) e[0]];
 
 // Function: ps_face_visible_segments()
 // Usage:
@@ -1595,10 +1816,10 @@ function ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_ve
 //   poly_verts_local =
 //   eps =
 //   filter_parent =
-function ps_face_visible_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true) =
+function ps_face_visible_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true, enriched=undef) =
     let(
         base_segs = ps_face_segments([for (p = face_pts2d) [p[0], p[1], 0]], eps),
-        cut_segs = ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent),
+        cut_segs = ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched),
         target_sign = _ps_seg_fill_target_sign_for_face_pts(face_pts2d, eps)
     )
     [
@@ -1624,8 +1845,8 @@ function _ps_face_cut_split_cells_from_cuts(face_pts2d, cut_segs, eps=1e-8) =
                 cell
     ];
 
-function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true) =
-    let(cut_segs = ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent))
+function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true, enriched=undef) =
+    let(cut_segs = ps_face_geom_cut_segments(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched))
     _ps_face_cut_split_cells_from_cuts(face_pts2d, cut_segs, eps);
 
 function _ps_scl_cut_edge_count(cell) =
@@ -1655,8 +1876,9 @@ function ps_face_seam_clearance_loops(
         face_idx = ps_face_local_context_idx(face_ctx),
         poly_faces_idx = ps_face_local_context_poly_faces_idx(face_ctx),
         poly_verts_local = ps_face_local_context_poly_verts_local(face_ctx),
+        enriched = ps_target_local_poly_context_enriched_poly(ps_face_local_context_target_local_poly_context(face_ctx)),
         target_sign = _ps_seg_fill_target_sign_for_face_pts(face_pts2d, eps),
-        cut_entries = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent),
+        cut_entries = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched),
         cut_segs = [for (e = cut_entries) e[0]],
         cells = _ps_face_cut_split_cells_from_cuts(face_pts2d, cut_segs, eps),
         selected = [
@@ -1872,7 +2094,15 @@ module place_on_face_geom_cut_segments(eps=1e-8, filter_parent=true) {
     assert(!is_undef($ps_face_idx), "place_on_face_geom_cut_segments: requires place_on_faces context ($ps_face_idx)");
     assert(!is_undef($ps_poly_faces_idx), "place_on_face_geom_cut_segments: requires place_on_faces context ($ps_poly_faces_idx)");
     assert(!is_undef($ps_poly_verts_local), "place_on_face_geom_cut_segments: requires place_on_faces context ($ps_poly_verts_local)");
-    segs = ps_face_geom_cut_segments($ps_face_pts2d, $ps_face_idx, $ps_poly_faces_idx, $ps_poly_verts_local, eps, filter_parent);
+    segs = ps_face_geom_cut_segments(
+        $ps_face_pts2d,
+        $ps_face_idx,
+        $ps_poly_faces_idx,
+        $ps_poly_verts_local,
+        eps,
+        filter_parent,
+        ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
+    );
     for (si = [0:1:len(segs)-1]) {
         $ps_face_cut_idx = si;
         $ps_face_cut_count = len(segs);
@@ -1907,7 +2137,8 @@ module place_on_face_foreign_intrusions(eps=1e-8, filter_parent=true) {
         $ps_poly_verts_local,
         eps,
         filter_parent,
-        ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+        ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
+        ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
     );
     for (ii = [0:1:len(records)-1]) {
         record = records[ii];
@@ -2121,9 +2352,18 @@ function _ps_face_seam_segment_sites_from_context(
         face_neighbors_idx = ps_face_local_context_neighbors_idx(face_ctx),
         face_dihedrals = ps_face_local_context_dihedrals(face_ctx),
         poly_center_local = ps_face_local_context_poly_center_local(face_ctx),
-        face_component_ids = ps_target_local_poly_context_face_component_ids(
-            ps_face_local_context_target_local_poly_context(face_ctx)
-        ),
+        target_context = ps_face_local_context_target_local_poly_context(face_ctx),
+        face_component_ids = ps_target_local_poly_context_face_component_ids(target_context),
+        enriched0 = ps_target_local_poly_context_enriched_poly(target_context),
+        crossing_scale = is_undef(enriched0)
+            ? 1
+            : _ps_face_geom_placement_scale(
+                _ps_enriched_poly_verts(enriched0),
+                _ps_enriched_poly_faces(enriched0)[face_idx],
+                poly_verts_local,
+                poly_faces_idx[face_idx]
+            ),
+        enriched = _ps_enriched_poly_with_face_crossings(enriched0, face_idx, eps, crossing_scale),
         boundary_sites = include_boundary
             ? _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps)
             : [],
@@ -2154,7 +2394,7 @@ function _ps_face_seam_segment_sites_from_context(
                 )
         ],
         foreign_records = include_foreign
-            ? ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids)
+            ? ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids, enriched)
             : [],
         foreign_out = [
             for (fi = [0:1:len(foreign_records)-1])
@@ -2188,7 +2428,7 @@ function _ps_face_seam_segment_sites_from_context(
                 )
         ],
         crossing_records = include_crossings
-            ? ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids)
+            ? ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, face_component_ids, enriched)
             : [],
         crossing_out = [
             for (ci = [0:1:len(crossing_records)-1])
@@ -2367,7 +2607,15 @@ module place_on_face_visible_segments(eps=1e-8, filter_parent=true) {
     assert(!is_undef($ps_poly_faces_idx), "place_on_face_visible_segments: requires place_on_faces context ($ps_poly_faces_idx)");
     assert(!is_undef($ps_poly_verts_local), "place_on_face_visible_segments: requires place_on_faces context ($ps_poly_verts_local)");
 
-    segs = ps_face_visible_segments($ps_face_pts2d, $ps_face_idx, $ps_poly_faces_idx, $ps_poly_verts_local, eps, filter_parent);
+    segs = ps_face_visible_segments(
+        $ps_face_pts2d,
+        $ps_face_idx,
+        $ps_poly_faces_idx,
+        $ps_poly_verts_local,
+        eps,
+        filter_parent,
+        ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
+    );
     for (si = [0:1:len(segs)-1]) {
         s = segs[si];
         $ps_vis_seg_idx = si;
@@ -2415,7 +2663,15 @@ module ps_face_cut_stencil(face_thk, kerf=0.2, extend=0.5, z_pad=0.2, eps=1e-8, 
     assert(!is_undef($ps_poly_faces_idx), "ps_face_cut_stencil: requires place_on_faces context");
     assert(!is_undef($ps_poly_verts_local), "ps_face_cut_stencil: requires place_on_faces context");
 
-    segs = ps_face_geom_cut_segments($ps_face_pts2d, $ps_face_idx, $ps_poly_faces_idx, $ps_poly_verts_local, eps, filter_parent);
+    segs = ps_face_geom_cut_segments(
+        $ps_face_pts2d,
+        $ps_face_idx,
+        $ps_poly_faces_idx,
+        $ps_poly_verts_local,
+        eps,
+        filter_parent,
+        ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
+    );
     union() {
         for (s = segs)
             _ps_face_cut_strip(s, face_thk, kerf, extend, z_pad, eps);
@@ -2432,7 +2688,15 @@ module ps_face_visible_mask(face_thk, z_pad=0.2, eps=1e-8, filter_parent=true) {
     assert(!is_undef($ps_poly_faces_idx), "ps_face_visible_mask: requires place_on_faces context");
     assert(!is_undef($ps_poly_verts_local), "ps_face_visible_mask: requires place_on_faces context");
 
-    segs = ps_face_visible_segments($ps_face_pts2d, $ps_face_idx, $ps_poly_faces_idx, $ps_poly_verts_local, eps, filter_parent);
+    segs = ps_face_visible_segments(
+        $ps_face_pts2d,
+        $ps_face_idx,
+        $ps_poly_faces_idx,
+        $ps_poly_verts_local,
+        eps,
+        filter_parent,
+        ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
+    );
     linear_extrude(height = face_thk + 2 * z_pad, center = true)
         union() {
             for (s = segs)
