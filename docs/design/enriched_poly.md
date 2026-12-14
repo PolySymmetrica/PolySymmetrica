@@ -65,9 +65,22 @@ self-crossing face remains one group. Component labels are not stored on
 public descriptors and do not represent historical provenance. The derivation
 and its placement consumers are tracked in [#356](https://github.com/PolySymmetrica/PolySymmetrica/issues/356).
 
-Construction helpers are likewise not required to enrich every input: many
-constructors create a new topology, and attach/slice operations combine or
-clip source polys. Their selective use of derived facts is tracked in
+Construction helpers are deliberately selective about enrichment. The #357
+audit found no current migration that justifies paying for the full intrinsic
+snapshot:
+
+| Helper family | Repeated work | Decision |
+| --- | --- | --- |
+| `poly_boundary_loops`, `poly_delete_faces`, `poly_cap_loops` | Directed boundary-edge matching and immediate face-list changes | Keep direct; the boundary calculation is operation-specific and the old snapshot is stale as soon as faces are deleted or caps are added. |
+| `poly_slice` | One clipping pass over each input face | Keep direct; enrichment would calculate unrelated vertex/edge facts before producing a new topology. |
+| `poly_attach` | Selected-face frames and mean edge lengths, plus per-copy scaled frames | Keep direct; the per-copy scale still requires fresh frames, and a full snapshot does not replace the lightweight attachment calculations. A small frame cache could be revisited if profiling identifies this as a hotspot. |
+| `poly_elongate`, `poly_gyroelongate`, `poly_rotunda` | One selected-face measurement, followed by a generated belt or slice | Keep direct; the input is consumed once and the result has new topology. |
+| `poly_pyramid`, `poly_cupola` and similar parameterized constructors | No source poly to enrich | No enrichment applies. |
+
+The general rule is: enrich when several consumers reuse the same intrinsic
+facts within one operation chain; do not enrich merely because a helper accepts
+a poly. Every construction result must be enriched afresh if a later operation
+needs those facts. The audit and decision are recorded in
 [#357](https://github.com/PolySymmetrica/PolySymmetrica/issues/357).
 
 Validation must continue to respect the caller's mode and tolerances. Only
