@@ -74,8 +74,8 @@ function _ps_fixture_face_edge_sites(face, edges) =
 function _ps_fixture_off_center_rectification(poly, t) =
     let(
         _t_ok = assert(is_num(t) && t > 0 && t < 1, "off-centre rectification t must be between 0 and 1"),
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
         edges = poly_edges(poly),
         edge_faces = ps_edge_faces_table(faces, edges),
         sites = [for (edge = edges) _ps_fixture_edge_site(verts, edge, t)],

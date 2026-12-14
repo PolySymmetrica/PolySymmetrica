@@ -14,12 +14,12 @@ use <../../../../polysymmetrica/models/platonics_all.scad>
 
 OCTA = octahedron();
 TETRA = tetrahedron();
-TETRA_SKEW = let(v = poly_verts(TETRA), f = poly_faces(TETRA), apex = v[3] + [0.28, -0.12, 0.22])
-    _ps_poly_object([v[0], v[1], v[2], apex], f, poly_e_over_ir(TETRA));
+TETRA_SKEW = let(v = TETRA.verts, f = TETRA.faces, apex = v[3] + [0.28, -0.12, 0.22])
+    _ps_poly_object([v[0], v[1], v[2], apex], f, TETRA.e_over_ir);
 TETRA_SKEW_SCALED = _ps_poly_object(
-    [for (v = poly_verts(TETRA_SKEW)) v * 1.6],
-    poly_faces(TETRA_SKEW),
-    poly_e_over_ir(TETRA_SKEW)
+    [for (v = TETRA_SKEW.verts) v * 1.6],
+    TETRA_SKEW.faces,
+    TETRA_SKEW.e_over_ir
 );
 TRUNC_DOD = poly_truncate(dodecahedron());
 TRI_FACES = ps_classify_face_idxs_by_n(poly_classify(TRUNC_DOD, detail = 0), 3);

@@ -20,9 +20,9 @@ module test_enriched_poly_record_schema() {
 
     assert(_ps_enriched_poly_is_record(enriched), "enriched-poly record kind");
     assert(_ps_enriched_poly_poly(enriched) == source, "source poly preserved");
-    assert(_ps_enriched_poly_verts(enriched) == poly_verts(source), "vertices accessor");
-    assert(_ps_enriched_poly_faces(enriched) == poly_faces(source), "faces accessor");
-    assert(_ps_enriched_poly_e_over_ir(enriched) == poly_e_over_ir(source), "scale accessor");
+    assert(_ps_enriched_poly_verts(enriched) == source.verts, "vertices accessor");
+    assert(_ps_enriched_poly_faces(enriched) == source.faces, "faces accessor");
+    assert(_ps_enriched_poly_e_over_ir(enriched) == source.e_over_ir, "scale accessor");
     assert(len(_ps_enriched_poly_topology_components(enriched)) == 1, "cube topology component count");
     assert(
         _ps_enriched_poly_face_topology_component_ids(enriched) == [0, 0, 0, 0, 0, 0],
@@ -62,7 +62,7 @@ module test_enriched_poly_record_schema() {
 
 module assert_enriched_poly_structural_facts_match_direct(poly, label="fixture") {
     enriched = _ps_enriched_poly(poly);
-    faces = poly_faces(poly);
+    faces = poly.faces;
     edges = _ps_edges_from_faces(faces);
     edge_faces = ps_edge_faces_table(faces, edges);
     structural = _ps_enriched_poly_structural_facts(enriched);
@@ -112,12 +112,12 @@ module test_enriched_poly_structural_facts__stellated() {
 
 module test_enriched_poly_structural_facts__do_not_cache_planarity_policy() {
     source = hexahedron();
-    source_verts = poly_verts(source);
+    source_verts = source.verts;
     perturbed_verts = [
         for (i = [0:1:len(source_verts)-1])
             source_verts[i] + (i == 0 ? [0, 0, 1e-6] : [0, 0, 0])
     ];
-    perturbed = _ps_poly_object(perturbed_verts, poly_faces(source), poly_e_over_ir(source));
+    perturbed = _ps_poly_object(perturbed_verts, source.faces, source.e_over_ir);
     enriched = _ps_enriched_poly(perturbed);
     baseline = _ps_enriched_poly(source);
 

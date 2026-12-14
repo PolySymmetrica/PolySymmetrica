@@ -33,7 +33,7 @@ REG_LIST = is_undef(REG_LIST) ? false : REG_LIST;
 assert(T >= 0 && T < T_MAX, str("T out of range: ", T));
 
 function _pp_scaled_verts(poly, ir = IR) =
-    [for (v = poly_verts(poly)) v * (ir * poly_e_over_ir(poly))];
+    [for (v = poly.verts) v * (ir * poly.e_over_ir)];
 
 function _pp_xy(p) = [p[0], p[1]];
 
@@ -50,7 +50,7 @@ function _pp_sorted_unique(list) =
 
 function _pp_top_bottom_neighbors(poly, n, top_i) =
     _pp_sorted_unique([
-        for (f = poly_faces(poly))
+        for (f = poly.faces)
             if (len([for (v = f) if (v == n + top_i) 1]) > 0)
                 for (v = f)
                     if (v < n) v

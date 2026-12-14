@@ -16,11 +16,11 @@ function _idx_of_max(vals) =
     idxs[0];
 
 function _top_face_idx(poly) =
-    let(faces = poly_faces(poly))
+    let(faces = poly.faces)
     _idx_of_max([for (fi = [0:1:len(faces) - 1]) poly_face_center(poly, fi, 1)[2]]);
 
 function _top_face_verts(poly) =
-    let(faces = poly_faces(poly), fi = _top_face_idx(poly))
+    let(faces = poly.faces, fi = _top_face_idx(poly))
     faces[fi];
 
 function _some_top_verts(poly, n = 4) =

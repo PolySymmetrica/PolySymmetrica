@@ -22,8 +22,8 @@ Z1 = 2.0;
 MAX_PROJECT = 40;
 
 function _first_face_idx_by_n(poly, n, i=0) =
-    (i >= len(poly_faces(poly))) ? undef :
-    (len(poly_faces(poly)[i]) == n) ? i : _first_face_idx_by_n(poly, n, i + 1);
+    (i >= len(poly.faces)) ? undef :
+    (len(poly.faces[i]) == n) ? i : _first_face_idx_by_n(poly, n, i + 1);
 
 TESTS = [
     ["dodeca_volume_control", function() dodecahedron(), 0, 0],

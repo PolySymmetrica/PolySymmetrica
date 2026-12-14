@@ -38,14 +38,14 @@ function _idx_of_max(vals) =
 
 function _top_face_idx(poly) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         zs = [for (fi = [0:1:len(faces)-1]) poly_face_center(poly, fi, 1)[2]]
     )
     _idx_of_max(zs);
 
 function _top_face_verts(poly) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         fi = _top_face_idx(poly)
     )
     faces[fi];
