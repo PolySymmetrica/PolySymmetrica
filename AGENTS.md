@@ -62,9 +62,11 @@ the repo root. Do not commit `.tmp/` artifacts.
 
 - Poly descriptors are immutable OpenSCAD objects with `verts`, `faces`, and
   `e_over_ir` members. Positional three- and four-slot descriptors are no
-  longer valid inputs. Use the named descriptor accessors from
-  `core/funcs.scad`. Faces are the sole topology authority; edges remain
-  derived from face cycles.
+  longer valid inputs. Within private core code, read fixed descriptor fields
+  directly; retain the named `poly_verts()`, `poly_faces()`, and
+  `poly_e_over_ir()` accessors from `core/funcs.scad` as the documented,
+  test-checked API at public or semantic boundaries. Faces are the sole
+  topology authority; edges remain derived from face cycles.
 - Orientation follows OpenSCAD LHR: faces are clockwise when viewed from
   outside. `ps_face_normal(...)` and `poly_face_ez(...)` follow this convention.
 - Placement metadata uses `$ps_*` variables. Keep names stable and document new
