@@ -146,8 +146,8 @@ function _ps_poly_convex(verts, faces, eps=1e-9) =
 //   eps = geometric tolerance
 function poly_valid(poly, mode="closed", eps=1e-9) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
         base_ok =
             len(verts) >= 4 &&
             len(faces) >= 4 &&
@@ -179,7 +179,7 @@ function poly_valid(poly, mode="closed", eps=1e-9) =
 //   poly = source poly descriptor
 //   strict = whether each undirected edge must appear exactly twice
 function poly_validate_winding(poly, strict=true) =
-    _ps_edges_winding_ok(poly_faces(poly), strict);
+    _ps_edges_winding_ok(poly.faces, strict);
 
 // Module: ps_assert_poly_valid_mode()
 // Usage:

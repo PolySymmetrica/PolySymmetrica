@@ -16,7 +16,7 @@
 //   - Returns: vertex list
 // Arguments:
 //   poly = poly descriptor object
-function poly_verts(poly)      = poly["verts"];
+function poly_verts(poly)      = poly.verts;
 
 // Function: poly_faces()
 // Usage:
@@ -27,7 +27,7 @@ function poly_verts(poly)      = poly["verts"];
 //   - Returns: face list
 // Arguments:
 //   poly = poly descriptor object
-function poly_faces(poly)      = poly["faces"];
+function poly_faces(poly)      = poly.faces;
 
 // Function: poly_e_over_ir()
 // Usage:
@@ -38,14 +38,14 @@ function poly_faces(poly)      = poly["faces"];
 //   - Returns: positive scalar ratio
 // Arguments:
 //   poly = poly descriptor object
-function poly_e_over_ir(poly)  = poly["e_over_ir"];
+function poly_e_over_ir(poly)  = poly.e_over_ir;
 
 function _ps_poly_object(verts, faces, e_over_ir) =
     object(
         verts=verts,
         faces=faces,
         e_over_ir=e_over_ir,
-        edges=function(this) _ps_edges_from_faces(this["faces"])
+        edges=function(this) _ps_edges_from_faces(this.faces)
     );
 
 // Function: poly_edges()
@@ -57,7 +57,7 @@ function _ps_poly_object(verts, faces, e_over_ir) =
 //   - Returns: edge list `[[a,b], ...]`; O(face-edge-count)
 // Arguments:
 //   poly = poly descriptor object
-function poly_edges(poly)      = _ps_edges_from_faces(poly_faces(poly));
+function poly_edges(poly)      = _ps_edges_from_faces(poly.faces);
 
 // Function: ps_clamp()
 // Usage:
@@ -131,11 +131,11 @@ function poly_make(verts, faces, e_over_ir=undef) =
 //   poly = poly descriptor
 function poly_fix_winding(poly) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
         fixed = _ps_fix_winding_all(faces)
     )
-    _ps_poly_object(verts, fixed, poly_e_over_ir(poly));
+    _ps_poly_object(verts, fixed, poly.e_over_ir);
 
 ///////////////////////////////////////
 // ---- Basic validation helpers ----
@@ -1837,8 +1837,8 @@ function ps_face_has_edge(f, a, b) =
 //   scale = scale factor
 function poly_face_center(poly, fi, scale) =
     let(
-        f   = poly_faces(poly)[fi],
-        vs  = poly_verts(poly),
+        f   = poly.faces[fi],
+        vs  = poly.verts,
         xs  = [ for (vid = f) vs[vid][0] * scale ],
         ys  = [ for (vid = f) vs[vid][1] * scale ],
         zs  = [ for (vid = f) vs[vid][2] * scale ]
@@ -1864,8 +1864,8 @@ function poly_face_center(poly, fi, scale) =
 //   fi = face index
 //   scale = scale factor
 function poly_face_ex(poly, fi, scale) =
-    let(f      = poly_faces(poly)[fi],
-        vs     = poly_verts(poly),
+    let(f      = poly.faces[fi],
+        vs     = poly.verts,
         vs_scaled = [for (v = vs) v * scale],
         center = poly_face_center(poly, fi, scale),
         ez     = ps_face_frame_normal(vs_scaled, f))
@@ -1902,8 +1902,8 @@ function poly_face_ey(poly, fi, scale) =
 //   fi = face index
 //   scale = scale factor
 function poly_face_ez(poly, fi, scale) =
-    let(f  = poly_faces(poly)[fi],
-        vs = poly_verts(poly),
+    let(f  = poly.faces[fi],
+        vs = poly.verts,
         vs_scaled = [for (v = vs) v * scale])
     // Frame +Z for placement; best-fit for non-planar faces, aligned to LHR.
     ps_face_frame_normal(vs_scaled, f);

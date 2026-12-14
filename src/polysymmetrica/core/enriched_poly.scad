@@ -218,10 +218,10 @@ function _ps_enriched_poly_record(
     object(
         record_kind="enriched_poly",
         poly=poly,
-        verts=poly_verts(poly),
-        faces=poly_faces(poly),
+        verts=poly.verts,
+        faces=poly.faces,
         faces_oriented=faces_oriented,
-        e_over_ir=poly_e_over_ir(poly),
+        e_over_ir=poly.e_over_ir,
         edges=edges,
         edge_faces=edge_faces,
         face_edges=face_edges,
@@ -301,8 +301,8 @@ function _ps_enriched_poly_with_crossings(
 //   normal_eps = degeneracy tolerance for placement-frame normals
 function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
         faces_oriented = ps_orient_all_faces_outward(verts, faces),
         edges = _ps_edges_from_faces(faces),
         edge_faces = ps_edge_faces_table(faces_oriented, edges),

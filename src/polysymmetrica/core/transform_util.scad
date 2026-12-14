@@ -46,9 +46,9 @@ function ps_finalize_poly(
         // Preserve the operator's e_over_ir descriptor to avoid re-scaling
         // regressions when transformed meshes carry large coordinates.
         poly_make(
-            poly_verts(cleaned),
-            poly_faces(cleaned),
-            poly_e_over_ir(poly)
+            cleaned.verts,
+            cleaned.faces,
+            poly.e_over_ir
         )
         : poly;
 
@@ -124,12 +124,12 @@ function _ps_transform_context_poly(context) = context["poly0"];
 function _ps_poly_base(poly, context=undef) =
     is_undef(context)
         ? let(
-            verts0 = poly_verts(poly),
-            faces0 = ps_orient_all_faces_outward(verts0, poly_faces(poly)),
+            verts0 = poly.verts,
+            faces0 = ps_orient_all_faces_outward(verts0, poly.faces),
             edges = _ps_edges_from_faces(faces0),
             edge_faces = ps_edge_faces_table(faces0, edges),
             face_n = [ for (f = faces0) ps_face_frame_normal(verts0, f) ],
-            poly0 = poly_make(verts0, faces0, poly_e_over_ir(poly))
+            poly0 = poly_make(verts0, faces0, poly.e_over_ir)
         )
         [verts0, faces0, edges, edge_faces, face_n, poly0]
         : [

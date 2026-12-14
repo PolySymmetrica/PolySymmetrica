@@ -87,8 +87,8 @@ function solve_truncate_corner_t(verts, face, k) =
 //   fallback = fallback value for non-uniform inputs
 function solve_truncate_default_t(poly, tol = 1e-3, fallback = 0.2) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
 
         ts = [
             for (f = faces)
@@ -140,8 +140,8 @@ function _ps_cantitruncate_edge_ids_of_pair(faces0, edges, edge_faces, n0, n1) =
 //   c_edge_by_pair = optional edge-family cantellation map
 function ps_cantitruncate_profile_rows(poly, c_by_size, default_c=0, c_edge_by_pair=undef) =
     let(
-        verts = poly_verts(poly),
-        faces0 = ps_orient_all_faces_outward(verts, poly_faces(poly)),
+        verts = poly.verts,
+        faces0 = ps_orient_all_faces_outward(verts, poly.faces),
         edges = _ps_edges_from_faces(faces0),
         edge_faces = ps_edge_faces_table(faces0, edges),
         face_sizes = _ps_unique_ints([for (f = faces0) len(f)]),
@@ -180,9 +180,9 @@ function ps_cantitruncate_profile_rows(poly, c_by_size, default_c=0, c_edge_by_p
 //   edge_idx = optional reference edge index
 function solve_cantitruncate_dominant(poly, dominant_size, edge_idx=undef) =
     let(
-        verts = poly_verts(poly),
-        faces0 = ps_orient_all_faces_outward(verts, poly_faces(poly)),
-        poly0 = poly_make(verts, faces0, poly_e_over_ir(poly)),
+        verts = poly.verts,
+        faces0 = ps_orient_all_faces_outward(verts, poly.faces),
+        poly0 = poly_make(verts, faces0, poly.e_over_ir),
         edges = _ps_edges_from_faces(faces0),
         face_sizes = [for (f = faces0) len(f)],
         size_set = _ps_unique_ints(face_sizes),
@@ -260,8 +260,8 @@ function solve_cantitruncate_dominant_edges_profile_rows(poly, dominant_size, ed
 //   edge_idx = optional reference edge index
 function solve_cantitruncate_trig(poly, face_idx=0, edge_idx=undef) =
     let(
-        verts = poly_verts(poly),
-        faces = ps_orient_all_faces_outward(verts, poly_faces(poly)),
+        verts = poly.verts,
+        faces = ps_orient_all_faces_outward(verts, poly.faces),
         f = faces[face_idx],
         n = len(f),
         v0 = f[0],

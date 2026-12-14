@@ -74,8 +74,8 @@ function _ps_override_warn_unsupported(rows, op_name, allowed_specs) =
 // True if poly has a single face size and single edge length (within eps).
 function _ps_is_regular_base(poly, eps=1e-6) =
     let(
-        verts = poly_verts(poly),
-        faces0 = ps_orient_all_faces_outward(verts, poly_faces(poly)),
+        verts = poly.verts,
+        faces0 = ps_orient_all_faces_outward(verts, poly.faces),
         edges = _ps_edges_from_faces(faces0),
         face_sizes = [for (f = faces0) len(f)],
         edge_lens = [for (e = edges) norm(verts[e[1]] - verts[e[0]])]
@@ -251,7 +251,7 @@ function _ps_truncate_cap_modes_ok(cap_modes) =
 
 function _ps_truncate_vertex_cap_data(poly0, vi, edges, edge_faces, t_by_vert, cap_mode_by_vert, eps, edge_intrinsic_distance=1, parent_center=undef, polar_planes_by_vert=undef, reciprocation=undef, context=undef) =
     let(
-        verts = poly_verts(poly0),
+        verts = poly0.verts,
         fig = ps_vertex_figure(poly0, vi, edges, edge_faces, _ps_transform_context_enriched(context)),
         neighbors_idx = ps_vertex_figure_neighbors_idx(fig),
         neighbor_pts = [for (ni = neighbors_idx) verts[ni]],
@@ -831,7 +831,7 @@ function _ps_cantellate_df_map(poly, df_max=undef, steps=16, family_edge_idx=0, 
         edges = _ps_transform_context_edges(context_eff),
         e0 = edges[0],
         edge_len = norm(verts[e0[1]] - verts[e0[0]]),
-        ir = edge_len / poly_e_over_ir(poly),
+        ir = edge_len / poly.e_over_ir,
         df_max_eff = is_undef(df_max) ? (2 * ir) : df_max,
         df_mid = solve_cantellate_square_df(poly, 0, df_max_eff, steps, family_edge_idx, context=context_eff)
     )
@@ -1075,9 +1075,9 @@ function solve_cantellate_square_df(poly, df_min, df_max, steps=40, family_edge_
             for (df = df_vals)
                 let(
                     q = _ps_poly_cantellate(poly, df=df, context=context_eff),
-                    faces_q = poly_faces(q),
+                    faces_q = q.faces,
                     face_count = len(faces0),
-                    errs = [for (ei = family_edges) _ps_face_edge_spread(poly_verts(q), faces_q[face_count + ei])],
+                    errs = [for (ei = family_edges) _ps_face_edge_spread(q.verts, faces_q[face_count + ei])],
                     ok = len([for (e = errs) if (!is_undef(e)) 1]) == len(errs)
                 )
                 if (ok) [df, ps_sum(errs)]
@@ -1830,8 +1830,8 @@ function poly_snub(
             len_eps,
             "global"
         ),
-        verts = poly_verts(q),
-        faces_q = poly_faces(q),
+        verts = q.verts,
+        faces_q = q.faces,
         face_cycle_indices = [
             for (i = [0:1:len(face_cycles)-1])
                 if (cycle_keep[i]) i
@@ -1867,7 +1867,7 @@ function poly_snub(
             : 0
     )
     let(
-        p_snub = poly_make(verts, faces_oriented, poly_e_over_ir(q))
+        p_snub = poly_make(verts, faces_oriented, q.e_over_ir)
     )
     ps_finalize_poly(p_snub, cleanup, cleanup_eps);
 

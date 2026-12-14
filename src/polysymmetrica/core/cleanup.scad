@@ -113,8 +113,8 @@ function poly_cleanup(
     return_report=false
 ) =
     let(
-        verts0 = poly_verts(poly),
-        faces0 = poly_faces(poly),
+        verts0 = poly.verts,
+        faces0 = poly.faces,
 
         faces1 = _ps_faces_clean_cycles(faces0),
 

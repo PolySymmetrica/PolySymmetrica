@@ -81,8 +81,8 @@ function _ps_reciprocation_edge_line_distance(center, edge_a, edge_b, eps) =
 //   eps = relative equality tolerance for edge distances
 function ps_reciprocation_sphere_auto(poly, eps=1e-8) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
         edges = _ps_edges_from_faces(faces),
         _edges_ok = assert(len(edges) > 0, "reciprocation sphere requires at least one edge"),
         center = _ps_poly_mid_center(verts, faces),

@@ -150,7 +150,7 @@ function _ps_boundary_loops_from_edges(edges, acc=[]) =
 //   poly = source open-mesh poly descriptor
 function poly_boundary_loops(poly) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         edges = _ps_boundary_edges_directed(faces),
         loops = _ps_boundary_loops_from_edges(edges)
     )
@@ -169,11 +169,11 @@ function poly_boundary_loops(poly) =
 //   cleanup_eps = cleanup tolerance
 function poly_cap_loops(poly, loops=undef, cleanup=true, cleanup_eps=1e-8) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
         loops_eff = is_undef(loops) ? poly_boundary_loops(poly) : loops,
         faces_new = concat(faces, loops_eff),
-        p0 = _ps_poly_object(verts, faces_new, poly_e_over_ir(poly))
+        p0 = _ps_poly_object(verts, faces_new, poly.e_over_ir)
     )
     cleanup
         ? poly_cleanup(
@@ -205,11 +205,11 @@ function poly_delete_faces(poly, fids, cap=false, cleanup=true, cleanup_eps=1e-8
         fids_non_int = [for (fi = fids_raw) if (abs(fi - round(fi)) > 1e-9) fi],
         _0 = assert(len(fids_non_int) == 0, "delete_faces: face indices must be integers"),
         fids_int = [for (fi = fids_raw) round(fi)],
-        faces0 = poly_faces(poly),
+        faces0 = poly.faces,
         bad = [for (fi = fids_int) if (fi < 0 || fi >= len(faces0)) fi],
         _1 = assert(len(bad) == 0, "delete_faces: face index out of range"),
         faces1 = _ps_face_drop_by_idx_list(faces0, fids_int),
-        p1 = _ps_poly_object(poly_verts(poly), faces1, poly_e_over_ir(poly))
+        p1 = _ps_poly_object(poly.verts, faces1, poly.e_over_ir)
     )
     cap
         ? poly_cap_loops(p1, cleanup=cleanup, cleanup_eps=cleanup_eps)
@@ -306,9 +306,9 @@ function _ps_clip_face_to_halfspace(face_pts, plane_pt, plane_n, keep="above", e
 
 function _ps_poly_uniform_scale(poly, s) =
     _ps_poly_object(
-        [for (v = poly_verts(poly)) v * s],
-        poly_faces(poly),
-        poly_e_over_ir(poly)
+        [for (v = poly.verts) v * s],
+        poly.faces,
+        poly.e_over_ir
     );
 
 function _ps_poly_from_face_points_preserve_scale(faces_pts_all, e_over_ir, eps=1e-8) =
@@ -353,15 +353,15 @@ function poly_slice(
         _1 = assert(keep == "above" || keep == "below", "slice: keep must be 'above' or 'below'"),
         n_hat = v_norm(plane_n),
         _2 = assert(norm(n_hat) > 0, "slice: plane normal must be non-zero"),
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
         clipped_faces = [
             for (f = faces)
                 let(face_pts = [for (vi = f) verts[vi]])
                 _ps_clip_face_to_halfspace(face_pts, plane_pt, n_hat, keep, cleanup_eps)
         ],
         keep_faces = [for (fp = clipped_faces) if (len(fp) >= 3) fp],
-        p_open = _ps_poly_from_face_points_preserve_scale(keep_faces, poly_e_over_ir(poly), cleanup_eps),
+        p_open = _ps_poly_from_face_points_preserve_scale(keep_faces, poly.e_over_ir, cleanup_eps),
         p_norm = cleanup
             ? poly_cleanup(
                 p_open,
@@ -483,7 +483,7 @@ function poly_cupola(n=3, edge=1, height=undef, height_scale=1) =
 
 function _ps_first_face_of_arity(poly, arity, who) =
     let(
-        faces = poly_faces(poly),
+        faces = poly.faces,
         idxs = [for (i = [0:1:len(faces)-1]) if (len(faces[i]) == arity) i],
         _0 = assert(len(idxs) > 0, str(who, ": no face of arity ", arity, " found"))
     )
@@ -491,8 +491,8 @@ function _ps_first_face_of_arity(poly, arity, who) =
 
 function _ps_face_mean_edge_len(poly, fi, who) =
     let(
-        verts = poly_verts(poly),
-        faces = poly_faces(poly),
+        verts = poly.verts,
+        faces = poly.faces,
         _0 = assert(fi >= 0 && fi < len(faces), str(who, ": face index out of range")),
         face = faces[fi],
         _1 = assert(len(face) >= 3, str(who, ": selected face arity must be >= 3"))
@@ -512,8 +512,8 @@ function poly_rotunda(edge=1) =
         _0 = assert(edge > 0, "poly_rotunda: edge must be > 0"),
         base = icosidodecahedron(),
         fi = _ps_first_face_of_arity(base, 5, "poly_rotunda"),
-        face = poly_faces(base)[fi],
-        n = ps_face_frame_normal(poly_verts(base), face),
+        face = base.faces[fi],
+        n = ps_face_frame_normal(base.verts, face),
         half = poly_slice(base, [0,0,0], n, keep="above", cap=true, cleanup=true),
         p = (abs(edge - 1) < 1e-12) ? half : _ps_poly_uniform_scale(half, edge)
     )
@@ -548,7 +548,7 @@ function poly_elongate(
     let(
         f0 = is_list(f) ? f[0] : f,
         edge = _ps_face_mean_edge_len(poly, f0, "poly_elongate"),
-        n = len(poly_faces(poly)[f0]),
+        n = len(poly.faces[f0]),
         belt = poly_prism(n, edge=edge, height=height, height_scale=height_scale)
     )
     poly_attach(
@@ -594,7 +594,7 @@ function poly_gyroelongate(
     let(
         f0 = is_list(f) ? f[0] : f,
         edge = _ps_face_mean_edge_len(poly, f0, "poly_gyroelongate"),
-        n = len(poly_faces(poly)[f0]),
+        n = len(poly.faces[f0]),
         belt = poly_antiprism(n, edge=edge, angle=angle, height=height, height_scale=height_scale)
     )
     poly_attach(
@@ -643,8 +643,8 @@ function poly_attach(
         _2 = assert(scale_mode == "fit_edge" || scale_mode == "none", "attach: scale_mode must be 'fit_edge' or 'none'"),
         _2b = assert(is_bool(mirror), "attach: mirror must be boolean"),
 
-        v1 = poly_verts(p1),
-        f1_all = ps_orient_all_faces_outward(v1, poly_faces(p1)),
+        v1 = p1.verts,
+        f1_all = ps_orient_all_faces_outward(v1, p1.faces),
         f1_raw = is_list(f1) ? f1 : [f1],
         _3 = assert(len(f1_raw) > 0, "attach: f1 list must not be empty"),
         f1_non_int = [for (fi = f1_raw) if (abs(fi - round(fi)) > 1e-9) fi],
@@ -654,8 +654,8 @@ function poly_attach(
         f1_bad = [for (fi = f1_idx) if (fi < 0 || fi >= len(f1_all)) fi],
         _6 = assert(len(f1_bad) == 0, "attach: f1 index out of range"),
 
-        v2_raw = poly_verts(p2),
-        f2_all = ps_orient_all_faces_outward(v2_raw, poly_faces(p2)),
+        v2_raw = p2.verts,
+        f2_all = ps_orient_all_faces_outward(v2_raw, p2.faces),
         _7 = assert(f2 >= 0 && f2 < len(f2_all), "attach: f2 out of range"),
         face2_base = f2_all[f2],
         face2 = _ps_rotate_cycle(face2_base, rotate_step),
@@ -699,7 +699,7 @@ function poly_attach(
 
         verts_join = concat(v1, verts_add),
         faces_join = concat(faces1_keep, faces2_all),
-        p_join = _ps_poly_object(verts_join, faces_join, poly_e_over_ir(p1)),
+        p_join = _ps_poly_object(verts_join, faces_join, p1.e_over_ir),
 
         p_clean = poly_cleanup(
             p_join,
