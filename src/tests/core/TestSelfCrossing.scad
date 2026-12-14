@@ -266,6 +266,31 @@ module test_ps_face_geom_cut_entries__7_3_15_triangle_records_foreign_cutters() 
     );
 }
 
+module test_ps_face_geom_cut_entries__7_3_prism_merges_foreign_quad_fragments() {
+    p = poly_prism(7, 3);
+    place_on_faces(p) {
+        if ($ps_face_idx == 2) {
+            enriched = ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context);
+            cuts = ps_face_geom_cut_entries(
+                $ps_face_pts2d,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                EPS,
+                true,
+                enriched
+            );
+
+            assert_int_eq(len(cuts), 4, "7/3 prism side should have one cut per foreign quad");
+            assert_list_eq(
+                [for (c = cuts) c[1]],
+                [4, 5, 6, 7],
+                "7/3 prism side foreign cutters should not be split by triangulation"
+            );
+        }
+    }
+}
+
 module test_ps_face_foreign_intrusion_records__7_3_15_triangle_wraps_exact_face_cuts() {
     site = _test_face_site(_test_punch_poly(), TRI_FACE_IDX);
     records = ps_face_foreign_intrusion_records(
@@ -1379,7 +1404,12 @@ module test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context(
                 true
             );
 
-            assert_int_eq(len(sites), 4, "10/4 side face replay count");
+            assert_int_eq(len(sites), 2, "10/4 side face replay count");
+            assert_list_eq(
+                [for (site = sites) ps_replay_site_foreign_idx(site)],
+                [6, 7],
+                "10/4 side face should replay each same-component foreign face once"
+            );
             for (site = sites) {
                 foreign_idx = ps_replay_site_foreign_idx(site);
                 replay_face_site = ps_replay_site_face_site(site);
@@ -1611,6 +1641,7 @@ module run_TestSelfCrossing() {
     test_ps_face_boundary_span_sites__classifies_full_and_partial_source_spans();
     test_ps_face_filled_boundary_source_edges__7_3_15_star_groups_surviving_spans();
     test_ps_face_geom_cut_entries__7_3_15_triangle_records_foreign_cutters();
+    test_ps_face_geom_cut_entries__7_3_prism_merges_foreign_quad_fragments();
     test_ps_face_foreign_intrusion_records__7_3_15_triangle_wraps_exact_face_cuts();
     test_ps_intrusion_describe_str__summary();
     test_ps_face_foreign_intrusion_records__preserves_coincident_foreign_face_provenance();

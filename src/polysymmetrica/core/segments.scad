@@ -1455,6 +1455,63 @@ function _ps_seg_cut_entries_dedupe(entries, eps=1e-8, i=0, acc=[]) =
     )
     _ps_seg_cut_entries_dedupe(entries, eps, i + 1, acc2);
 
+function _ps_seg_collinear_touching(s0, s1, eps=1e-8) =
+    let(
+        a = s0[0],
+        b = s0[1],
+        d = b - a,
+        len_d = norm(d),
+        tol = eps * max([1, len_d]),
+        cross0 = abs(_ps_seg_cross2(d, s1[0] - a)),
+        cross1 = abs(_ps_seg_cross2(d, s1[1] - a)),
+        t0 = len_d <= eps ? 0 : v_dot(s1[0] - a, d) / (len_d * len_d),
+        t1 = len_d <= eps ? 0 : v_dot(s1[1] - a, d) / (len_d * len_d),
+        s0_min = 0,
+        s0_max = 1,
+        s1_min = min(t0, t1),
+        s1_max = max(t0, t1),
+        touches = abs(s1_min - s0_max) <= eps || abs(s1_max - s0_min) <= eps
+    )
+    len_d > eps
+        && cross0 <= tol
+        && cross1 <= tol
+        && touches;
+
+function _ps_seg_merge_collinear(s0, s1, eps=1e-8) =
+    _ps_seg_collinear_touching(s0, s1, eps)
+        ? _ps_seg_farthest_pair(concat(s0, s1))
+        : undef;
+
+function _ps_seg_merge_entry_into_acc(entry, acc, eps=1e-8, target_component=undef, component_ids=undef, i=0) =
+    (i >= len(acc))
+        ? concat(acc, [entry])
+        : let(
+            current = acc[i],
+            same_component = is_undef(component_ids)
+                || component_ids[entry[1]] == target_component,
+            merged = same_component && current[1] == entry[1]
+                ? _ps_seg_merge_collinear(current[0], entry[0], eps)
+                : undef
+        )
+        !is_undef(merged)
+            ? [
+                for (j = [0:1:len(acc)-1])
+                    j == i ? [merged, current[1], current[2]] : acc[j]
+            ]
+            : _ps_seg_merge_entry_into_acc(entry, acc, eps, target_component, component_ids, i + 1);
+
+function _ps_seg_merge_collinear_entries(entries, eps=1e-8, target_component=undef, component_ids=undef, i=0, acc=[]) =
+    (i >= len(entries))
+        ? acc
+        : _ps_seg_merge_collinear_entries(
+            entries,
+            eps,
+            target_component,
+            component_ids,
+            i + 1,
+            _ps_seg_merge_entry_into_acc(entries[i], acc, eps, target_component, component_ids)
+        );
+
 // Derive the uniform placement scale from the longest corresponding source
 // face edge.  The first edge may be a tiny or collinear edge, so it must not
 // determine whether scale can be recovered.
@@ -1518,7 +1575,15 @@ function _ps_enriched_poly_crossing_events(enriched, target_face_idxs=undef, eps
                             [v_dot(d, ex), v_dot(d, ey), v_dot(d, ez)]
                 ],
                 face_pts2d = [for (vi = f) [verts_local[vi][0], verts_local[vi][1]]],
-                entries = ps_face_geom_cut_entries(face_pts2d, fi, faces, verts_local, eps, false)
+                entries = _ps_face_geom_cut_entries_from_geometry(
+                    face_pts2d,
+                    fi,
+                    faces,
+                    verts_local,
+                    eps,
+                    false,
+                    component_ids
+                )
             )
             for (entry = entries)
                 object(
@@ -1655,7 +1720,7 @@ function _ps_face_geom_cut_entries_from_enriched(
 //   poly_verts_local = full poly in current face-local coordinates
 //   eps = tolerance
 //   filter_parent = drop cuts that coincide with parent edges
-function _ps_face_geom_cut_entries_from_geometry(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true) =
+function _ps_face_geom_cut_entries_from_geometry(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true, topology_component_ids=undef) =
     (is_undef(face_pts2d) || is_undef(poly_faces_idx) || is_undef(poly_verts_local)) ? [] :
     let(
         raw = [
@@ -1673,7 +1738,13 @@ function _ps_face_geom_cut_entries_from_geometry(face_pts2d, face_idx, poly_face
                         if (!is_undef(seg) && norm([seg[1][0]-seg[0][0], seg[1][1]-seg[0][1]]) > eps)
                             [seg, fj, dihed]
         ],
-        uniq = _ps_seg_cut_entries_dedupe(raw, eps),
+        // A planar foreign quad is triangulated for general face handling,
+        // but its two triangle-plane fragments are one source-face crossing.
+        // Merge only collinear, touching fragments from the same source face;
+        // distinct cuts and cuts from distinct faces remain separate.
+        target_component = is_undef(topology_component_ids) ? undef : topology_component_ids[face_idx],
+        merged = _ps_seg_merge_collinear_entries(raw, eps, target_component, topology_component_ids),
+        uniq = _ps_seg_cut_entries_dedupe(merged, eps),
         out = [
             for (e = uniq)
                 if (!(filter_parent && _ps_seg_is_parent_edge(e[0], face_pts2d, eps)))
