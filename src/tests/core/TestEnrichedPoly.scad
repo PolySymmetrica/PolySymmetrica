@@ -9,6 +9,7 @@ use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
 use <../../polysymmetrica/core/segments.scad>
+use <../../polysymmetrica/core/transform_util.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 use <../testing_util.scad>
 
@@ -67,19 +68,34 @@ module test_enriched_poly_intrinsic_fixture__self_crossing() {
 module test_enriched_poly_intrinsic_fixture__compound_6_2() {
     source = poly_prism(6, p = 2);
     enriched = _ps_enriched_poly(source);
-    ids = _ps_enriched_poly_face_component_ids(enriched);
+    topology_ids = _ps_enriched_poly_face_topology_component_ids(enriched);
 
     assert(len(_ps_enriched_poly_edges(enriched)) == 18, "6/2 compound edge count");
     assert(len(_ps_enriched_poly_topology_components(enriched)) == 2, "6/2 topology component count");
     assert(
-        len(search(0, _ps_enriched_poly_face_topology_component_ids(enriched))) > 0
-            && len(search(1, _ps_enriched_poly_face_topology_component_ids(enriched))) > 0,
+        len(search(0, topology_ids)) > 0 && len(search(1, topology_ids)) > 0,
         "6/2 topology components remain separate"
     );
-    assert(len(search(0, ids)) > 0 && len(search(1, ids)) > 0, "6/2 source components retained");
+    assert(is_undef(_ps_enriched_poly_face_component_ids(enriched)), "6/2 has no persistent component history");
     assert(
-        len([for (fact = _ps_enriched_poly_face_geometry(enriched)) fact["component_id"]]) == len(ids),
+        len([for (fact = _ps_enriched_poly_face_geometry(enriched)) fact["topology_component_id"]]) == len(topology_ids),
         "6/2 face component facts"
+    );
+}
+
+module test_enriched_poly_transform_context__drops_component_history() {
+    source0 = poly_prism(6, p = 2);
+    source = poly_make(
+        poly_verts(source0),
+        poly_faces(source0),
+        poly_e_over_ir(source0),
+        [for (fi = [0:1:len(poly_faces(source0))-1]) 99]
+    );
+    context = _ps_transform_context(source);
+
+    assert(
+        is_undef(poly_face_component_ids(_ps_transform_context_poly(context))),
+        "transform context does not propagate component history into poly0"
     );
 }
 
@@ -271,6 +287,7 @@ module test_enriched_poly_record_named_fact_fields() {
 module run_TestEnrichedPoly() {
     test_enriched_poly_record_schema();
     test_enriched_poly_record_named_fact_fields();
+    test_enriched_poly_transform_context__drops_component_history();
     test_enriched_poly_intrinsic_fixture__self_crossing();
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();

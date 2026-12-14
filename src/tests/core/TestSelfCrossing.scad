@@ -1205,9 +1205,9 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
         "6/2 prism cap cycles should remain separate source components"
     );
     assert_list_eq(
-        poly_face_component_ids(p),
+        _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(p)),
         [0, 1, 0, 1, 0, 0, 0, 1, 1, 1],
-        "6/2 prism face component ids"
+        "6/2 derived topology component ids"
     );
 
     place_on_faces(p) {
@@ -1370,7 +1370,7 @@ module test_ps_face_seam_segment_sites__6_2_side_exposes_component_crossings() {
 
 module test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context() {
     p = poly_prism(10, p = 4);
-    expected_component_ids = poly_face_component_ids(p);
+    expected_component_ids = _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(p));
 
     place_on_faces(p) {
         if ($ps_face_idx == 4) {
