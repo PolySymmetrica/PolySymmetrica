@@ -1549,23 +1549,29 @@ function _ps_enriched_poly_with_face_crossings(enriched, face_idx, eps=1e-8, sca
     let(
         scope = is_undef(enriched) ? undef : _ps_enriched_poly_crossing_face_idxs(enriched),
         source_eps = _ps_face_geom_intrinsic_eps(eps, scale),
+        source_frame_eps = _ps_face_geom_intrinsic_eps(1e-12, scale),
         cached_eps = is_undef(enriched) ? undef : _ps_enriched_poly_crossing_eps(enriched),
+        cached_frame_eps = is_undef(enriched) ? undef : _ps_enriched_poly_crossing_frame_eps(enriched),
         eps_match = !is_undef(cached_eps)
             && abs(cached_eps - source_eps) <= 1e-15 * max([1, abs(cached_eps), abs(source_eps)]),
+        frame_eps_match = !is_undef(cached_frame_eps)
+            && abs(cached_frame_eps - source_frame_eps) <= 1e-15 * max([1, abs(cached_frame_eps), abs(source_frame_eps)]),
         needs_events = is_undef(enriched)
             ? false
             : is_undef(_ps_enriched_poly_crossings(enriched))
                 || (!is_undef(scope) && !_ps_list_contains(scope, face_idx))
                 || !eps_match
+                || !frame_eps_match
     )
     is_undef(enriched)
         ? undef
         : needs_events
         ? _ps_enriched_poly_with_crossings(
             enriched,
-            _ps_enriched_poly_crossing_events(enriched, [face_idx], source_eps),
+            _ps_enriched_poly_crossing_events(enriched, [face_idx], source_eps, source_frame_eps),
             [face_idx],
-            source_eps
+            source_eps,
+            source_frame_eps
         )
         : enriched;
 
@@ -1600,15 +1606,20 @@ function _ps_face_geom_cut_entries_from_enriched(
         local_face = poly_faces_idx[face_idx],
         scale = _ps_face_geom_placement_scale(source_verts, source_face, poly_verts_local, local_face),
         source_eps = _ps_face_geom_intrinsic_eps(eps, scale),
+        source_frame_eps = _ps_face_geom_intrinsic_eps(1e-12, scale),
         crossing_face_idxs = _ps_enriched_poly_crossing_face_idxs(enriched),
         cached_eps = _ps_enriched_poly_crossing_eps(enriched),
+        cached_frame_eps = _ps_enriched_poly_crossing_frame_eps(enriched),
         eps_match = !is_undef(cached_eps)
             && abs(cached_eps - source_eps) <= 1e-15 * max([1, abs(cached_eps), abs(source_eps)]),
+        frame_eps_match = !is_undef(cached_frame_eps)
+            && abs(cached_frame_eps - source_frame_eps) <= 1e-15 * max([1, abs(cached_frame_eps), abs(source_frame_eps)]),
         has_events = !is_undef(_ps_enriched_poly_crossings(enriched))
             && (is_undef(crossing_face_idxs) || _ps_list_contains(crossing_face_idxs, face_idx))
-            && eps_match,
+            && eps_match
+            && frame_eps_match,
         events = !has_events
-            ? _ps_enriched_poly_crossing_events(enriched, [face_idx], source_eps)
+            ? _ps_enriched_poly_crossing_events(enriched, [face_idx], source_eps, source_frame_eps)
             : _ps_enriched_poly_crossings(enriched),
         raw = [
             for (event = events)

@@ -125,6 +125,27 @@ module test_enriched_poly_crossing_fixture__small_collinear_face() {
     assert(len(events) > 0, "small collinear face retains foreign crossing events");
 }
 
+module test_enriched_poly_crossing_fixture__scaled_frame_tolerance() {
+    s = 1e-7;
+    verts = [
+        [0, 0, 0], [s, 0, 0], [2 * s, 0, 0], [2 * s, 0, s], [0, 0, s],
+        [0.5 * s, -s, 0.25 * s], [1.5 * s, s, 0.25 * s], [s, -s, 0.75 * s]
+    ];
+    faces = [[0, 1, 2, 3, 4], [5, 6, 7]];
+    source = _ps_poly_object(verts, faces, 1);
+    enriched = _ps_enriched_poly(source);
+    scaled = _ps_enriched_poly_with_face_crossings(enriched, 0, 1e-8, 100);
+
+    assert(
+        abs(_ps_enriched_poly_crossing_frame_eps(scaled) - 1e-14) < 1e-16,
+        "cached crossing frame tolerance follows placement scale"
+    );
+    assert(
+        len(_ps_enriched_poly_crossings(scaled)) > 0,
+        "scaled placement frame retains crossings from an intrinsically tiny face"
+    );
+}
+
 module test_enriched_poly_placement_scale__ignores_tiny_first_edge() {
     source_verts = [
         [0, 0, 0], [1e-9, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]
@@ -212,6 +233,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__retrograde();
     test_enriched_poly_crossing_fixture__compound_6_2();
     test_enriched_poly_crossing_fixture__small_collinear_face();
+    test_enriched_poly_crossing_fixture__scaled_frame_tolerance();
     test_enriched_poly_placement_scale__ignores_tiny_first_edge();
     test_enriched_poly_crossing_fixture__placement_tolerance();
 }
