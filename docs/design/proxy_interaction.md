@@ -160,6 +160,11 @@ as inspection/tooling, not as the exact punch-through cell model.
 
 ## Printable Face Plates
 
+The frame-and-faces printing example uses `face_plate_with_proxies(...)` for
+both plates and socket cutters. It clears hidden cut cells with seam-clearance
+shells and replays the actual face, support and edge cutters. A grouped hull
+can extend well into the printable region, as on the sides of the `{7/3}` prism.
+
 For exact caller-supplied proxy subtraction, keep the proxy bodies explicit:
 
 ```scad

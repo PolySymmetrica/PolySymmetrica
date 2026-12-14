@@ -9,6 +9,7 @@ use <../../../polysymmetrica/core/face_regions.scad>
 use <../../../polysymmetrica/core/loop_shells.scad>
 use <../../../polysymmetrica/core/placement.scad>
 use <../../../polysymmetrica/core/segments.scad>
+use <edge_seg.scad>
 
 // Minimum face radius before adding the pillow (mm).
 FACE_PLATE_PILLOW_MIN_RAD = 5;
@@ -302,6 +303,53 @@ module face_plate(face_thk,
                     }
                 }
             }
+}
+
+// Module: face_plate_with_proxies()
+// Usage:
+//   face_plate_with_proxies(face_thk, base_z, boundary_inset, edge_t, seam_support_t,
+//       seam_top_z, seam_extend, seam_clearance, clear_height, max_project);
+// Description:
+//   Build a printable face plate or its socket cutter in a `place_on_faces` context.
+//   Clears hidden seam cells and subtracts replayed face, support and edge geometry.
+// Arguments:
+//   face_thk = structural plate thickness
+//   base_z = structural plate base plane
+//   boundary_inset = inset from the projected source boundary
+//   edge_t = frame edge diameter
+//   seam_support_t = seam support diameter
+//   seam_top_z = seam support top plane
+//   seam_extend = extension at each end of a seam support
+//   seam_clearance = extra outward offset for hidden seam cells
+//   clear_height = socket clearance height, or zero for a printable plate
+//   max_project = cap on boundary projection distance
+module face_plate_with_proxies(
+    face_thk, base_z, boundary_inset, edge_t, seam_support_t,
+    seam_top_z = 1, seam_extend = -2.2, seam_clearance = 0,
+    clear_height = 0, max_project = 10
+) {
+    module plate(clear = 0) {
+        difference() {
+            face_plate(face_thk = face_thk, base_z = base_z, boundary_inset = boundary_inset,
+                clear_space = clear > 0, clear_height = clear, max_project = max_project);
+            ps_face_seam_clearance_volume(base_z - 0.5, base_z + face_thk + 0.5, clearance = seam_clearance, eps = 1e-4);
+        }
+    }
+
+    difference() {
+        plate(clear_height);
+
+        place_on_face_foreign_proxy_sites() {
+            union() {
+                plate();
+                // The target's own shared seam must not cut its plate during replay.
+                support_faces = [for (i = [0:len($ps_poly_faces_idx) - 1]) if (i != $ps_proxy_target_face_idx) i];
+                face_seam_supports(support_t = seam_support_t, top_z = seam_top_z, extend = seam_extend,
+                    include_boundary = false, foreign_indices = support_faces);
+            }
+            edge_seg($ps_edge_pts_local, $ps_poly_center_local, edge_t = edge_t, fin_t = 0);
+        }
+    }
 }
 
 // Module: face_mounting_plate()

@@ -914,9 +914,35 @@ module test_ps_face_seam_clearance_shells__stress_cases_emit_simple_caps() {
             assert_int_eq(len(shells), 5, "7/3+15 triangle clearance shell count");
             for (shell = shells) {
                 assert(_test_shell_caps_are_simple(shell, EPS), "7/3+15 clearance shell caps should be simple");
-                assert(_test_shell_caps_differ(shell, EPS), "7/3+15 clearance shell should angle between caps");
             }
+            assert(len([for (shell = shells) if (_test_shell_caps_differ(shell, EPS)) 1]) > 0,
+                "7/3+15 clearance should still bevel exposed seams");
         }
+    }
+}
+
+function _test_shared_clearance_edges(caps) =
+    [
+        for (i = [0:1:len(caps)-1], j = [i+1:1:len(caps)-1])
+            let(a = caps[i], b = caps[j])
+            for (k = [0:1:len(a)-1], m = [0:1:len(b)-1])
+                if (_ps_seg2_eq([a[k], a[(k + 1) % len(a)]], [b[m], b[(m + 1) % len(b)]], EPS))
+                    [a[k], a[(k + 1) % len(a)]]
+    ];
+
+module test_ps_face_seam_clearance_shells__7_3_prism_keeps_hidden_cells_joined() {
+    place_on_faces(poly_prism(7, 3), inter_radius = 15, indices = 2) {
+        shells = ps_face_seam_clearance_shells($ps_face_local_context, -0.8, 1.4, eps = EPS);
+        assert_int_eq(len(shells), 3, "7/3 prism side hidden cell count");
+
+        bottom = _test_shared_clearance_edges([for (shell = shells) ps_loop_shell_bottom_loop2d(shell)]);
+        top = _test_shared_clearance_edges([for (shell = shells) ps_loop_shell_top_loop2d(shell)]);
+        assert_int_eq(len(bottom), 2, "hidden shell joins must stay closed below the face");
+        assert_int_eq(len(top), 2, "hidden shells should share their joins above the face");
+        for (edge = bottom)
+            assert(len([for (e = top) if (_ps_seg2_eq(e, edge, EPS)) 1]) == 1, "each interior join must stay vertical");
+        assert_int_eq(len([for (shell = shells) if (_test_shell_caps_differ(shell, EPS)) 1]), 2,
+            "only the shells on exposed seams should have a bevel");
     }
 }
 
@@ -1661,6 +1687,7 @@ module run_TestSelfCrossing() {
     test_ps_face_seam_clearance_loops__5_2_15_triangle_faces_emit_hidden_cut_loops();
     test_ps_face_seam_clearance_loops__7_3_15_triangle_emits_ordered_cut_loops();
     test_ps_face_seam_clearance_shells__stress_cases_emit_simple_caps();
+    test_ps_face_seam_clearance_shells__7_3_prism_keeps_hidden_cells_joined();
     test_ps_face_seam_clearance_shells__default_slope_refs_face_plane();
     test_ps_face_filled_boundary_source_edges__7_3_0_triangle_is_simple_boundary();
     test_place_on_face_filled_boundary_source_edges__7_3_15_star_exposes_context();

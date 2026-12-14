@@ -2003,9 +2003,34 @@ function _ps_scl_offset_lines(loop_pts2d, edge_dihedrals, z=0, clearance=0, max_
             [p, dir, false, i]
     ];
 
-function _ps_scl_shell(loop, z0, z1, clearance=0, max_slope_offset=undef, eps=1e-8) =
+// A cut shared by two hidden cells lies inside the clearance region. Moving
+// their shared wall in opposite directions can leave a thin strip of material.
+function _ps_scl_shell_dihedrals(loops, li, eps) =
     let(
-        edge_dihedrals = ps_seam_clearance_loop_edge_dihedrals(loop),
+        loop = loops[li],
+        pts = ps_seam_clearance_loop_pts2d(loop),
+        dihedrals = ps_seam_clearance_loop_edge_dihedrals(loop)
+    )
+    [
+        for (ei = [0:1:len(pts)-1])
+            let(
+                a = pts[ei],
+                b = pts[(ei + 1) % len(pts)],
+                shared = !is_undef(dihedrals[ei]) && len([
+                    for (lj = [0:1:len(loops)-1])
+                        if (lj != li)
+                            let(other_pts = ps_seam_clearance_loop_pts2d(loops[lj]))
+                            for (ej = [0:1:len(other_pts)-1])
+                                if (norm(b - other_pts[ej]) <= eps
+                                    && norm(a - other_pts[(ej + 1) % len(other_pts)]) <= eps)
+                                    1
+                ]) > 0
+            )
+            shared ? undef : dihedrals[ei]
+    ];
+
+function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offset=undef, eps=1e-8) =
+    let(
         lines0 = _ps_scl_offset_lines(ps_seam_clearance_loop_pts2d(loop), edge_dihedrals, z0, clearance, max_slope_offset, eps),
         lines1 = _ps_scl_offset_lines(ps_seam_clearance_loop_pts2d(loop), edge_dihedrals, z1, clearance, max_slope_offset, eps),
         lineage = [
@@ -2064,8 +2089,11 @@ function ps_face_seam_clearance_shells(
         loops = ps_face_seam_clearance_loops(face_ctx, eps, filter_parent)
     )
     [
-        for (loop = loops)
-            let(shell = _ps_scl_shell(loop, z0, z1, clearance, max_slope_offset, eps))
+        for (li = [0:1:len(loops)-1])
+            let(
+                dihedrals = _ps_scl_shell_dihedrals(loops, li, eps),
+                shell = _ps_scl_shell(loops[li], dihedrals, z0, z1, clearance, max_slope_offset, eps)
+            )
             if (len(ps_loop_shell_points(shell)) >= 6 && len(ps_loop_shell_faces(shell)) >= 4)
                 shell
     ];
