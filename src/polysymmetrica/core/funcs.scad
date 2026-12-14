@@ -1656,6 +1656,19 @@ function _ps_any_perp(n) =
         ? v_norm(v_cross(n, [1, 0, 0]))
         : v_norm(v_cross(n, [0, 1, 0]));
 
+function _ps_face_frame_ex(verts, f, center, ez, eps=1e-12) =
+    let(
+        ex_raw = verts[f[0]] - center,
+        ex_proj = ex_raw - ez * v_dot(ex_raw, ez),
+        fallback_raw = verts[f[1]] - verts[f[0]],
+        fallback_proj = fallback_raw - ez * v_dot(fallback_raw, ez)
+    )
+    norm(ex_proj) > eps
+        ? v_norm(ex_proj)
+        : norm(fallback_proj) > 0
+        ? v_norm(fallback_proj)
+        : _ps_any_perp(ez);
+
 // Function: ps_face_frame()
 // Usage:
 //   result = ps_face_frame(verts, f, eps);
@@ -1674,15 +1687,7 @@ function ps_face_frame(verts, f, eps=1e-12) =
     let(
         center = ps_face_centroid(verts, f),
         ez = ps_face_frame_normal(verts, f, eps),
-        ex_raw = verts[f[0]] - center,
-        ex_proj = ex_raw - ez * v_dot(ex_raw, ez),
-        fallback_raw = verts[f[1]] - verts[f[0]],
-        fallback_proj = fallback_raw - ez * v_dot(fallback_raw, ez),
-        ex = norm(ex_proj) > eps
-            ? v_norm(ex_proj)
-            : norm(fallback_proj) > eps
-            ? v_norm(fallback_proj)
-            : _ps_any_perp(ez),
+        ex = _ps_face_frame_ex(verts, f, center, ez, eps),
         ey = v_cross(ez, ex)
     )
     ps_placement_frame(center, ex, ey, ez);
@@ -1879,18 +1884,10 @@ function poly_face_center(poly, fi, scale) =
 function poly_face_ex(poly, fi, scale) =
     let(f      = poly_faces(poly)[fi],
         vs     = poly_verts(poly),
+        vs_scaled = [for (v = vs) v * scale],
         center = poly_face_center(poly, fi, scale),
-        v0     = vs[f[0]] * scale,
-        ez     = poly_face_ez(poly, fi, scale),
-        ex_raw = v0 - center,
-        // Keep face frame orthonormal even for non-planar faces:
-        // project candidate x-axis into the local face plane.
-        ex_proj = ex_raw - ez * v_dot(ex_raw, ez),
-        ex_fallback_raw = (vs[f[1]] * scale) - (vs[f[0]] * scale),
-        ex_fallback = ex_fallback_raw - ez * v_dot(ex_fallback_raw, ez))
-    (norm(ex_proj) > 1e-12)
-        ? v_norm(ex_proj)
-        : v_norm(ex_fallback);   // local +X points towards face vertex order
+        ez     = ps_face_frame_normal(vs_scaled, f))
+    _ps_face_frame_ex(vs_scaled, f, center, ez);   // local +X points towards face vertex order
 
 
 // Function: poly_face_ey()

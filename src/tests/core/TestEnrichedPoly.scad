@@ -146,6 +146,21 @@ module test_enriched_poly_crossing_fixture__scaled_frame_tolerance() {
     );
 }
 
+module test_enriched_poly_crossing_frame__matches_placement_x_fallback() {
+    verts = [
+        [0, 0, 0], [1e-13, 0, 0], [1, 1, 0], [-1, 1, 0], [-1e-13, -2, 0]
+    ];
+    face = [0, 1, 2, 3, 4];
+    source = _ps_poly_object(verts, [face], 1);
+    cached_frame = ps_face_frame(verts, face, 1e-12);
+    placement_ex = poly_face_ex(source, 0, 1);
+
+    assert(
+        norm(ps_placement_frame_ex(cached_frame) - placement_ex) < 1e-12,
+        "cached crossing frame uses the placement X-axis fallback"
+    );
+}
+
 module test_enriched_poly_placement_scale__ignores_tiny_first_edge() {
     source_verts = [
         [0, 0, 0], [1e-9, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]
@@ -234,6 +249,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_crossing_fixture__compound_6_2();
     test_enriched_poly_crossing_fixture__small_collinear_face();
     test_enriched_poly_crossing_fixture__scaled_frame_tolerance();
+    test_enriched_poly_crossing_frame__matches_placement_x_fallback();
     test_enriched_poly_placement_scale__ignores_tiny_first_edge();
     test_enriched_poly_crossing_fixture__placement_tolerance();
 }
