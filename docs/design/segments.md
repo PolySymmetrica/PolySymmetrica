@@ -698,9 +698,11 @@ face dihedral rather than the raw angle between planes.
 `max_slope_offset` bounds that extra Z-derived offset as a linear face-plane
 distance. When omitted, the dihedral slope is uncapped. Tight hidden-cell loops
 can invert under large Z spans; pass an explicit cap, often near `clearance`, for
-callers that need conservative simple caps. Parent closure edges do not receive
-the slope offset. The slope contribution is anchored at face-local `z = 0`, so
-the sloped cutter passes through the source seam on the current face plane.
+callers that need conservative simple caps. Parent closure edges and edges
+shared by two hidden cells receive no slope offset. The shared walls stay
+flush through the thickness of the face, so the cutters leave no slits
+between hidden cells. The slope contribution on exposed seams is anchored at
+face-local `z = 0`.
 
 ### `place_on_face_seam_clearance_loops(...)`
 

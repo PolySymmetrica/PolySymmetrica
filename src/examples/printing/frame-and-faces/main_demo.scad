@@ -22,7 +22,9 @@ use <edge_seg.scad>
 use <face_plate.scad>
 
 SC = 1;
-IR = 20 * SC;
+//IR = 15 * SC;
+//IR = 10 * SC;
+IR = 7 * SC;
 
 //p = (tetrahedron());
 //p = poly_truncate(dodecahedron());
@@ -31,7 +33,8 @@ IR = 20 * SC;
 //sol = solve_cantitruncate_trig(base);
 //s = poly_cantellate_norm(base, 0.5);
 //p = poly_dual(great_rhombicuboctahedron());
-//p = poly_truncate(poly_dual(poly_truncate(hexahedron())), t=0, profile=[["vert", "id", [0,1,2,3,4,55], ["t",0.5001]]]);
+//p = poly_truncate(poly_dual(poly_truncate(dodecahedron())), t=0, profile=[["vert", "id", [0,1,2,3,4,5], ["t",0.5001]]]);
+//p = poly_truncate(poly_dual(poly_truncate(hexahedron())), t=0, profile=[["vert", "id", [0,1,2,3,4], ["t",0.5001]]]);
 //p = poly_attach(octahedron(), icosahedron(), f1=[0,7]);
 //p = poly_attach(octahedron(), icosahedron(), f1=[0,1,2,3,4,5,6,7]);
 //p = poly_attach(p1, icosahedron(), f1=0);
@@ -42,32 +45,57 @@ IR = 20 * SC;
 //];
 
 //p = poly_cantellate(poly_antiprism(6), profile=AP_CANT_ROWS);
-//p = poly_prism(5);
+//p = poly_prism(7);
 //p = poly_antiprism(5);
 //p = poly_prism(n=5, p=2);
 //p = poly_antiprism(n=5, p=2, angle = 0);
 //p = poly_antiprism(n=5, p=2, angle = 15);
-p = poly_antiprism(n=5, p=3, angle = 0);
+//p = poly_antiprism(n=5, p=3, angle = 0);
 //p = poly_antiprism(n=7, p=3, angle = 0);
 //p = poly_antiprism(n=7, p=3, angle = 15);
 //p = poly_antiprism(n=7, p=4, angle = 0); // (12 min)
+//p = poly_antiprism(n=7, p=2, angle = 180, height=0.8);
+
+
+//p = poly_dual(poly_prism(5, 1)); // r4.2 - SM (IR=10)
+//p = poly_dual(poly_prism(5, 2)); // r3 - SM (IR=10)
+//p = poly_dual(poly_prism(6, 1)); // r4.2 - SM (IR=10)
+//p = poly_dual(poly_prism(7, 1)); // r4.2 - SM (IR=10)
+//p = poly_dual(poly_prism(7, 2)); // r4
+//p = poly_dual(poly_prism(7, 3)); // r4 - SM (IR=7)
+//p = poly_dual(poly_antiprism(5, 1)); // r4.2 - SM (IR=10)
+//p = poly_dual(poly_antiprism(5, 2)); // 3.1
+//p = poly_dual(poly_antiprism(6, 1)); // r4.2 - SM (IR=10)
+//p = poly_dual(poly_antiprism(7, 1)); // r4.2 - SM (IR=10)
+//p = poly_dual(poly_antiprism(7, 2)); //r3
+//p = poly_dual(poly_antiprism(7, 3)); //r3
+
+//p = poly_prism(6, 2); // OK
+//p = poly_antiprism(6, 2); // not yet
+//p = poly_dual(poly_prism(6, 2)); 
+//p = poly_dual(poly_antiprism(6, 2));
+
+//p = poly_prism(7, 3); // OK
+//p = poly_antiprism(7, 3); // OK
+p = poly_dual(poly_prism(7, 3)); 
+//p = poly_dual(poly_antiprism(7, 3));
+
+//p = poly_antiprism(7, 4);
+
+
 //p = poly_truncate(tetrahedron(), t=-0.5);
 
 //p = j1_square_pyramid();
 //p = poly_dual(j2_pentagonal_pyramid());
 
-EDGE_T = 3.5 * SC; // 3.5
-FACE_T = 1.6 * SC; // 1.6 * SC;
-INSET = 1.1 * SC;
+
+EDGE_T = 3.0 * SC; // 3.5
+FACE_T = 1.4 * SC; // 1.6 * SC;
+INSET = 1.0 * SC;  // 1.1 * SC
 FACET_BASE_T = 1;
 FACET_BASE_W = 2.2;
-BASE_Z = -FACE_T / 2;
+BASE_Z = -FACE_T / 4;
 SEAM_SUPPORT_T = EDGE_T;
-
-//// Or, experimental:
-//IR = 12 * SC;
-//EDGE_T = 3.0 * SC; // 3.5
-//FACE_T = 1.2 * SC; // 1.6 * SC;
 
 
 
@@ -118,26 +146,8 @@ module model_1(show_faces = undef, clear_airspace = true) {
 SEAM_Z = 1;
 SEAM_INSET = 0.0;
 
-module demo_face_plate(clear_height = 0) {
-    difference() {
-        // raw face plate geometry
-        face_plate(base_z = BASE_Z, face_thk = FACE_T, clear_space = (clear_height > 0), clear_height = clear_height,
-                max_project = 10, boundary_inset = INSET);
-
-        // minus local seam clearance regions for hidden foreign crossing loops
-        ps_face_seam_clearance_volume(
-                BASE_Z - 0.5, BASE_Z + FACE_T + 0.5,
-                clearance = SEAM_INSET, max_slope_offset = undef, eps = 1e-4);
-    }
-}
-
-
 module demo_edge() {
     edge_seg($ps_edge_pts_local, $ps_poly_center_local, edge_t = EDGE_T, fin_t = 0);
-}
-
-module demo_vert() {
-    // cylinder(r=3, $fn = $ps_vertex_valence);
 }
 
 // In a place_on_faces() context, this places the seam support shape onto the face.
@@ -146,46 +156,10 @@ module demo_full_seam_supports() {
             include_boundary = false, include_foreign = true);
 }
 
-// In a place_on_face_foreign_proxy_sites() face-child context, this places the
-// replayed face's seam supports except the support shared with the face being cut.
-module demo_proxy_seam_supports() {
-    proxy_support_faces = [
-        for (i = [0:1:len($ps_poly_faces_idx)-1])
-            if (i != $ps_proxy_target_face_idx)
-                i
-    ];
-
-    face_seam_supports(support_t = SEAM_SUPPORT_T, top_z = SEAM_Z, extend = -2.2,
-            include_boundary = false, include_foreign = true, foreign_indices = proxy_support_faces);
-}
-
-module demo_face_print_or_socket_cutter(clear_height = 0, remove_proxy_hulls = true) {
-    difference() {
-        demo_face_plate(clear_height);
-
-        place_on_face_foreign_proxy_sites() {
-            union() {
-                // foreign face proxy plate
-                demo_face_plate();
-                
-                // foreign proxy seam supports
-                demo_proxy_seam_supports();
-            }
-            demo_edge();
-            demo_vert();
-        }
-
-        // Minus the volume hulls of the face-intersecting planes (to remove face material from those cells)
-        if (remove_proxy_hulls) {
-            place_on_face_foreign_proxy_volume_group_hulls(filter_parent = true);
-        }
-    }
-}
-
-
-module model_2_f(faces_to_print = undef, clear_height = 0, remove_proxy_hulls = true) {
+module model_2_f(faces_to_print = undef, clear_height = 0) {
     place_on_faces(p, IR, indices = faces_to_print) {
-        demo_face_print_or_socket_cutter(clear_height, remove_proxy_hulls);
+        face_plate_with_proxies(FACE_T, BASE_Z, INSET, EDGE_T, SEAM_SUPPORT_T,
+            seam_top_z = SEAM_Z, seam_clearance = SEAM_INSET, clear_height = clear_height);
     }
 }
 

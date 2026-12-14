@@ -62,6 +62,8 @@ function _mirror_y3(p) = [p[0], -p[1], p[2]];
 function _mirror_idx(n, i) =
     (n - i) % n;
 
+function _face_vertex_set(face) = _ps_sort(face);
+
 module test_ps_cycle_vertex_infos__wraps_an_arbitrary_cycle() {
     infos = ps_cycle_vertex_infos([10, 4, 7, 2]);
 
@@ -109,6 +111,32 @@ module test_ps_polygram_source__retrograde_cycle() {
         _ps_polygram_source_component_cycles(source) == [[0, 4, 1, 5, 2, 6, 3]],
         "retrograde source cycle"
     );
+}
+
+module test_poly_star_prism__side_faces_follow_directed_cap_edges() {
+    for (p = [2, 3]) {
+        n = 7;
+        poly = poly_prism(n, p = p);
+        source = _ps_polygram_source(n, p);
+        edge_infos = _ps_polygram_source_edge_infos(source);
+        faces = poly_faces(poly);
+
+        assert_int_eq(len(edge_infos), n, str("star prism {7/", p, "} directed edge count"));
+        assert_int_eq(len(faces), n + 2, str("star prism {7/", p, "} face count"));
+        assert_int_eq(len(poly_edges(poly)), 3 * n, str("star prism {7/", p, "} edge count"));
+        assert_true(poly_valid(poly, "star_ok"), str("star prism {7/", p, "} star_ok valid"));
+
+        for (i = [0:1:n - 1]) {
+            edge_info = edge_infos[i];
+            a = _ps_polygram_source_edge_from_idx(edge_info);
+            b = _ps_polygram_source_edge_to_idx(edge_info);
+            expected = _face_vertex_set([a, b, n + b, n + a]);
+            assert(
+                _face_vertex_set(faces[2 + i]) == expected,
+                str("star prism {7/", p, "} side face follows directed cap edge ", i)
+            );
+        }
+    }
 }
 
 module test_poly_prism__counts_and_validity() {
@@ -305,6 +333,7 @@ module run_TestPrisms() {
     test_ps_cycle_vertex_infos__wraps_an_arbitrary_cycle();
     test_ps_polygram_source__compound_components_and_incidence();
     test_ps_polygram_source__retrograde_cycle();
+    test_poly_star_prism__side_faces_follow_directed_cap_edges();
     test_poly_prism__counts_and_validity();
     test_poly_antiprism__counts_and_validity();
     test_poly_antiprism__angle_and_height_controls();
