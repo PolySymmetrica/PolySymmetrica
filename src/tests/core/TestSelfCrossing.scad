@@ -1205,9 +1205,9 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
         "6/2 prism cap cycles should remain separate source components"
     );
     assert_list_eq(
-        poly_face_component_ids(p),
+        _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(p)),
         [0, 1, 0, 1, 0, 0, 0, 1, 1, 1],
-        "6/2 prism face component ids"
+        "6/2 derived topology component ids"
     );
 
     place_on_faces(p) {
@@ -1222,7 +1222,6 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 poly_faces_idx = $ps_poly_faces_idx,
                 poly_verts_local = $ps_poly_verts_local,
                 poly_center_local = $ps_poly_center_local,
-                face_component_ids = ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
                 enriched_poly = enriched
             );
             face_ctx = ps_face_local_context(
@@ -1234,7 +1233,6 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 $ps_face_neighbors_idx,
                 $ps_face_dihedrals,
                 $ps_poly_center_local,
-                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
                 enriched
             );
             cuts = ps_face_geom_cut_entries(
@@ -1253,7 +1251,6 @@ module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_fro
                 $ps_poly_verts_local,
                 EPS,
                 true,
-                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context),
                 enriched
             );
             sites = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", true, true);
@@ -1347,7 +1344,7 @@ module test_ps_face_seam_segment_sites__6_2_side_exposes_component_crossings() {
                 $ps_face_neighbors_idx,
                 $ps_face_dihedrals,
                 $ps_poly_center_local,
-                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context)
+                ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
             );
             sites = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", false, true, true);
             sites_without_crossings = ps_face_seam_segment_sites(face_ctx, EPS, "source_edge", false, true, true, false);
@@ -1370,7 +1367,7 @@ module test_ps_face_seam_segment_sites__6_2_side_exposes_component_crossings() {
 
 module test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context() {
     p = poly_prism(10, p = 4);
-    expected_component_ids = poly_face_component_ids(p);
+    expected_component_ids = _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(p));
 
     place_on_faces(p) {
         if ($ps_face_idx == 4) {
@@ -1393,7 +1390,7 @@ module test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context(
                     str("10/4 replay should retain same-component foreign face: ", foreign_idx)
                 );
                 assert_list_eq(
-                    ps_target_local_poly_context_face_component_ids(replay_ctx),
+                    ps_target_local_poly_context_topology_component_ids(replay_ctx),
                     expected_component_ids,
                     "10/4 replay face context should preserve component ids"
                 );

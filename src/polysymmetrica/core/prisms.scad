@@ -62,15 +62,10 @@ function poly_prism(n=3, p=1, edge=1, height=undef, height_scale=1) =
             ]
         ),
         faces = ps_orient_all_faces_outward(verts, faces_raw),
-        face_component_ids = concat(
-            [for (component_idx = [0:1:len(cycles)-1]) component_idx],
-            [for (component_idx = [0:1:len(cycles)-1]) component_idx],
-            [for (edge_info = edge_infos) _ps_polygram_source_edge_cycle_idx(edge_info)]
-        ),
         ir = _ps_poly_ir(verts, faces),
         e_over_ir = edge / ir
     )
-    poly_make(verts, faces, e_over_ir, face_component_ids);
+    poly_make(verts, faces, e_over_ir);
 
 // Function: poly_antiprism()
 // Usage:
@@ -130,13 +125,7 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
             )
         ),
         faces = ps_orient_all_faces_outward(verts, faces_raw),
-        face_component_ids = concat(
-            [for (component_idx = [0:1:len(cycles)-1]) component_idx],
-            [for (component_idx = [0:1:len(cycles)-1]) component_idx],
-            [for (edge_info = edge_infos) _ps_polygram_source_edge_cycle_idx(edge_info)],
-            [for (edge_info = edge_infos) _ps_polygram_source_edge_cycle_idx(edge_info)]
-        ),
         ir = _ps_poly_ir(verts, faces),
         e_over_ir = edge / ir
     )
-    poly_make(verts, faces, e_over_ir, face_component_ids);
+    poly_make(verts, faces, e_over_ir);

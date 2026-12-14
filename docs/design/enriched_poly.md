@@ -16,9 +16,9 @@ The intrinsic layer currently carries:
   consumers;
 - canonical edges, edge-to-face incidence, face-to-edge indices, and
   vertex-to-face/edge incidence;
+- face groups and per-face group labels derived from indexed face/vertex
+  topology;
 - per-face, per-edge, and per-vertex intrinsic geometry facts;
-- optional source `face_component_ids`, copied from the descriptor and exposed
-  on face facts as `component_id`;
 - geometric face-crossing events when a consumer has populated them.
 
 Crossing events remain geometric observations. A consumer decides whether an
@@ -59,10 +59,11 @@ transform parameters, cap/rule results, visibility or shell results,
 classification results whose meaning depends on options or tolerance, or
 validation verdicts whose meaning depends on mode or epsilon.
 
-Component IDs are source metadata, not inferred provenance. Enrichment copies
-the IDs supplied by a constructor, but generated edge and vertex faces may
-derive from multiple source faces and cannot safely inherit one scalar ID by
-default. Their propagation semantics are tracked separately in [#356](https://github.com/PolySymmetrica/PolySymmetrica/issues/356).
+Current component groups are derived from indexed face/vertex topology. They
+are operation-local facts: geometric crossings do not join groups, and a
+self-crossing face remains one group. Component labels are not stored on
+public descriptors and do not represent historical provenance. The derivation
+and its placement consumers are tracked in [#356](https://github.com/PolySymmetrica/PolySymmetrica/issues/356).
 
 Construction helpers are likewise not required to enrich every input: many
 constructors create a new topology, and attach/slice operations combine or

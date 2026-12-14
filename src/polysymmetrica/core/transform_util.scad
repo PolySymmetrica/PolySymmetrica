@@ -93,8 +93,7 @@ function _ps_transform_context(poly, enriched=undef) =
         poly0 = _ps_poly_object(
             verts0,
             faces0,
-            _ps_enriched_poly_e_over_ir(facts),
-            _ps_enriched_poly_face_component_ids(facts)
+            _ps_enriched_poly_e_over_ir(facts)
         )
     )
     object(
