@@ -10,6 +10,7 @@ use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
 use <../../polysymmetrica/core/segments.scad>
 use <../../polysymmetrica/core/transform_util.scad>
+use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 use <../testing_util.scad>
 
@@ -38,6 +39,13 @@ module test_enriched_poly_record_schema() {
     assert(len(_ps_enriched_poly_vertex_geometry(enriched)) == 8, "cube vertex geometry");
     assert(is_undef(_ps_enriched_poly_crossings(enriched)), "empty crossings are not guessed");
 
+    structural = _ps_enriched_poly_structural_facts(enriched);
+    assert(structural["face_arities"] == [4, 4, 4, 4, 4, 4], "cube face arities");
+    assert(structural["face_distinct_indices"] == [true, true, true, true, true, true], "cube face indices");
+    assert(structural["edge_face_counts"] == [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2], "cube edge counts");
+    assert(structural["boundary_edge_idxs"] == [], "cube has no boundary edges");
+    assert(structural["overfull_edge_idxs"] == [], "cube has no overfull edges");
+
     for (edge_faces = _ps_enriched_poly_edge_faces(enriched))
         assert(len(edge_faces) == 2, "cube edges are bivalent in face incidence");
 
@@ -50,6 +58,75 @@ module test_enriched_poly_record_schema() {
         assert(vertex_fact["valence"] == 3, "cube vertex valence");
         assert(!vertex_fact["boundary"], "cube vertices are not boundary vertices");
     }
+}
+
+module assert_enriched_poly_structural_facts_match_direct(poly, label="fixture") {
+    enriched = _ps_enriched_poly(poly);
+    faces = poly_faces(poly);
+    edges = _ps_edges_from_faces(faces);
+    edge_faces = ps_edge_faces_table(faces, edges);
+    structural = _ps_enriched_poly_structural_facts(enriched);
+
+    assert(_ps_enriched_poly_edges(enriched) == edges, str(label, " edge list"));
+    assert(
+        structural["face_arities"] == [for (f = faces) len(f)],
+        str(label, " face arities")
+    );
+    assert(
+        structural["face_distinct_indices"] == [for (f = faces) _ps_face_has_distinct_indices(f)],
+        str(label, " face index distinctness")
+    );
+    assert(
+        structural["edge_face_counts"] == [for (incident_faces = edge_faces) len(incident_faces)],
+        str(label, " edge incidence counts")
+    );
+    assert(
+        structural["boundary_edge_idxs"] == [
+            for (ei = [0:1:len(edge_faces)-1]) if (len(edge_faces[ei]) == 1) ei
+        ],
+        str(label, " boundary edges")
+    );
+    assert(
+        structural["overfull_edge_idxs"] == [
+            for (ei = [0:1:len(edge_faces)-1]) if (len(edge_faces[ei]) > 2) ei
+        ],
+        str(label, " overfull edges")
+    );
+}
+
+module test_enriched_poly_structural_facts__ordinary() {
+    assert_enriched_poly_structural_facts_match_direct(hexahedron(), "cube");
+}
+
+module test_enriched_poly_structural_facts__self_crossing() {
+    assert_enriched_poly_structural_facts_match_direct(poly_prism(5, p = 2), "self-crossing prism");
+}
+
+module test_enriched_poly_structural_facts__compound() {
+    assert_enriched_poly_structural_facts_match_direct(poly_prism(6, p = 2), "compound prism");
+}
+
+module test_enriched_poly_structural_facts__stellated() {
+    assert_enriched_poly_structural_facts_match_direct(poly_prism(7, p = 3), "stellated prism");
+}
+
+module test_enriched_poly_structural_facts__do_not_cache_planarity_policy() {
+    source = hexahedron();
+    source_verts = poly_verts(source);
+    perturbed_verts = [
+        for (i = [0:1:len(source_verts)-1])
+            source_verts[i] + (i == 0 ? [0, 0, 1e-6] : [0, 0, 0])
+    ];
+    perturbed = _ps_poly_object(perturbed_verts, poly_faces(source), poly_e_over_ir(source));
+    enriched = _ps_enriched_poly(perturbed);
+    baseline = _ps_enriched_poly(source);
+
+    assert(
+        _ps_enriched_poly_structural_facts(enriched) == _ps_enriched_poly_structural_facts(baseline),
+        "structural facts do not depend on geometric tolerance"
+    );
+    assert(poly_valid(perturbed, "struct", 1e-5), "looser planarity policy accepts perturbation");
+    assert(!poly_valid(perturbed, "struct", 1e-8), "tighter planarity policy rejects perturbation");
 }
 
 module test_enriched_poly_intrinsic_fixture__self_crossing() {
@@ -273,6 +350,11 @@ module test_enriched_poly_record_named_fact_fields() {
 
 module run_TestEnrichedPoly() {
     test_enriched_poly_record_schema();
+    test_enriched_poly_structural_facts__ordinary();
+    test_enriched_poly_structural_facts__self_crossing();
+    test_enriched_poly_structural_facts__compound();
+    test_enriched_poly_structural_facts__stellated();
+    test_enriched_poly_structural_facts__do_not_cache_planarity_policy();
     test_enriched_poly_record_named_fact_fields();
     test_enriched_poly_transform_context__retains_topology_groups();
     test_enriched_poly_intrinsic_fixture__self_crossing();
