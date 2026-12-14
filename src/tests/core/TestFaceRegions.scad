@@ -292,7 +292,8 @@ module test_ps_face_region_loop_shells__pentagram_zmax_expands_outward() {
 }
 
 module test_ps_face_region_loop_shells__star_antiprism_vertex_clips_drop_duplicate_cap_points() {
-    p = poly_antiprism(5, p = 3, angle = 0);
+    // This fixture exercises the short-half-step star cap's narrow vertex clips.
+    p = poly_antiprism(5, p = 3, angle = -180);
     site = _test_face_site(p, 0);
     face_ctx = ps_face_site_face_local_context(site);
     shells = ps_face_region_loop_shells(face_ctx, -0.8, 0.5, max_project = 10, boundary_inset = 1.1);
