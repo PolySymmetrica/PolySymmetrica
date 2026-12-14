@@ -22,6 +22,11 @@ module test_enriched_poly_record_schema() {
     assert(_ps_enriched_poly_faces(enriched) == poly_faces(source), "faces accessor");
     assert(_ps_enriched_poly_e_over_ir(enriched) == poly_e_over_ir(source), "scale accessor");
     assert(_ps_enriched_poly_face_component_ids(enriched) == poly_face_component_ids(source), "component accessor");
+    assert(len(_ps_enriched_poly_topology_components(enriched)) == 1, "cube topology component count");
+    assert(
+        _ps_enriched_poly_face_topology_component_ids(enriched) == [0, 0, 0, 0, 0, 0],
+        "cube topology component labels"
+    );
 
     assert(len(_ps_enriched_poly_edges(enriched)) == 12, "cube edges");
     assert(len(_ps_enriched_poly_edge_faces(enriched)) == 12, "cube edge incidence");
@@ -56,6 +61,7 @@ module test_enriched_poly_intrinsic_fixture__self_crossing() {
         len([for (fact = face_facts) if (fact["self_intersection_count"] > 0) fact]) >= 2,
         "star prism retains self-crossing cap facts"
     );
+    assert(len(_ps_enriched_poly_topology_components(enriched)) == 1, "star prism topology component count");
 }
 
 module test_enriched_poly_intrinsic_fixture__compound_6_2() {
@@ -64,6 +70,12 @@ module test_enriched_poly_intrinsic_fixture__compound_6_2() {
     ids = _ps_enriched_poly_face_component_ids(enriched);
 
     assert(len(_ps_enriched_poly_edges(enriched)) == 18, "6/2 compound edge count");
+    assert(len(_ps_enriched_poly_topology_components(enriched)) == 2, "6/2 topology component count");
+    assert(
+        len(search(0, _ps_enriched_poly_face_topology_component_ids(enriched))) > 0
+            && len(search(1, _ps_enriched_poly_face_topology_component_ids(enriched))) > 0,
+        "6/2 topology components remain separate"
+    );
     assert(len(search(0, ids)) > 0 && len(search(1, ids)) > 0, "6/2 source components retained");
     assert(
         len([for (fact = _ps_enriched_poly_face_geometry(enriched)) fact["component_id"]]) == len(ids),
@@ -80,6 +92,7 @@ module test_enriched_poly_intrinsic_fixture__retrograde() {
         len([for (fact = face_facts) if (fact["self_intersection_count"] > 0) fact]) >= 2,
         "retrograde cap facts retain crossings"
     );
+    assert(len(_ps_enriched_poly_topology_components(enriched)) == 1, "retrograde topology component count");
 }
 
 module test_enriched_poly_crossing_fixture__compound_6_2() {
@@ -123,6 +136,10 @@ module test_enriched_poly_crossing_fixture__small_collinear_face() {
     events = _ps_enriched_poly_crossing_events(enriched, [0], 1e-8);
 
     assert(len(events) > 0, "small collinear face retains foreign crossing events");
+    assert(
+        len(_ps_enriched_poly_topology_components(enriched)) == 2,
+        "geometrically crossing faces remain topologically disconnected"
+    );
 }
 
 module test_enriched_poly_crossing_fixture__scaled_frame_tolerance() {
