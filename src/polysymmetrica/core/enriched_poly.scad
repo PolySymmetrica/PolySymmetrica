@@ -85,7 +85,7 @@ function _ps_enriched_poly_face_topology_ids_from_components(faces, components) 
             ][0]
     ];
 
-function _ps_enriched_poly_face_facts(verts, faces, component_ids, topology_component_ids, eps, normal_eps) =
+function _ps_enriched_poly_face_facts(verts, faces, topology_component_ids, eps, normal_eps) =
     [
         for (fi = [0:1:len(faces)-1])
             let(
@@ -104,7 +104,6 @@ function _ps_enriched_poly_face_facts(verts, faces, component_ids, topology_comp
                 ey=ey,
                 planarity_error=_ps_face_planarity_err(verts, f, eps),
                 self_intersection_count=_ps_face_self_intersections(verts, f, eps),
-                component_id=is_undef(component_ids) ? undef : component_ids[fi],
                 topology_component_id=topology_component_ids[fi]
             )
     ];
@@ -207,7 +206,6 @@ function _ps_enriched_poly_record(
         faces=poly_faces(poly),
         faces_oriented=faces_oriented,
         e_over_ir=poly_e_over_ir(poly),
-        face_component_ids=poly_face_component_ids(poly),
         edges=edges,
         edge_faces=edge_faces,
         face_edges=face_edges,
@@ -295,7 +293,6 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
         face_geometry = _ps_enriched_poly_face_facts(
             verts,
             faces_oriented,
-            poly_face_component_ids(poly),
             face_topology_component_ids,
             eps,
             normal_eps
@@ -374,15 +371,6 @@ function _ps_enriched_poly_faces_oriented(enriched) = enriched["faces_oriented"]
 // Arguments:
 //   enriched = enriched-poly record
 function _ps_enriched_poly_e_over_ir(enriched) = enriched["e_over_ir"];
-
-// Function: _ps_enriched_poly_face_component_ids()
-// Usage:
-//   result = _ps_enriched_poly_face_component_ids(enriched);
-// Description:
-//   Return source-component ids aligned with the source face cycles.
-// Arguments:
-//   enriched = enriched-poly record
-function _ps_enriched_poly_face_component_ids(enriched) = enriched["face_component_ids"];
 
 // Function: _ps_enriched_poly_topology_components()
 // Usage:

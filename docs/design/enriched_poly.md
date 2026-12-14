@@ -19,8 +19,6 @@ The intrinsic layer currently carries:
 - face groups and per-face group labels derived from indexed face/vertex
   topology;
 - per-face, per-edge, and per-vertex intrinsic geometry facts;
-- optional descriptor `face_component_ids`, retained only as an explicit
-  constructor hint and exposed on face facts as `component_id`;
 - geometric face-crossing events when a consumer has populated them.
 
 Crossing events remain geometric observations. A consumer decides whether an
@@ -63,10 +61,9 @@ validation verdicts whose meaning depends on mode or epsilon.
 
 Current component groups are derived from indexed face/vertex topology. They
 are operation-local facts: geometric crossings do not join groups, and a
-self-crossing face remains one group. A descriptor may still carry explicit
-`face_component_ids` as a constructor hint where topology does not express an
-intentional grouping, but transforms must not treat those values as historical
-provenance. The audit and remaining cleanup are tracked in [#356](https://github.com/PolySymmetrica/PolySymmetrica/issues/356).
+self-crossing face remains one group. Component labels are not stored on
+public descriptors and do not represent historical provenance. The derivation
+and its placement consumers are tracked in [#356](https://github.com/PolySymmetrica/PolySymmetrica/issues/356).
 
 Construction helpers are likewise not required to enrich every input: many
 constructors create a new topology, and attach/slice operations combine or

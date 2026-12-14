@@ -38,7 +38,8 @@ Each semantic record family also has:
 - `target-local poly context`
   A compact object for "the whole source poly, but expressed in the current
   target frame", with `faces_idx`, `verts_local`, and `center_local` members,
-  plus optional `face_component_ids` aligned with `faces_idx`. This is used by
+  plus optional operation-local `topology_component_ids` aligned with
+  `faces_idx`. This is used by
   nested replay/proxy code when it needs to reconstruct a foreign
   face/edge/vertex frame inside an already placed target face.
 
@@ -143,14 +144,14 @@ Accessors:
 - `ps_target_local_poly_context_faces_idx(ctx)`
 - `ps_target_local_poly_context_verts_local(ctx)`
 - `ps_target_local_poly_context_center_local(ctx)`
-- `ps_target_local_poly_context_face_component_ids(ctx)`
+- `ps_target_local_poly_context_topology_component_ids(ctx)`
 
-`face_component_ids` is source-component metadata supplied by constructors such
-as the raw non-coprime prism and antiprism constructors. It distinguishes a
-geometric crossing between separate compound components from foreign
-interference within one component. It is optional: contexts without it retain
-the legacy interpretation in which every non-parent geometric cut may be a
-foreign intrusion.
+`topology_component_ids` is an operation-local classification derived from the
+current face and vertex topology. It distinguishes a geometric crossing
+between separate current components from foreign interference within one
+component. It is optional in a context: when absent, every non-parent
+geometric cut may be treated as a foreign intrusion. Public poly descriptors do
+not carry component-history metadata.
 
 If the center is omitted, `ps_target_local_poly_context(...)` stores
 `[0, 0, 0]` in its `center_local` member.
@@ -558,8 +559,8 @@ Intrusion records are exact provenance records. They are intentionally not
 expanded into a solid here; replay and proxy volume grouping are later stages
 that decide how much geometry to emit from the same source record.
 
-When the target-local context carries `face_component_ids`, crossings between
-different raw-compound components remain available through
+When the target-local context carries `topology_component_ids`, crossings
+between different current topology components remain available through
 `ps_face_geom_cut_entries(...)` as geometric cuts, but are excluded from
 `ps_face_foreign_intrusion_records(...)`. Consequently they do not become
 foreign proxy sites or volume groups. Seam consumers can request them

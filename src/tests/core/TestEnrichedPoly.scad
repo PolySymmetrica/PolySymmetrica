@@ -22,7 +22,6 @@ module test_enriched_poly_record_schema() {
     assert(_ps_enriched_poly_verts(enriched) == poly_verts(source), "vertices accessor");
     assert(_ps_enriched_poly_faces(enriched) == poly_faces(source), "faces accessor");
     assert(_ps_enriched_poly_e_over_ir(enriched) == poly_e_over_ir(source), "scale accessor");
-    assert(_ps_enriched_poly_face_component_ids(enriched) == poly_face_component_ids(source), "component accessor");
     assert(len(_ps_enriched_poly_topology_components(enriched)) == 1, "cube topology component count");
     assert(
         _ps_enriched_poly_face_topology_component_ids(enriched) == [0, 0, 0, 0, 0, 0],
@@ -76,26 +75,20 @@ module test_enriched_poly_intrinsic_fixture__compound_6_2() {
         len(search(0, topology_ids)) > 0 && len(search(1, topology_ids)) > 0,
         "6/2 topology components remain separate"
     );
-    assert(is_undef(_ps_enriched_poly_face_component_ids(enriched)), "6/2 has no persistent component history");
     assert(
         len([for (fact = _ps_enriched_poly_face_geometry(enriched)) fact["topology_component_id"]]) == len(topology_ids),
         "6/2 face component facts"
     );
 }
 
-module test_enriched_poly_transform_context__drops_component_history() {
-    source0 = poly_prism(6, p = 2);
-    source = poly_make(
-        poly_verts(source0),
-        poly_faces(source0),
-        poly_e_over_ir(source0),
-        [for (fi = [0:1:len(poly_faces(source0))-1]) 99]
-    );
+module test_enriched_poly_transform_context__retains_topology_groups() {
+    source = poly_prism(6, p = 2);
     context = _ps_transform_context(source);
 
     assert(
-        is_undef(poly_face_component_ids(_ps_transform_context_poly(context))),
-        "transform context does not propagate component history into poly0"
+        _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(source))
+            == _ps_enriched_poly_face_topology_component_ids(_ps_transform_context_enriched(context)),
+        "transform context retains current topology classification only"
     );
 }
 
@@ -112,13 +105,7 @@ module test_enriched_poly_intrinsic_fixture__retrograde() {
 }
 
 module test_enriched_poly_crossing_fixture__compound_6_2() {
-    p0 = poly_prism(6, p = 2);
-    p = poly_make(
-        poly_verts(p0),
-        poly_faces(p0),
-        poly_e_over_ir(p0),
-        [for (fi = [0:1:len(poly_faces(p0))-1]) 99]
-    );
+    p = poly_prism(6, p = 2);
     expected_component_ids = _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(p));
 
     place_on_faces(p) {
@@ -142,7 +129,7 @@ module test_enriched_poly_crossing_fixture__compound_6_2() {
 
             assert(!is_undef(enriched0), "placement carries enriched-poly snapshot");
             assert(
-                ps_target_local_poly_context_face_component_ids($ps_target_local_poly_context) == expected_component_ids,
+                ps_target_local_poly_context_topology_component_ids($ps_target_local_poly_context) == expected_component_ids,
                 "placement derives current component labels from topology"
             );
             assert(len(events) > 0, "compound prism caches target-face crossing events");
@@ -287,7 +274,7 @@ module test_enriched_poly_record_named_fact_fields() {
 module run_TestEnrichedPoly() {
     test_enriched_poly_record_schema();
     test_enriched_poly_record_named_fact_fields();
-    test_enriched_poly_transform_context__drops_component_history();
+    test_enriched_poly_transform_context__retains_topology_groups();
     test_enriched_poly_intrinsic_fixture__self_crossing();
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();
