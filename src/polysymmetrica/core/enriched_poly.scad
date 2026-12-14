@@ -158,6 +158,21 @@ function _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges
             )
     ];
 
+function _ps_enriched_poly_build_structural_facts(faces, edge_faces) =
+    object(
+        face_arities=[for (f = faces) len(f)],
+        face_distinct_indices=[for (f = faces) _ps_face_has_distinct_indices(f)],
+        edge_face_counts=[for (incident_faces = edge_faces) len(incident_faces)],
+        boundary_edge_idxs=[
+            for (ei = [0:1:len(edge_faces)-1])
+                if (len(edge_faces[ei]) == 1) ei
+        ],
+        overfull_edge_idxs=[
+            for (ei = [0:1:len(edge_faces)-1])
+                if (len(edge_faces[ei]) > 2) ei
+        ]
+    );
+
 // Function: _ps_enriched_poly_record()
 // Usage:
 //   result = _ps_enriched_poly_record(poly, edges, edge_faces, face_edges, vertex_faces, vertex_edges, face_geometry, edge_geometry, vertex_geometry, crossings);
@@ -194,7 +209,8 @@ function _ps_enriched_poly_record(
     crossing_eps=undef,
     crossing_frame_eps=undef,
     topology_components=undef,
-    face_topology_component_ids=undef
+    face_topology_component_ids=undef,
+    structural_facts=undef
 ) =
     let(
         _poly_ok = assert(is_object(poly), "_ps_enriched_poly_record: poly must be an object")
@@ -219,7 +235,8 @@ function _ps_enriched_poly_record(
         crossing_eps=crossing_eps,
         crossing_frame_eps=crossing_frame_eps,
         topology_components=topology_components,
-        face_topology_component_ids=face_topology_component_ids
+        face_topology_component_ids=face_topology_component_ids,
+        structural_facts=structural_facts
     );
 
 // Function: _ps_enriched_poly_with_crossings()
@@ -240,7 +257,8 @@ function _ps_enriched_poly_with_crossings(
     crossing_eps=undef,
     crossing_frame_eps=undef,
     topology_components=undef,
-    face_topology_component_ids=undef
+    face_topology_component_ids=undef,
+    structural_facts=undef
 ) =
     _ps_enriched_poly_record(
         poly=_ps_enriched_poly_poly(enriched),
@@ -262,7 +280,10 @@ function _ps_enriched_poly_with_crossings(
             : topology_components,
         face_topology_component_ids=is_undef(face_topology_component_ids)
             ? _ps_enriched_poly_face_topology_component_ids(enriched)
-            : face_topology_component_ids
+            : face_topology_component_ids,
+        structural_facts=is_undef(structural_facts)
+            ? _ps_enriched_poly_structural_facts(enriched)
+            : structural_facts
     );
 
 // Function: _ps_enriched_poly()
@@ -298,7 +319,8 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
             normal_eps
         ),
         edge_geometry = _ps_enriched_poly_edge_facts(verts, edges, edge_faces, face_geometry),
-        vertex_geometry = _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges, edge_faces)
+        vertex_geometry = _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges, edge_faces),
+        structural_facts = _ps_enriched_poly_build_structural_facts(faces, edge_faces)
     )
     _ps_enriched_poly_record(
         poly,
@@ -313,7 +335,8 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
         undef,
         faces_oriented,
         topology_components=topology_components,
-        face_topology_component_ids=face_topology_component_ids
+        face_topology_component_ids=face_topology_component_ids,
+        structural_facts=structural_facts
     );
 
 // Function: _ps_enriched_poly_is_record()
@@ -463,6 +486,16 @@ function _ps_enriched_poly_edge_geometry(enriched) = enriched["edge_geometry"];
 // Arguments:
 //   enriched = enriched-poly record
 function _ps_enriched_poly_vertex_geometry(enriched) = enriched["vertex_geometry"];
+
+// Function: _ps_enriched_poly_structural_facts()
+// Usage:
+//   result = _ps_enriched_poly_structural_facts(enriched);
+// Description:
+//   Return exact index/incidence facts derived from face cycles.  These facts
+//   contain no geometric tolerance or validation-mode verdict.
+// Arguments:
+//   enriched = enriched-poly record
+function _ps_enriched_poly_structural_facts(enriched) = enriched["structural_facts"];
 
 // Function: _ps_enriched_poly_crossings()
 // Usage:

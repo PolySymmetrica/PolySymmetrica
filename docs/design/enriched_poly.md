@@ -21,6 +21,23 @@ The intrinsic layer currently carries:
 - per-face, per-edge, and per-vertex intrinsic geometry facts;
 - geometric face-crossing events when a consumer has populated them.
 
+The snapshot also carries a deliberately small `structural_facts` bundle:
+
+- face-cycle arities and whether each cycle repeats an index;
+- exact edge-to-face incidence counts;
+- the edge indices with one incident face (boundary candidates) or more than
+  two incident faces (overfull candidates).
+
+These are facts about the indexed record and do not take an epsilon or a
+validation mode. They are safe to reuse, but they are not complete validity
+verdicts: an operation must still decide what an incidence count means for
+its policy. In particular, a closed result requires more than every edge
+having two incident faces.
+
+The per-face `planarity_error` and `self_intersection_count` values remain
+diagnostic geometric measurements made with the enrichment tolerances. They
+must not be turned into unconditional `planar` or `simple` flags.
+
 Crossing events remain geometric observations. A consumer decides whether an
 event is a foreign intrusion, seam, support, visibility boundary, or volume
 feature. A crossing does not become an edge, vertex, or adjacency relationship
@@ -83,9 +100,13 @@ a poly. Every construction result must be enriched afresh if a later operation
 needs those facts. The audit and decision are recorded in
 [#357](https://github.com/PolySymmetrica/PolySymmetrica/issues/357).
 
-Validation must continue to respect the caller's mode and tolerances. Only
-facts that are genuinely tolerance-independent should move into the
-unconditional snapshot; this audit is tracked in
+Validation continues to respect the caller's mode and tolerances. The #358
+audit found that the structural incidence bundle above is the useful reusable
+subset; the validator itself should not consume a cached mode verdict. The
+following remain policy-dependent and are intentionally recomputed by direct
+validation: non-zero edge lengths, planarity, self-intersection, winding,
+outward orientation, convexity, and the combined `struct`, `closed`,
+`star_ok`, and `convex` results. This audit is tracked in
 [#358](https://github.com/PolySymmetrica/PolySymmetrica/issues/358).
 
 ## Stellations
