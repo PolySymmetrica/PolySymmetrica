@@ -665,10 +665,19 @@ Provides:
 ### `ps_face_seam_clearance_loops(...)`
 
 Builds ordered closed loops for seam-clearance subtraction on the current face.
-The loops are hidden split cells produced by cutting the current face with
-foreign face geometry, filtered to cells that contain at least one cut-derived
-edge. This is the loop/region API for clearing foreign crossing material; it is
-not a grouped wrapper around `place_on_face_seam_segments(...)`.
+Foreign face crossings split the filled source region into cells. On a single
+closed, consistently wound component with planar faces, a cut cell qualifies
+when nonzero material winding occurs immediately on both sides. Signed
+crossings use the original source loops so a star face contributes its full
+winding multiplicity. Regions open on either side and indeterminate samples
+are kept. An intersection farther along the viewing ray can hide a region
+without burying it in material.
+
+The clearance API still requires a cut-derived edge. Open, inconsistently
+wound, nonplanar and compound inputs keep their directional visibility
+policy. This is the loop/region API for clearing foreign crossing material.
+Line-of-sight visibility remains available through
+`ps_face_visible_segments(...)`.
 
 The returned loop records use accessor functions:
 
@@ -681,9 +690,9 @@ The returned loop records use accessor functions:
 - `ps_seam_clearance_loop_source_cell_idx(loop)`
 - `ps_seam_clearance_loop_area(loop)`
 
-Loop orientation is normalized to the current target face winding. The hidden
-cell selection itself rejects exterior split cells before that reorientation, so
-clockwise target faces can still produce clockwise clearance loops.
+Loop orientation is normalized to the current target face winding. Selection
+rejects exterior arrangement cycles before reorientation, so clockwise target
+faces can still produce clockwise clearance loops.
 
 ### `ps_face_seam_clearance_shells(...)`
 

@@ -890,6 +890,35 @@ module test_ps_face_seam_clearance_loops__7_3_15_triangle_emits_ordered_cut_loop
     }
 }
 
+module test_ps_face_seam_clearance_loops__crossed_antiprism_keeps_exposed_cells() {
+    eps = 1e-4;
+    place_on_faces(poly_antiprism(7, 4), inter_radius = 20, indices = [2, 9]) {
+        pts = $ps_face_pts2d;
+        fi = $ps_face_idx;
+        faces = $ps_poly_faces_idx;
+        verts = $ps_poly_verts_local;
+        area = abs(_ps_seg_poly_area2(pts));
+        partition = _ps_face_cut_material_partition($ps_face_local_context, eps, true);
+        material = partition.cells;
+        loops = ps_face_seam_clearance_loops($ps_face_local_context, eps);
+
+        assert(partition.has_material_rule, "closed crossed antiprism uses the material partition");
+        assert_int_eq(len(material), 22, "crossed triangle has one record per bounded cell");
+        assert_int_eq(len([for (r = material) if (is_undef(r.exposure_sign)) 1]), 0, "all 22 cells classify");
+        for (expected = [[1, 0.129923], [-1, 0.478764], [0, 0.391313]]) {
+            fraction = ps_sum([for (r = material) if (r.exposure_sign == expected[0]) abs(_ps_seg_poly_area2(r.cell[0]))]) / area;
+            assert_near(fraction, expected[1], 1e-5, "crossed triangle exposure area fraction");
+        }
+        assert(len([
+            for (r = material)
+                if (r.exposure_sign == 1 && _ps_seg_pt_occluded(_ps_seg_cycle_probe_point(r.cell[0], eps), fi, faces, verts, eps))
+                    1
+        ]) > 0, "a remotely occluded patch still has an exposed +Z side");
+        assert_near(ps_sum([for (loop = loops) abs(ps_seam_clearance_loop_area(loop))]) / area, 0.391313, 1e-5,
+            "seam clearance only covers the buried fraction");
+    }
+}
+
 module test_ps_face_seam_clearance_shells__stress_cases_emit_simple_caps() {
     place_on_faces(_test_penta_punch_poly()) {
         if ($ps_face_idx == 2 || $ps_face_idx == 9) {
@@ -1686,6 +1715,7 @@ module run_TestSelfCrossing() {
     test_ps_face_visible_segments__atut_past_zero_area_uses_semantic_target_winding();
     test_ps_face_seam_clearance_loops__5_2_15_triangle_faces_emit_hidden_cut_loops();
     test_ps_face_seam_clearance_loops__7_3_15_triangle_emits_ordered_cut_loops();
+    test_ps_face_seam_clearance_loops__crossed_antiprism_keeps_exposed_cells();
     test_ps_face_seam_clearance_shells__stress_cases_emit_simple_caps();
     test_ps_face_seam_clearance_shells__7_3_prism_keeps_hidden_cells_joined();
     test_ps_face_seam_clearance_shells__default_slope_refs_face_plane();

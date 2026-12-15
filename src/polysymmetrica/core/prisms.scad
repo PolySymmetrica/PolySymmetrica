@@ -101,7 +101,7 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
         edge_infos = _ps_polygram_source_edge_infos(source),
         verts = concat(bottom, top),
         faces_raw = concat(
-            [for (cyc = cycles) cyc], // bottom cap cycle(s) ({n,p})
+            [for (cyc = cycles) ps_orient_face_outward(verts, cyc)], // lower cap winding seed per component
             [for (cyc = cycles) [for (v = cyc) n_eff + v]], // top cap cycle(s) ({n,p})
             concat(
                 // Side strip: two triangles per cap-cycle edge.
@@ -123,7 +123,9 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
                 ]
             )
         ),
-        faces = ps_orient_all_faces_outward(verts, faces_raw),
+        // The lower cap has a known outward side. Propagate its winding through
+        // each component. Signed volume alone can invert a crossed side strip.
+        faces = _ps_fix_winding_all(faces_raw),
         ir = _ps_poly_ir(verts, faces),
         e_over_ir = edge / ir
     )

@@ -291,6 +291,58 @@ module test_ps_face_region_loop_shells__pentagram_zmax_expands_outward() {
     assert(_test_shell_caps_are_simple(shells[0]), "pentagram shell cap loops should be simple");
 }
 
+module test_ps_face_region_loop_shells__tetrahedron_bevel_expands_outward() {
+    ctx = ps_face_site_face_local_context(_test_face_site(tetrahedron(), 0));
+    shells = ps_face_region_loop_shells(ctx, -0.08, 0.08);
+    assert_int_eq(len(shells), 1, "tetrahedron face produces one shell");
+    bottom = 2 * _test_loop_inradius(ps_loop_shell_bottom_loop2d(shells[0]));
+    top = 2 * _test_loop_inradius(ps_loop_shell_top_loop2d(shells[0]));
+    assert_near((top - bottom) / 0.16, sqrt(2), EPS, "tetrahedron outward bevel slope");
+}
+
+module test_ps_face_region_loop_shells__antiprism_caps_bisect_shared_edge_wedge() {
+    z0 = -0.1;
+    z1 = 0.1;
+    for (p = [3, 4])
+        place_on_faces(poly_antiprism(7, p), indices = [0, 1]) {
+            label = str("7/", p, " cap ", $ps_face_idx);
+            assert($ps_poly_center_local[2] < -EPS, str(label, " frame faces outward"));
+            shells = ps_face_region_loop_shells($ps_face_local_context, z0, z1);
+            assert_int_eq(len(shells), 1, str(label, " produces one shell"));
+            shell = shells[0];
+            assert_near(ps_loop_shell_z0(shell), z0, EPS, str(label, " lower bound"));
+            assert_near(ps_loop_shell_z1(shell), z1, EPS, str(label, " upper bound"));
+            bottom = ps_loop_shell_bottom_loop2d(shell);
+            top = ps_loop_shell_top_loop2d(shell);
+            spans = ps_face_boundary_model($ps_face_pts3d_local)[3];
+            lineage = ps_loop_shell_lineage(shell);
+            assert_int_eq(len(lineage), 14, str(label, " has all boundary spans"));
+            cap = $ps_poly_faces_idx[$ps_face_idx];
+            verts = $ps_poly_verts_local;
+
+            for (i = [0:len(lineage)-1]) {
+                span = spans[lineage[i]];
+                ei = span[2];
+                a = cap[ei];
+                b = cap[(ei + 1) % len(cap)];
+                edge = v_norm(verts[b] - verts[a]);
+                side = $ps_poly_faces_idx[$ps_face_neighbors_idx[ei]];
+                tip = [for (v = side) if (v != a && v != b) v][0];
+                // These heptagram boundary spans have the cap fill on the
+                // clockwise side of the source edge.
+                cap_ray = v_cross(edge, [0, 0, 1]);
+                to_tip = verts[tip] - verts[a];
+                side_ray = v_norm(to_tip - edge * v_dot(to_tip, edge));
+                expected = v_norm(cap_ray + side_ray);
+                delta = top[i] - bottom[i];
+                measured = [delta[0], delta[1], z1 - z0];
+                measured_across_edge = v_norm(measured - edge * v_dot(measured, edge));
+                assert_near(v_dot(measured_across_edge, expected), -1, EPS,
+                    str(label, " span ", i, " bisects the cap and triangle rays"));
+            }
+        }
+}
+
 module test_ps_face_region_loop_shells__star_antiprism_vertex_clips_drop_duplicate_cap_points() {
     // This fixture exercises the short-half-step star cap's narrow vertex clips.
     p = poly_antiprism(5, p = 3, angle = -180);
@@ -419,6 +471,8 @@ module run_TestFaceRegions() {
     test_ps_face_region_loop_shells__side_inset_compensates_face_offset();
     test_ps_face_region_loop_shells__matches_boundary_loop_count();
     test_ps_face_region_loop_shells__pentagram_zmax_expands_outward();
+    test_ps_face_region_loop_shells__tetrahedron_bevel_expands_outward();
+    test_ps_face_region_loop_shells__antiprism_caps_bisect_shared_edge_wedge();
     test_ps_face_region_loop_shells__star_antiprism_vertex_clips_drop_duplicate_cap_points();
     test_ps_face_region_loop_shells__zero_winding_exposure_uses_same_winding_fallback();
     test_ps_face_region_loop_shells__anti_tet_hex_is_finite();
