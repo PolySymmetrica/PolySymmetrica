@@ -732,6 +732,16 @@ function _ps_faces_semantic_origin_orient(verts, faces) =
     let(oriented = [for (f = faces) ps_orient_face_outward(verts, f)])
     _ps_faces_winding_consistent(oriented, true) ? oriented : undef;
 
+// Preserve an already physically outward face set even when crossed geometry
+// makes its shared directed edges inconsistent. Use the mesh's own center so
+// this remains translation-independent.
+function _ps_faces_individually_outward(verts, faces, eps=1e-9) =
+    let(center = _ps_poly_mid_center(verts, faces))
+    min([
+        for (f = faces)
+            v_dot(ps_face_centroid(verts, f) - center, ps_face_normal(verts, f)) >= -eps ? 1 : 0
+    ]) == 1;
+
 // Function: _ps_faces_for_indices()
 // Usage:
 //   result = _ps_faces_for_indices(faces, idxs);
@@ -2384,18 +2394,24 @@ function ps_orient_face_outward(verts, f) =
 //   Orient all faces as an OpenSCAD LHR outward shell where a global volume
 //   direction is available.
 //   .
-//   - Returns: topology-consistent face list, possibly reversed as a whole
+//   - Returns: outward-oriented face list, possibly reversed as a whole
 //   .
 //   - Limitations/Gotchas: keeps per-face semantic orientation when that already
 //     forms a coherent shell; otherwise repairs shared-edge winding before the
-//     global outside decision. Zero-volume/open face sets keep the repaired seed
-//     orientation.
+//     global outside decision. Crossed single-component geometry may retain
+//     individually outward faces whose shared directed edges are inconsistent.
+//     Zero-volume/open face sets keep the repaired seed orientation.
 // Arguments:
 //   verts = 3D vertex list
 //   faces = face list
 //   eps = normalized signed-volume tolerance
 function ps_orient_all_faces_outward(verts, faces, eps=1e-9) =
-    let(semantic = _ps_faces_semantic_origin_orient(verts, faces))
-    !is_undef(semantic)
-        ? semantic
+    let(
+        semantic = _ps_faces_semantic_origin_orient(verts, faces),
+        already_outward = _ps_faces_individually_outward(verts, faces, eps)
+    )
+    already_outward
+        ? faces
+        : !is_undef(semantic)
+            ? semantic
         : _ps_faces_orient_by_signed_volume(verts, _ps_fix_winding_all(faces), eps);

@@ -60,6 +60,39 @@ function _ps_seg_hits(pts3d, eps=1e-9) =
                         [i, hit[0], j, hit[1], hit[2]]
     ];
 
+function _ps_seg_face_self_crossings(verts, f, eps=1e-9) =
+    let(
+        n = ps_face_frame_normal(verts, f, eps),
+        c = ps_face_centroid(verts, f),
+        a0 = verts[f[0]] - c,
+        proj = a0 - n * v_dot(a0, n),
+        proj_len = norm(proj),
+        ex = proj_len == 0 ? [1,0,0] : proj / proj_len,
+        ey = v_cross(n, ex),
+        pts2d = [
+            for (vid = f)
+                let(vdir = verts[vid] - c)
+                [v_dot(vdir, ex), v_dot(vdir, ey)]
+        ],
+        m = len(pts2d)
+    )
+    len([
+        for (i = [0:1:m-1])
+            for (j = [i+1:1:m-1])
+                if (abs(i-j) > 1 && !(i == 0 && j == m-1))
+                    let(
+                        a = pts2d[i],
+                        b = pts2d[(i+1)%m],
+                        c2 = pts2d[j],
+                        d2 = pts2d[(j+1)%m],
+                        o1 = _ps_seg_orient2(a, b, c2),
+                        o2 = _ps_seg_orient2(a, b, d2),
+                        o3 = _ps_seg_orient2(c2, d2, a),
+                        o4 = _ps_seg_orient2(c2, d2, b)
+                    )
+                    if (o1*o2 < -eps && o3*o4 < -eps) 1
+    ]);
+
 function _ps_seg_sort_uniq(vals, eps=1e-9) =
     let(sv = _ps_sort(vals))
     [
@@ -1925,13 +1958,33 @@ function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_ver
 function _ps_scl_cut_edge_count(cell) =
     len([for (kind = cell[3]) if (kind == "cut") 1]);
 
-// Use the original oriented polygons. A filled star triangulation would
-// discard the winding multiplicity of its overlapping sectors.
+// Use the original polygon loops, preserving their winding multiplicity
+// rather than triangulating a filled star.  Material occupancy needs a
+// coherent shell orientation, but that orientation is private to this ray
+// calculation: a crossed retrograde antiprism can have every physical face
+// pointing outward while its shared directed edges necessarily disagree.
+function _ps_seg_material_face_loops(verts, faces, eps=1e-8) =
+    len(_ps_face_components(faces)) != 1 ? undef :
+    let(
+        anchors = [
+            for (fi = [0:1:len(faces)-1])
+                if (_ps_seg_face_self_crossings(verts, faces[fi], eps) > 0) fi
+        ],
+        fixed = [
+            for (fi = [0:1:len(faces)-1])
+                _ps_list_contains(anchors, fi) ? faces[fi] : undef
+        ],
+        propagated = _ps_fix_winding_queue(faces, fixed, anchors),
+        oriented = _ps_fix_winding_all(faces, propagated)
+    )
+    _ps_faces_winding_consistent(oriented) ? oriented : undef;
+
 function _ps_seg_material_ray_faces(verts, faces, eps) =
-    len(_ps_face_components(faces)) != 1 || !_ps_faces_winding_consistent(faces) ? undef :
+    let(material_faces = _ps_seg_material_face_loops(verts, faces, eps))
+    is_undef(material_faces) ? undef :
     let(
         ray_faces = [
-            for (f = faces)
+            for (f = material_faces)
                 let(n = ps_face_frame_normal(verts, f),
                     d = v_dot(n, verts[f[0]]))
                 object(pts=ps_xy([for (i = f) verts[i]]), normal=n, offset=d,
@@ -2030,9 +2083,9 @@ function _ps_face_cut_material_partition(face_ctx, eps, filter_parent) =
 //   Build ordered seam-clearance loop records for a face.
 //   .
 //   - Returns: seam-clearance loop records for buried cut cells on a closed,
-//     coherently wound planar component
+//     planar component
 //   .
-//   - Limitations/Gotchas: open, inconsistently wound, nonplanar, and compound inputs still use directional visibility
+//   - Limitations/Gotchas: open, nonplanar, and compound inputs still use directional visibility; an individually outward but inconsistently wound component uses a private coherent material orientation, preserving self-crossing face loops as anchors.
 // Arguments:
 //   face_ctx = face-local context
 //   eps = foreign cut controls
