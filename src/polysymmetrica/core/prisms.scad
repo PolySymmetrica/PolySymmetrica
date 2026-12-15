@@ -10,15 +10,12 @@ use <funcs.scad>
 function _ps_prism_height(edge, height, height_scale) =
     ((is_undef(height) ? edge : height) * height_scale);
 
-function _ps_antiprism_height(n, p, edge, angle, eps=1e-12) =
-    let(
-        r = _ps_polygram_radius(n, p, edge),
-        theta = 180 * _ps_polygram_signed_step(n, p) / n + angle,
-        d2 = 2 * r * r * (1 - cos(theta)),
-        h2 = edge * edge - d2,
-        _ok = assert(h2 >= -eps, str("poly_antiprism: invalid angle/edge (no real height), n=", n, " p=", p, " edge=", edge, " angle=", angle))
-    )
-    (h2 <= 0) ? 0 : sqrt(h2);
+function _ps_antiprism_height(n, p, edge, radius, twist, eps=1e-12) =
+    let(height_sq = edge * edge - 2 * radius * radius * (1 - cos(twist)))
+    assert(height_sq > eps * edge * edge,
+        str("poly_antiprism: no positive automatic height for n=", n, " p=", p,
+            " at twist=", twist, " degrees. Supply height or adjust angle."))
+    sqrt(height_sq);
 
 // Function: poly_prism()
 // Usage:
@@ -27,7 +24,7 @@ function _ps_antiprism_height(n, p, edge, angle, eps=1e-12) =
 //   Build a regular, star, or compound prism with `{n,p}` caps.
 // Arguments:
 //   n = cap side count.
-//   p = polygon step for the cap cycle. `p=1` gives an ordinary prism; other valid steps give star, retrograde, or compound cap cycles.
+//   p = directed cap step. Retrograde steps reverse the source cycles on the aligned rings.
 //   edge = target edge length for cap and side edges.
 //   height = explicit distance between cap planes; when `undef`, uses `edge`.
 //   height_scale = multiplier applied after choosing `height`.
@@ -72,14 +69,14 @@ function poly_prism(n=3, p=1, edge=1, height=undef, height_scale=1) =
 //   result = poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef,
 //       height_scale=1);
 // Description:
-//   Build a regular, star, or compound antiprism with `{n,p}` caps and `2n`
-//   side triangles.
+//   Build a regular, star, crossed, or compound antiprism with `{n,p}` source
+//   cap cycles and `2n` side triangles.
 // Arguments:
 //   n = cap side count.
-//   p = polygon step for the cap cycle. `p=1` gives an ordinary antiprism; other valid steps give star, retrograde, or compound cap cycles.
-//   edge = target cap and side edge length when `height` is `undef`.
-//   angle = additional top-cap twist in degrees, added after the default antiprism half-step twist.
-//   height = explicit distance between cap planes; when `undef`, solves the height that makes side edges length `edge`.
+//   p = directed cap step. A retrograde step (`p > n/2`) selects the crossed half-step twist.
+//   edge = cap edge length and the target lateral edge length for automatic height.
+//   angle = additional top-cap twist in degrees, added to `180*p/n`.
+//   height = explicit cap separation. When `undef`, solves for an edge of length `edge` between corresponding ring vertices.
 //   height_scale = multiplier applied after choosing or computing `height`.
 function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1) =
     let(
@@ -88,13 +85,15 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
         p_eff = np[1],
         _e_ok = assert(edge > 0, "poly_antiprism: edge must be > 0"),
         _hs_ok = assert(height_scale > 0, "poly_antiprism: height_scale must be > 0"),
-        h_base = is_undef(height) ? _ps_antiprism_height(n_eff, p_eff, edge, angle) : height,
+        r = _ps_polygram_radius(n_eff, p_eff, edge),
+        // Halve the requested step before reducing modulo a turn. For a
+        // retrograde cap this picks the midpoint across the axis.
+        theta = 180 * p_eff / n_eff + angle,
+        h_base = is_undef(height) ? _ps_antiprism_height(n_eff, p_eff, edge, r, theta) : height,
         h = h_base * height_scale,
         _h_ok = assert(h > 0, "poly_antiprism: height must be > 0"),
-        r = _ps_polygram_radius(n_eff, p_eff, edge),
         z0 = -h / 2,
         z1 = h / 2,
-        theta = 180 * _ps_polygram_signed_step(n_eff, p_eff) / n_eff + angle,
         bottom = _ps_ngon_ring(n_eff, r, z0, 0),
         top = _ps_ngon_ring(n_eff, r, z1, theta),
         source = _ps_polygram_source(n_eff, p_eff),

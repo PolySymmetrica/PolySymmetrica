@@ -77,8 +77,8 @@ starprism_cases = [
     ["prism {7/5}", function() poly_prism(7, 5)],
     ["antiprism {7/2}", function() poly_antiprism(7, 2)],
     ["antiprism {7/3}", function() poly_antiprism(7, 3)],
-    ["antiprism {7/4}", function() poly_antiprism(7, 4)],
-    ["antiprism {7/5}", function() poly_antiprism(7, 5, height=0.5)],
+    ["crossed antiprism {7/4}", function() poly_antiprism(7, 4)],
+    ["crossed antiprism {7/5} (explicit h)", function() poly_antiprism(7, 5, height=0.5)],
 ];
 
 for (item = with_index(starprism_cases)) {

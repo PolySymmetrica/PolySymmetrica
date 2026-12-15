@@ -57,12 +57,20 @@ function _top_bottom_neighbors(poly, n, top_i) =
 
 function _xy2(p) = [p[0], p[1]];
 
-function _mirror_y3(p) = [p[0], -p[1], p[2]];
-
-function _mirror_idx(n, i) =
-    (n - i) % n;
-
 function _face_vertex_set(face) = _ps_sort(face);
+
+function _cap_steps(face, n) =
+    [for (i = [0:1:len(face)-1]) (n + face[(i + 1) % len(face)] - face[i]) % n];
+
+// The axis pierces a triangle when the origin lies strictly inside its XY projection.
+function _side_triangles_crossing_axis(poly) =
+    len([
+        for (face = poly.faces)
+            if (len(face) == 3)
+                let(cross_z = [for (i = [0:2]) v_cross(poly.verts[face[i]], poly.verts[face[(i + 1) % 3]])[2]])
+                if (min(cross_z) > EPS || max(cross_z) < -EPS)
+                    1
+    ]);
 
 module test_ps_cycle_vertex_infos__wraps_an_arbitrary_cycle() {
     infos = ps_cycle_vertex_infos([10, 4, 7, 2]);
@@ -114,7 +122,7 @@ module test_ps_polygram_source__retrograde_cycle() {
 }
 
 module test_poly_star_prism__side_faces_follow_directed_cap_edges() {
-    for (p = [2, 3]) {
+    for (p = [2, 3, 4]) {
         n = 7;
         poly = poly_prism(n, p = p);
         source = _ps_polygram_source(n, p);
@@ -233,6 +241,7 @@ module test_poly_star_antiprism__counts_and_validity() {
 
 module test_poly_retro_prism__counts_and_validity() {
     p = poly_prism(7, p=4);
+    forward = poly_prism(7, p=3);
     assert_int_eq(_ps_polygram_signed_step(7, 4), -3, "retro prism signed step");
     assert_int_eq(_ps_polygram_cycle(7, 4)[1], 4, "retro prism keeps requested winding");
     assert_int_eq(len(poly_verts(p)), 14, "retro prism {7,4} verts");
@@ -241,7 +250,12 @@ module test_poly_retro_prism__counts_and_validity() {
     assert_int_eq(_count_faces_of_size(p, 7), 2, "retro prism {7,4} two 7-gon caps");
     assert_int_eq(_count_faces_of_size(p, 4), 7, "retro prism {7,4} seven side quads");
     assert_true(poly_valid(p, "star_ok"), "retro prism {7,4} star_ok valid");
+    assert(poly_validate_winding(p), "retro prism has opposite directions along each shared edge");
+    assert(_cap_steps(p.faces[0], 7) == [for (i = [0:6]) 3], "straight prism lower cap winds toward -Z");
+    assert(_cap_steps(p.faces[1], 7) == [for (i = [0:6]) 4], "straight prism upper cap winds toward +Z");
     assert(_edge_rel_spread(p) < 1e-10, "retro prism {7,4} uniform edges");
+    assert(max([for (i = [0:13]) norm(p.verts[i] - forward.verts[i])]) <= EPS,
+        "reversing the source step leaves the straight prism's rings in place");
 }
 
 module test_poly_retro_antiprism__counts_and_validity() {
@@ -252,6 +266,7 @@ module test_poly_retro_antiprism__counts_and_validity() {
     assert_int_eq(_count_faces_of_size(p, 7), 2, "retro antiprism {7,4} two 7-gon caps");
     assert_int_eq(_count_faces_of_size(p, 3), 14, "retro antiprism {7,4} fourteen side triangles");
     assert_true(poly_valid(p, "star_ok"), "retro antiprism {7,4} star_ok valid");
+    assert(poly_validate_winding(p), "crossed antiprism has opposite directions along each shared edge");
     assert(_edge_rel_spread(p) < 1e-10, "retro antiprism {7,4} uniform edges");
 }
 
@@ -265,34 +280,38 @@ module test_poly_antiprism__even_forward_step_phase_keeps_crossed_adjacency() {
     assert(_top_bottom_neighbors(p2, 7, 6) == [1, 6], "{7,2} aligned top should join bottom #6 and #1");
 }
 
-module test_poly_retro_antiprism__signed_twist_mirrors_forward_counterpart() {
-    p1 = poly_antiprism(5, p=1);
-    p4_5 = poly_antiprism(5, p=4);
-    v1 = poly_verts(p1);
-    v4_5 = poly_verts(p4_5);
+module test_poly_retro_antiprism__7_4_crosses_axis_and_preserves_pairing() {
+    forward = poly_antiprism(7, 3);
+    crossed = poly_antiprism(7, 4);
+    cycle = [0, 4, 1, 5, 2, 6, 3];
+    verts = crossed.verts;
 
-    p3 = poly_antiprism(7, p=3);
-    p4_7 = poly_antiprism(7, p=4);
-    v3 = poly_verts(p3);
-    v4_7 = poly_verts(p4_7);
+    assert_int_eq(_side_triangles_crossing_axis(forward), 0, "7/3 side triangles miss the axis");
+    assert_int_eq(_side_triangles_crossing_axis(crossed), 14, "7/4 side triangles pierce the axis");
+    assert(_cap_steps(crossed.faces[0], 7) == [for (i = [0:6]) 4], "crossed lower cap winds toward +Z");
+    assert(_cap_steps(crossed.faces[1], 7) == [for (i = [0:6]) 3], "crossed upper cap winds toward -Z");
 
-    assert_int_eq(_ps_polygram_signed_step(5, 4), -1, "retro antiprism {5,4} signed step");
-    assert_true(poly_valid(p4_5, "closed"), "retro antiprism {5,4} should be closed valid");
-    assert(_edge_rel_spread(p4_5) < 1e-10, "retro antiprism {5,4} uniform edges");
+    // Unit-edge cap separation of the heptagrammic crossed antiprism.
+    cap_height = 2 * sqrt(cos(180 / 7) * (1 - cos(180 / 7)));
+    twist = 720 / 7;
+    assert_near(verts[7][2] - verts[0][2], cap_height, EPS, "7/4 height");
+    for (i = [0:6]) {
+        a = cycle[i];
+        b = cycle[(i + 1) % len(cycle)];
+        assert(_face_vertex_set(crossed.faces[2 + i]) == _face_vertex_set([a, b, 7 + a]), "bottom side triangle");
+        assert(_face_vertex_set(crossed.faces[9 + i]) == _face_vertex_set([b, 7 + b, 7 + a]), "top side triangle");
 
-    assert_int_eq(_ps_polygram_signed_step(7, 4), -3, "retro antiprism {7,4} signed step");
-
-    for (i = [0:1:4]) {
-        j = _mirror_idx(5, i);
-        assert(norm(_mirror_y3(v1[i]) - v4_5[j]) < 1e-9, str("{5,4} bottom mirror vertex i=", i));
-        assert(norm(_mirror_y3(v1[5 + i]) - v4_5[5 + j]) < 1e-9, str("{5,4} top mirror vertex i=", i));
+        v = verts[i];
+        expected = [v[0] * cos(twist) - v[1] * sin(twist), v[0] * sin(twist) + v[1] * cos(twist)];
+        assert(norm(_xy2(verts[7 + i]) - expected) <= EPS, "7/4 top vertex follows the crossed half-step");
     }
+}
 
-    for (i = [0:1:6]) {
-        j = _mirror_idx(7, i);
-        assert(norm(_mirror_y3(v3[i]) - v4_7[j]) < 1e-9, str("{7,4} bottom mirror vertex i=", i));
-        assert(norm(_mirror_y3(v3[7 + i]) - v4_7[7 + j]) < 1e-9, str("{7,4} top mirror vertex i=", i));
-    }
+module test_poly_retro_antiprism__explicit_height_allows_nonuniform_crossing() {
+    p = poly_antiprism(5, p = 4, height = 0.6, height_scale = 1.5);
+    assert(poly_valid(p, "star_ok") && poly_validate_winding(p), "explicit-height 5/4 crossed antiprism is coherent");
+    assert_int_eq(_side_triangles_crossing_axis(p), 10, "5/4 side triangles pierce the axis");
+    assert_near(p.verts[5][2] - p.verts[0][2], 0.9, EPS, "explicit crossed antiprism height scale");
 }
 
 module test_poly_compound_prism__non_coprime_step_splits_cap_cycles() {
@@ -345,7 +364,8 @@ module run_TestPrisms() {
     test_poly_retro_prism__counts_and_validity();
     test_poly_retro_antiprism__counts_and_validity();
     test_poly_antiprism__even_forward_step_phase_keeps_crossed_adjacency();
-    test_poly_retro_antiprism__signed_twist_mirrors_forward_counterpart();
+    test_poly_retro_antiprism__7_4_crosses_axis_and_preserves_pairing();
+    test_poly_retro_antiprism__explicit_height_allows_nonuniform_crossing();
     test_poly_compound_prism__non_coprime_step_splits_cap_cycles();
     test_poly_compound_antiprism__non_coprime_step_splits_cap_cycles();
     test_poly_star_prism__dual_and_rectify_validity();
