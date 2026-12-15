@@ -291,6 +291,15 @@ module test_ps_face_region_loop_shells__pentagram_zmax_expands_outward() {
     assert(_test_shell_caps_are_simple(shells[0]), "pentagram shell cap loops should be simple");
 }
 
+module test_ps_face_region_loop_shells__tetrahedron_bevel_expands_outward() {
+    ctx = ps_face_site_face_local_context(_test_face_site(tetrahedron(), 0));
+    shells = ps_face_region_loop_shells(ctx, -0.08, 0.08);
+    assert_int_eq(len(shells), 1, "tetrahedron face produces one shell");
+    bottom = 2 * _test_loop_inradius(ps_loop_shell_bottom_loop2d(shells[0]));
+    top = 2 * _test_loop_inradius(ps_loop_shell_top_loop2d(shells[0]));
+    assert_near((top - bottom) / 0.16, sqrt(2), EPS, "tetrahedron outward bevel slope");
+}
+
 module test_ps_face_region_loop_shells__antiprism_caps_bisect_shared_edge_wedge() {
     z0 = -0.1;
     z1 = 0.1;
@@ -462,6 +471,7 @@ module run_TestFaceRegions() {
     test_ps_face_region_loop_shells__side_inset_compensates_face_offset();
     test_ps_face_region_loop_shells__matches_boundary_loop_count();
     test_ps_face_region_loop_shells__pentagram_zmax_expands_outward();
+    test_ps_face_region_loop_shells__tetrahedron_bevel_expands_outward();
     test_ps_face_region_loop_shells__antiprism_caps_bisect_shared_edge_wedge();
     test_ps_face_region_loop_shells__star_antiprism_vertex_clips_drop_duplicate_cap_points();
     test_ps_face_region_loop_shells__zero_winding_exposure_uses_same_winding_fallback();

@@ -146,36 +146,6 @@ function _ps_fr_span_exterior_ray(site) =
 function _ps_fr_span_filled_ray(site) =
     [0, (ps_boundary_span_site_filled_side(site) < 0) ? -1 : 1, 0];
 
-// Function: _ps_fr_winding_number()
-// Usage:
-//   result = _ps_fr_winding_number(pt, poly, eps);
-// Description:
-//   Compute integer winding number of a 2D loop around a point.
-//   .
-//   - Returns: integer winding number
-// Arguments:
-//   pt = 2D point
-//   poly = 2D loop
-//   eps = orientation tolerance
-function _ps_fr_winding_number(pt, poly, eps=1e-9) =
-    let(
-        x = pt[0],
-        y = pt[1],
-        n = len(poly)
-    )
-    ps_sum([
-        for (i = [0:1:n-1])
-            let(
-                j = (i + 1) % n,
-                a = poly[i],
-                b = poly[j],
-                is_left = _ps_fr_orient2(a, b, pt)
-            )
-            (a[1] <= y && b[1] > y && is_left > eps) ? 1 :
-            (a[1] > y && b[1] <= y && is_left < -eps) ? -1 :
-            0
-    ]);
-
 // Function: _ps_fr_cell_winding_signs()
 // Usage:
 //   result = _ps_fr_cell_winding_signs(face_pts3d_local, cells, eps);
@@ -193,7 +163,7 @@ function _ps_fr_cell_winding_signs(face_pts3d_local, cells, eps=1e-8) =
         for (cell = cells)
             let(
                 probe = _ps_seg_cycle_probe_point(cell[0], eps),
-                wn = _ps_fr_winding_number(probe, face_pts2d, eps)
+                wn = _ps_seg_signed_winding_2d(probe, face_pts2d, eps)
             )
             (wn > 0) ? 1 : (wn < 0) ? -1 : 0
     ];

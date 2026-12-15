@@ -1925,15 +1925,114 @@ function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_ver
 function _ps_scl_cut_edge_count(cell) =
     len([for (kind = cell[3]) if (kind == "cut") 1]);
 
+// Use the original oriented polygons. A filled star triangulation would
+// discard the winding multiplicity of its overlapping sectors.
+function _ps_seg_material_ray_faces(verts, faces, eps) =
+    len(_ps_face_components(faces)) != 1 || !_ps_faces_winding_consistent(faces) ? undef :
+    let(
+        ray_faces = [
+            for (f = faces)
+                let(n = ps_face_frame_normal(verts, f),
+                    d = v_dot(n, verts[f[0]]))
+                object(pts=ps_xy([for (i = f) verts[i]]), normal=n, offset=d,
+                    planar=norm(n) > 0 && max([for (i = f) abs(v_dot(n, verts[i]) - d)]) <= eps)
+        ]
+    )
+    len([for (f = ray_faces) if (!f.planar) 1]) > 0 ? undef : ray_faces;
+
+function _ps_seg_signed_winding_2d(pt, loop, eps=0) =
+    ps_sum([
+        for (i = [0:len(loop)-1])
+            let(a = loop[i], b = loop[(i+1) % len(loop)], turn = _ps_seg_orient2(a, b, pt))
+            a[1] <= pt[1] && b[1] > pt[1] && turn > eps ? 1 :
+            b[1] <= pt[1] && a[1] > pt[1] && turn < -eps ? -1 : 0
+    ]);
+
+// An ambiguous hit (edge, vertex, or coincident with the target) requires a
+// different sample. A face behind the target contributes nothing to this ray.
+function _ps_seg_material_ray_hit(pt, face, eps) =
+    let(n = face.normal, delta = face.offset - v_dot(n, [pt[0], pt[1], 0]))
+    abs(n[2]) <= 1e-12
+        ? (_ps_seg_point_on_poly_boundary(pt, face.pts, eps) ? undef : 0)
+        : let(z = delta / n[2])
+            z < -eps ? 0 :
+            _ps_seg_point_on_poly_boundary(pt, face.pts, eps) ? undef :
+            let(w = _ps_seg_signed_winding_2d(pt, face.pts))
+            w == 0 ? 0 : z <= eps ? undef : -w;
+
+// Above is the oriented sum to infinity. Crossing the target into the
+// lower half-space adds the target's full local winding.
+function _ps_seg_material_windings_at(pt, ray_faces, face_idx, eps) =
+    let(
+        surface = ray_faces[face_idx],
+        hits = [for (i = [0:len(ray_faces)-1]) if (i != face_idx) _ps_seg_material_ray_hit(pt, ray_faces[i], eps)],
+        jump = _ps_seg_point_on_poly_boundary(pt, surface.pts, eps) ? 0 : -_ps_seg_signed_winding_2d(pt, surface.pts)
+    )
+    jump == 0 || _ps_index_of_undef(hits) >= 0 ? undef :
+    let(above = ps_sum(hits)) [above, above + jump];
+
+function _ps_seg_material_at_cell_probe(pt, pts, ray_faces, face_idx, eps) =
+    !_ps_seg_point_in_poly_evenodd(pt, pts, eps) || _ps_seg_point_on_poly_boundary(pt, pts, eps)
+        ? undef : _ps_seg_material_windings_at(pt, ray_faces, face_idx, eps);
+
+function _ps_seg_material_windings_for_cell(pts, ray_faces, face_idx, eps) =
+    let(w = _ps_seg_material_at_cell_probe(_ps_seg_cycle_probe_point(pts, eps), pts, ray_faces, face_idx, eps))
+    !is_undef(w) ? w :
+    let(
+        alternatives = [
+            for (t = _ps_seg_triangulate_simple_poly_idx(pts, eps))
+                let(p = pts[t[0]] * 0.2 + pts[t[1]] * 0.3 + pts[t[2]] * 0.5,
+                    hit = _ps_seg_material_at_cell_probe(p, pts, ray_faces, face_idx, eps))
+                if (!is_undef(hit)) hit
+        ]
+    )
+    len(alternatives) == 0 || len([for (hit = alternatives) if (hit != alternatives[0]) 1]) > 0
+        ? undef : alternatives[0];
+
+// 0 marks material on both sides. An indeterminate sample or an empty pair
+// has no exposure decision and cannot select a clearance loop.
+function _ps_seg_cut_cell_exposure(windings) =
+    is_undef(windings) ? undef :
+    windings[0] == 0 && windings[1] != 0 ? 1 :
+    windings[0] != 0 && windings[1] == 0 ? -1 :
+    windings[0] != 0 && windings[1] != 0 ? 0 : undef;
+
+// Keep the indexed cell (including its parent/cut edge lineage) so both
+// printable plates and their clearance cutters can consume this partition.
+function _ps_seg_cut_cell_material(cells, target_sign, ray_faces, face_idx, eps) =
+    [
+        for (ci = [0:len(cells)-1])
+            let(cell = cells[ci])
+            if (_ps_seg_poly_area2(cell[0]) * target_sign < -eps)
+                let(w = is_undef(ray_faces) ? undef : _ps_seg_material_windings_for_cell(cell[0], ray_faces, face_idx, eps))
+                object(cell_idx=ci, cell=cell, windings=w, exposure_sign=_ps_seg_cut_cell_exposure(w))
+    ];
+
+function _ps_face_cut_material_partition(face_ctx, eps, filter_parent) =
+    let(
+        pts = ps_face_local_context_pts2d(face_ctx),
+        fi = ps_face_local_context_idx(face_ctx),
+        faces = ps_face_local_context_poly_faces_idx(face_ctx),
+        verts = ps_face_local_context_poly_verts_local(face_ctx),
+        enriched = ps_face_local_context_target_local_poly_context(face_ctx).enriched_poly,
+        cuts = ps_face_geom_cut_entries(pts, fi, faces, verts, eps, filter_parent, enriched),
+        target_sign = _ps_seg_fill_target_sign_for_face_pts(pts, eps),
+        cells = len(cuts) == 0 ? [] : _ps_face_cut_split_cells_from_cuts(pts, [for (entry = cuts) entry[0]], eps),
+        ray_faces = len(cells) == 0 ? undef : _ps_seg_material_ray_faces(verts, faces, eps)
+    )
+    object(cut_entries=cuts, target_sign=target_sign, has_material_rule=!is_undef(ray_faces),
+        cells=len(cells) == 0 ? [] : _ps_seg_cut_cell_material(cells, target_sign, ray_faces, fi, eps));
+
 // Function: ps_face_seam_clearance_loops()
 // Usage:
 //   result = ps_face_seam_clearance_loops(face_ctx, eps, filter_parent);
 // Description:
 //   Build ordered seam-clearance loop records for a face.
 //   .
-//   - Returns: seam-clearance loop records for hidden cut-cell loops
+//   - Returns: seam-clearance loop records for buried cut cells on a closed,
+//     coherently wound planar component
 //   .
-//   - Limitations/Gotchas: emits closed cell loops derived from geometry cuts; individual seam-segment placement records are not grouped here
+//   - Limitations/Gotchas: open, inconsistently wound, nonplanar, and compound inputs still use directional visibility
 // Arguments:
 //   face_ctx = face-local context
 //   eps = foreign cut controls
@@ -1945,31 +2044,25 @@ function ps_face_seam_clearance_loops(
 ) =
     let(
         _ctx = assert(!is_undef(face_ctx), "ps_face_seam_clearance_loops: face_ctx must be defined"),
-        face_pts2d = ps_face_local_context_pts2d(face_ctx),
         face_idx = ps_face_local_context_idx(face_ctx),
         poly_faces_idx = ps_face_local_context_poly_faces_idx(face_ctx),
         poly_verts_local = ps_face_local_context_poly_verts_local(face_ctx),
-        enriched = ps_target_local_poly_context_enriched_poly(ps_face_local_context_target_local_poly_context(face_ctx)),
-        target_sign = _ps_seg_fill_target_sign_for_face_pts(face_pts2d, eps),
-        cut_entries = ps_face_geom_cut_entries(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched),
-        cut_segs = [for (e = cut_entries) e[0]],
-        cells = _ps_face_cut_split_cells_from_cuts(face_pts2d, cut_segs, eps),
+        partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent),
         selected = [
-            for (ci = [0:1:len(cells)-1])
+            for (record = partition.cells)
                 let(
-                    cell = cells[ci],
-                    area = _ps_seg_poly_area2(cell[0]),
-                    probe = _ps_seg_cycle_probe_point(cell[0], eps),
-                    hidden = _ps_seg_pt_occluded(probe, face_idx, poly_faces_idx, poly_verts_local, eps)
+                    cell = record.cell,
+                    buried = partition.has_material_rule
+                        ? record.exposure_sign == 0
+                        : _ps_seg_pt_occluded(_ps_seg_cycle_probe_point(cell[0], eps), face_idx, poly_faces_idx, poly_verts_local, eps)
                 )
-                // Hidden clearance islands are opposite-wound before normalization.
-                if (hidden && area * target_sign < -eps && _ps_scl_cut_edge_count(cell) > 0)
-                    [ci, _ps_seg_orient_cell(cell, target_sign, eps)]
+                if (buried && _ps_scl_cut_edge_count(cell) > 0)
+                    [record.cell_idx, _ps_seg_orient_cell(cell, partition.target_sign, eps)]
         ]
     )
     [
         for (li = [0:1:len(selected)-1])
-            _ps_scl_record(li, selected[li][0], selected[li][1], cut_entries)
+            _ps_scl_record(li, selected[li][0], selected[li][1], partition.cut_entries)
     ];
 
 function _ps_scl_edge_z_offset(z, dihedral=undef, max_slope_offset=undef, eps=1e-8) =
