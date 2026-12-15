@@ -137,13 +137,7 @@ vertex-fan clip and use only their boundary spans, because a true source vertex
 can participate in multiple filled-loop semantics after arrangement splitting.
 
 The anti-interference direction is the bisector between a selected current-face
-ray and the adjacent-face ray on the geometrically applicable side of the
-current face. For an ordinary convex adjacency that is the current face `+Z`
-branch. When all source-adjacent faces form a coherent crossed configuration,
-the adjacent face may lie on the `-Z` side and the projection follows it rather
-than forcing a `+Z` branch. Mixed arrangements retain the established `+Z`
-fallback because their individual spans do not define one global crossed side.
-For filled atoms
+ray and the adjacent-face ray on the current face `+Z` branch. For filled atoms
 whose winding sign matches the source face loop, the current-face ray points
 outside the filled atom. For filled atoms whose winding sign is opposite to the
 source face loop, the current-face ray points into the filled side. This matters

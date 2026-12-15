@@ -17,13 +17,6 @@ function _ps_antiprism_height(n, p, edge, radius, twist, eps=1e-12) =
             " at twist=", twist, " degrees. Supply height or adjust angle."))
     sqrt(height_sq);
 
-function _ps_prism_cap_face(verts, cycle, z_sign) =
-    let(normal = ps_face_normal(verts, cycle))
-    (v_dot(normal, [0, 0, z_sign]) >= 0) ? cycle : _ps_reverse(cycle);
-
-function _ps_prism_orient_faces(faces) =
-    _ps_fix_winding_all(faces);
-
 // Function: poly_prism()
 // Usage:
 //   result = poly_prism(n=3, p=1, edge=1, height=undef, height_scale=1);
@@ -53,24 +46,23 @@ function poly_prism(n=3, p=1, edge=1, height=undef, height_scale=1) =
         cycles = _ps_polygram_source_component_cycles(source),
         edge_infos = _ps_polygram_source_edge_infos(source),
         verts = concat(bottom, top),
-        side_faces_raw = [
+        faces_raw = concat(
+            [for (cyc = cycles) cyc], // bottom cap cycle(s) ({n,p})
+            [for (cyc = cycles) [for (v = cyc) n_eff + v]], // top cap cycle(s) ({n,p})
+            [
                 for (edge_info = edge_infos)
                     let(
                         a = _ps_polygram_source_edge_from_idx(edge_info),
                         b = _ps_polygram_source_edge_to_idx(edge_info)
                     )
                     [a, b, n_eff + b, n_eff + a]
-            ],
-        faces = concat(
-            [for (cyc = cycles) _ps_prism_cap_face(verts, cyc, -1)],
-            [for (cyc = cycles) _ps_prism_cap_face(verts, [for (v = cyc) n_eff + v], 1)],
-            side_faces_raw
+            ]
         ),
-        faces_oriented = _ps_prism_orient_faces(faces),
+        faces = ps_orient_all_faces_outward(verts, faces_raw),
         ir = _ps_poly_ir(verts, faces),
         e_over_ir = edge / ir
     )
-    poly_make(verts, faces_oriented, e_over_ir);
+    poly_make(verts, faces, e_over_ir);
 
 // Function: poly_antiprism()
 // Usage:
@@ -108,7 +100,10 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
         cycles = _ps_polygram_source_component_cycles(source),
         edge_infos = _ps_polygram_source_edge_infos(source),
         verts = concat(bottom, top),
-        side_faces_raw = concat(
+        faces_raw = concat(
+            [for (cyc = cycles) ps_orient_face_outward(verts, cyc)], // lower cap winding seed per component
+            [for (cyc = cycles) [for (v = cyc) n_eff + v]], // top cap cycle(s) ({n,p})
+            concat(
                 // Side strip: two triangles per cap-cycle edge.
                 [
                     for (edge_info = edge_infos)
@@ -126,14 +121,12 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
                         )
                             [b, n_eff + b, n_eff + a]
                 ]
-            ),
-        faces = concat(
-            [for (cyc = cycles) _ps_prism_cap_face(verts, cyc, -1)],
-            [for (cyc = cycles) _ps_prism_cap_face(verts, [for (v = cyc) n_eff + v], 1)],
-            side_faces_raw
+            )
         ),
-        faces_oriented = _ps_prism_orient_faces(faces),
+        // The lower cap has a known outward side. Propagate its winding through
+        // each component. Signed volume alone can invert a crossed side strip.
+        faces = _ps_fix_winding_all(faces_raw),
         ir = _ps_poly_ir(verts, faces),
         e_over_ir = edge / ir
     )
-    poly_make(verts, faces_oriented, e_over_ir);
+    poly_make(verts, faces, e_over_ir);

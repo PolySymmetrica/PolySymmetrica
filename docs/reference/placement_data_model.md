@@ -685,7 +685,7 @@ Accessors:
 | `ps_boundary_span_site_dihedral(site)` | Source-edge dihedral metadata, or `undef`. |
 | `ps_boundary_span_site_adj_face_normal_local(site)` | Adjacent face normal in current face-local coordinates, or `undef`. |
 | `ps_boundary_span_site_filled_side(site)` | `+1` when filled area is on the span's left, `-1` on its right, `0` for ambiguous/degenerate spans. |
-| `ps_boundary_span_site_adj_face_dir_span_local(site)` | Adjacent face plane direction in span-local coordinates. It normally follows current face-local `+Z`; when all adjacent source faces form a coherent crossed configuration, it follows `-Z` instead. |
+| `ps_boundary_span_site_adj_face_dir_span_local(site)` | Adjacent face plane direction in span-local coordinates, oriented toward current face-local `+Z`. |
 | `ps_boundary_span_site_kind(site)` | Public lineage: `"source_edge"`, `"source_partial"`, or `"generated_cut"`. |
 | `ps_boundary_span_site_is_generated(site)` | True when kind is not `"source_edge"`. |
 
