@@ -267,6 +267,8 @@ module test_poly_retro_antiprism__counts_and_validity() {
     assert_int_eq(_count_faces_of_size(p, 3), 14, "retro antiprism {7,4} fourteen side triangles");
     assert_true(poly_valid(p, "star_ok"), "retro antiprism {7,4} star_ok valid");
     assert(poly_validate_winding(p), "crossed antiprism has opposite directions along each shared edge");
+    assert(v_dot(ps_face_normal(p.verts, p.faces[0]), [0, 0, -1]) > 1 - EPS, "crossed lower cap faces outward");
+    assert(v_dot(ps_face_normal(p.verts, p.faces[1]), [0, 0, 1]) > 1 - EPS, "crossed upper cap faces outward");
     assert(_edge_rel_spread(p) < 1e-10, "retro antiprism {7,4} uniform edges");
 }
 
@@ -288,8 +290,8 @@ module test_poly_retro_antiprism__7_4_crosses_axis_and_preserves_pairing() {
 
     assert_int_eq(_side_triangles_crossing_axis(forward), 0, "7/3 side triangles miss the axis");
     assert_int_eq(_side_triangles_crossing_axis(crossed), 14, "7/4 side triangles pierce the axis");
-    assert(_cap_steps(crossed.faces[0], 7) == [for (i = [0:6]) 4], "crossed lower cap winds toward +Z");
-    assert(_cap_steps(crossed.faces[1], 7) == [for (i = [0:6]) 3], "crossed upper cap winds toward -Z");
+    assert(_cap_steps(crossed.faces[0], 7) == [for (i = [0:6]) 3], "crossed lower cap winds toward -Z");
+    assert(_cap_steps(crossed.faces[1], 7) == [for (i = [0:6]) 4], "crossed upper cap winds toward +Z");
 
     // Unit-edge cap separation of the heptagrammic crossed antiprism.
     cap_height = 2 * sqrt(cos(180 / 7) * (1 - cos(180 / 7)));

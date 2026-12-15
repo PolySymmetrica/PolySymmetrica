@@ -12,8 +12,6 @@ use <../../../../polysymmetrica/core/placement.scad>
 use <../../../../polysymmetrica/core/prisms.scad>
 
 IR = 10;
-FACE_THK = 0.72;
-RIM_SCALE = 2 / 3;
 CUT_Z0 = -0.78;
 CUT_Z1 = 0.78;
 RAY_R = 0.16;
@@ -45,31 +43,13 @@ module _face_orientation_rays() {
             sphere(r = NODE_R, $fn = 12);
 }
 
-module _face_ring() {
-    face_color = len($ps_face_pts2d) == 7
-        ? "red"
-        : ($ps_face_idx >= 9 ? "green" : "blue");
-
-    // Show the source face at its natural placement plane. The ring and its
-    // face-region subtraction remain the opaque structural overlay.
-    color(face_color, 0.25)
-        linear_extrude(height = 0.12, center = true)
-            polygon(points = $ps_face_pts2d);
-
-    difference() {
-        color(len($ps_face_pts2d) == 7 ? "tomato" : "lightskyblue", 0.82)
-            linear_extrude(height = FACE_THK, center = true)
-                polygon(points = $ps_face_pts2d);
-
-        linear_extrude(height = FACE_THK + 0.12, center = true)
-            scale([RIM_SCALE, RIM_SCALE])
-                polygon(points = $ps_face_pts2d);
-
-        // Subtract the positive face-region intersection volume. Its sloped
-        // boundary is the feature whose orientation is under investigation.
-        ps_face_region_loop_volume(CUT_Z0, CUT_Z1, max_project = 30);
-    }
-
+module _cap_region_halves() {
+    // The two colours identify the local face-frame halves independently of
+    // the cap's global orientation: amber is local -Z and cyan is local +Z.
+    color("darkorange", 0.62)
+        ps_face_region_loop_volume(CUT_Z0, 0, max_project = 30);
+    color("cyan", 0.62)
+        ps_face_region_loop_volume(0, CUT_Z1, max_project = 30);
     _face_orientation_rays();
 }
 
@@ -91,7 +71,7 @@ if (REG_LIST) {
     reg_list_tests(TESTS, render_args = RENDER_ARGS);
 } else {
     _edge_frame(POLY);
-    place_on_faces(POLY, IR)
-        _face_ring();
-    reg_panel_label("{7/4} crossed antiprism face rings", y = -42, z = -26, size = 2.8);
+    place_on_faces(POLY, IR, indices = [0, 1])
+        _cap_region_halves();
+    reg_panel_label("{7/4} crossed antiprism cap-region halves", y = -42, z = -26, size = 2.8);
 }
