@@ -525,7 +525,7 @@ function _ps_seg_boundary_span_adj_face_normal_local(adj_face_idx, poly_faces_id
 function _ps_seg_project_to_plane(v, n) =
     v - n * v_dot(v, n);
 
-function _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, eps=1e-9) =
+function _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, eps=1e-9, branch_sign=1) =
     is_undef(adj_face_normal_local) ? undef :
     let(
         dir0_world = v_norm(v_cross(adj_face_normal_local, source_ex)),
@@ -533,7 +533,7 @@ function _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, ad
         dir_world =
             (norm(dir0_world) <= eps)
                 ? undef
-                : (v_dot(dir0_world, ez) >= v_dot(dir1_world, ez))
+                : (branch_sign * v_dot(dir0_world, ez) >= branch_sign * v_dot(dir1_world, ez))
                     ? dir0_world
                     : dir1_world
     )
@@ -623,7 +623,19 @@ function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx
         arr = ps_face_arrangement(face_pts3d_local, eps),
         cells = arr[4],
         bm = ps_face_boundary_model(face_pts3d_local, eps),
-        spans = bm[3]
+        spans = bm[3],
+        face_ez = [0, 0, 1],
+        adjacent_normals = [
+            for (ei = [0:1:len(face_neighbors_idx)-1])
+                let(adj_face_idx = face_neighbors_idx[ei])
+                if (!is_undef(adj_face_idx))
+                    _ps_seg_boundary_span_adj_face_normal_local(adj_face_idx, poly_faces_idx, poly_verts_local)
+        ],
+        adjacent_branch_sign =
+            len(adjacent_normals) > 0
+                && len([for (normal = adjacent_normals) if (v_dot(normal, face_ez) < -eps) 1]) == len(adjacent_normals)
+                ? -1
+                : 1
     )
     [
         for (si = [0:1:len(spans)-1])
@@ -658,7 +670,7 @@ function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx
                 adj_face_normal_local = _ps_seg_boundary_span_adj_face_normal_local(adj_face_idx, poly_faces_idx, poly_verts_local),
                 filled_cell = is_undef(filled_cell_idx) ? undef : cells[filled_cell_idx],
                 filled_side = _ps_seg_boundary_span_filled_side(seg2d, filled_cell, eps),
-                adj_face_dir_span_local = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, eps),
+                adj_face_dir_span_local = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, eps, adjacent_branch_sign),
                 public_kind = _ps_seg_boundary_span_public_kind(span[5], span[3], span[4], eps),
                 frame = ps_placement_frame(center, ex, ey, ez)
             )

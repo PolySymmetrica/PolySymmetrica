@@ -291,6 +291,21 @@ module test_ps_face_region_loop_shells__pentagram_zmax_expands_outward() {
     assert(_test_shell_caps_are_simple(shells[0]), "pentagram shell cap loops should be simple");
 }
 
+module test_ps_face_region_loop_shells__crossed_antiprism_cap_contracts_outward() {
+    p = poly_antiprism(7, p = 4);
+    site = _test_face_site(p, 0);
+    face_ctx = ps_face_site_face_local_context(site);
+    shells = ps_face_region_loop_shells(face_ctx, -0.78, 0.78, max_project = 30);
+
+    assert_int_eq(len(shells), 1, "crossed antiprism cap should produce one shell");
+    area_zmin = abs(_ps_seg_poly_area2(ps_loop_shell_bottom_loop2d(shells[0])));
+    area_zmax = abs(_ps_seg_poly_area2(ps_loop_shell_top_loop2d(shells[0])));
+    assert(
+        area_zmax < area_zmin,
+        str("crossed antiprism +Z cap should contract outward area_zmin=", area_zmin, " area_zmax=", area_zmax)
+    );
+}
+
 module test_ps_face_region_loop_shells__star_antiprism_vertex_clips_drop_duplicate_cap_points() {
     // This fixture exercises the short-half-step star cap's narrow vertex clips.
     p = poly_antiprism(5, p = 3, angle = -180);
@@ -419,6 +434,7 @@ module run_TestFaceRegions() {
     test_ps_face_region_loop_shells__side_inset_compensates_face_offset();
     test_ps_face_region_loop_shells__matches_boundary_loop_count();
     test_ps_face_region_loop_shells__pentagram_zmax_expands_outward();
+    test_ps_face_region_loop_shells__crossed_antiprism_cap_contracts_outward();
     test_ps_face_region_loop_shells__star_antiprism_vertex_clips_drop_duplicate_cap_points();
     test_ps_face_region_loop_shells__zero_winding_exposure_uses_same_winding_fallback();
     test_ps_face_region_loop_shells__anti_tet_hex_is_finite();

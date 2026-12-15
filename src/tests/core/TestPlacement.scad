@@ -1123,6 +1123,32 @@ module test_ps_face_boundary_span_sites__anti_tet_hex_is_span_directional() {
     }
 }
 
+module test_ps_face_boundary_span_sites__crossed_antiprism_follows_adjacent_face_side() {
+    p = poly_antiprism(7, p = 4);
+    place_on_faces(p) {
+        if ($ps_face_idx == 0) {
+            sites = _ps_face_boundary_span_sites(
+                $ps_face_pts3d_local,
+                $ps_face_idx,
+                $ps_poly_faces_idx,
+                $ps_poly_verts_local,
+                $ps_face_neighbors_idx,
+                $ps_face_dihedrals,
+                1e-9
+            );
+
+            assert(len(sites) > 0, "crossed antiprism cap should expose boundary spans");
+            for (site = sites) {
+                dir = ps_boundary_span_site_adj_face_dir_span_local(site);
+                adj_normal = ps_boundary_span_site_adj_face_normal_local(site);
+                assert(!is_undef(adj_normal), "crossed antiprism cap should retain adjacent-face normals");
+                assert(v_dot(adj_normal, [0, 0, 1]) < -0.5, "crossed antiprism cap adjacent faces should lie on the opposite local-Z side");
+                assert(dir[2] < -0.5, "crossed antiprism span direction should follow the adjacent-face side");
+            }
+        }
+    }
+}
+
 module test_ps_face_visible_segments__cube_face_unchanged() {
     p = hexahedron();
     place_on_faces(p) {
@@ -1249,6 +1275,7 @@ module run_TestPlacement() {
     test_ps_boundary_span_site_accessors__match_record_layout_and_frame();
     test_ps_face_boundary_span_direction__projects_source_edge_into_face_plane();
     test_ps_face_boundary_span_sites__anti_tet_hex_is_span_directional();
+    test_ps_face_boundary_span_sites__crossed_antiprism_follows_adjacent_face_side();
     test_ps_face_visible_segments__cube_face_unchanged();
     test_ps_face_visible_segments__star_antiprism_side_reduced();
     test_ps_face_visible_segments__cells_preserve_parent_winding();
