@@ -1110,30 +1110,30 @@ function ps_proxy_volume_group_face_replay_sites(group, ctx, eps=1e-8) =
 //   classify_opts = optional `[detail, eps, radius, include_geom]` tuple used to compute classification when `classify` is `undef`.
 function _ps_face_sites_from_base(base) =
     let(
-        poly = base.poly,
         exp_edge_len = base.edge_len,
         scale = exp_edge_len,
         verts = base.verts,
-        faces = base.faces,
         faces0 = base.faces_oriented,
         edges = base.edges,
         edge_faces = base.edge_faces,
         face_n = base.face_normals,
         enriched = base.enriched_poly,
+        face_geometry = _ps_enriched_poly_face_geometry(enriched),
         cls = base.classify,
         family_counts = base.family_counts,
-        face_family_ids = is_undef(cls) ? [] : ps_classify_face_ids(cls, len(faces)),
+        face_family_ids = is_undef(cls) ? [] : ps_classify_face_ids(cls, len(faces0)),
         edge_family_count = is_undef(family_counts) ? undef : family_counts[1],
         vert_family_count = is_undef(family_counts) ? undef : family_counts[2]
     )
     [
-        for (fi = [0:1:len(faces)-1])
+        for (fi = [0:1:len(faces0)-1])
             let(
-                f = faces[fi],
-                center = poly_face_center(poly, fi, scale),
-                ex = poly_face_ex(poly, fi, scale),
-                ey = poly_face_ey(poly, fi, scale),
-                ez = poly_face_ez(poly, fi, scale),
+                f = faces0[fi],
+                fact = face_geometry[fi],
+                center = fact["center"] * scale,
+                ex = fact["ex"],
+                ey = fact["ey"],
+                ez = fact["normal"],
                 face_midradius = norm(center),
                 rad_vec = [for (vid = f) norm(verts[vid] * scale - center)],
                 face_radius = ps_sum(rad_vec) / len(rad_vec),
@@ -1180,7 +1180,7 @@ function _ps_face_sites_from_base(base) =
                     face_pts3d_local,
                     face_pts2d,
                     fi,
-                    faces,
+                    faces0,
                     poly_verts_local,
                     face_neighbors_idx,
                     face_dihedrals,

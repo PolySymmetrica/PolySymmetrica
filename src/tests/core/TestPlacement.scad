@@ -867,6 +867,31 @@ module test_place_on_faces__local_z_origin_consistent_for_face_and_poly_verts() 
         }
 }
 
+module test_ps_face_sites__use_one_coherent_face_frame_and_context() {
+    source = hexahedron();
+    verts = poly_verts(source);
+    raw_faces = poly_faces(source);
+    reversed_face = [for (i = [len(raw_faces[0]) - 1:-1:0]) raw_faces[0][i]];
+    p = _ps_poly_object(verts, concat([reversed_face], [for (i = [1:1:len(raw_faces)-1]) raw_faces[i]]), poly_e_over_ir(source));
+    base = _ps_placement_base(p);
+    sites = ps_face_sites(p);
+
+    assert(base.faces != base.faces_oriented, "test input must require coherent face-cycle repair");
+
+    for (site = sites)
+        let(
+            fi = ps_face_site_idx(site),
+            f = base.faces_oriented[fi],
+            expected_normal = ps_face_frame_normal(verts, f),
+            ctx = ps_face_site_face_local_context(site)
+        ) {
+            assert(ps_face_site_frame(site)["ez"] == ps_face_site_ez(site), str("site frame normal accessor fi=", fi));
+            assert(v_dot(ps_face_site_ez(site), expected_normal) > 1 - 1e-9, str("site frame follows coherent face cycle fi=", fi));
+            assert(ps_face_site_poly_faces_idx(site) == base.faces_oriented, str("site context uses coherent face cycles fi=", fi));
+            assert(ps_face_local_context_poly_faces_idx(ctx) == base.faces_oriented, str("face context uses coherent face cycles fi=", fi));
+        }
+}
+
 module test_seg_cycle_probe_point__concave_inside() {
     concave = [[0,0], [4,0], [4,1], [1,1], [1,4], [0,4]];
     probe = _ps_seg_cycle_probe_point(concave, 1e-9);
@@ -1212,6 +1237,7 @@ module run_TestPlacement() {
     test_ps_face_sites__cube_records_match_face_structure();
     test_ps_face_site_accessors__match_record_layout();
     test_ps_face_site_frame_and_context__match_site_accessors();
+    test_ps_face_sites__use_one_coherent_face_frame_and_context();
     test_ps_placement_site_describe_str__detail_includes_nested_context();
     test_ps_edge_sites__cube_records_match_edge_structure();
     test_ps_edge_site_accessors__match_record_layout();
