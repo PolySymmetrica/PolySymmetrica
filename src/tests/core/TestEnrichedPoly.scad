@@ -226,6 +226,54 @@ module test_enriched_poly_crossing_fixture__compound_6_2() {
     }
 }
 
+module test_enriched_poly_crossing_fixture__repaired_face_frame() {
+    source = poly_antiprism(5, p = 2);
+    raw_faces = poly_faces(source);
+    reversed_face = [for (i = [len(raw_faces[2]) - 1:-1:0]) raw_faces[2][i]];
+    p = _ps_poly_object(
+        poly_verts(source),
+        concat(
+            [for (i = [0:1:1]) raw_faces[i]],
+            [reversed_face],
+            [for (i = [3:1:len(raw_faces)-1]) raw_faces[i]]
+        ),
+        poly_e_over_ir(source)
+    );
+
+    place_on_faces(p, inter_radius = 15, indices = 2) {
+        enriched0 = ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context);
+        enriched = _ps_enriched_poly_with_face_crossings(enriched0, $ps_face_idx);
+        cached = ps_face_geom_cut_entries(
+            $ps_face_pts2d,
+            $ps_face_idx,
+            $ps_poly_faces_idx,
+            $ps_poly_verts_local,
+            1e-8,
+            true,
+            enriched
+        );
+        direct = ps_face_geom_cut_entries(
+            $ps_face_pts2d,
+            $ps_face_idx,
+            $ps_poly_faces_idx,
+            $ps_poly_verts_local,
+            1e-8,
+            true
+        );
+
+        assert(len(cached) > 0, "repaired-face crossing fixture should have cached cuts");
+        assert(len(cached) == len(direct), "repaired-face cached/direct cut count");
+        for (cached_entry = cached) {
+            matches = [
+                for (direct_entry = direct)
+                    if (_ps_seg2_eq(cached_entry[0], direct_entry[0], 1e-8)) direct_entry
+            ];
+            assert(len(matches) == 1, "repaired-face cached cut should match direct geometry");
+            assert(abs(cached_entry[2] - matches[0][2]) <= 1e-8, "repaired-face cached cut dihedral");
+        }
+    }
+}
+
 module test_enriched_poly_crossing_fixture__small_collinear_face() {
     s = 1e-5;
     verts = [
@@ -373,6 +421,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__retrograde();
     test_enriched_poly_retro_antiprism__preserves_coherent_winding();
     test_enriched_poly_crossing_fixture__compound_6_2();
+    test_enriched_poly_crossing_fixture__repaired_face_frame();
     test_enriched_poly_crossing_fixture__small_collinear_face();
     test_enriched_poly_crossing_fixture__scaled_frame_tolerance();
     test_enriched_poly_crossing_frame__matches_placement_x_fallback();

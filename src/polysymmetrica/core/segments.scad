@@ -1556,7 +1556,8 @@ function _ps_face_geom_intrinsic_eps(eps, scale) =
 function _ps_enriched_poly_crossing_events(enriched, target_face_idxs=undef, eps=1e-8, frame_eps=1e-12) =
     let(
         verts = _ps_enriched_poly_verts(enriched),
-        faces = _ps_enriched_poly_faces(enriched),
+        faces0 = _ps_enriched_poly_faces_oriented(enriched),
+        faces = is_undef(faces0) ? _ps_enriched_poly_faces(enriched) : faces0,
         component_ids = _ps_enriched_poly_face_topology_component_ids(enriched)
     )
     [
