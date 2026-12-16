@@ -123,14 +123,9 @@ function poly_antiprism(n=3, p=1, edge=1, angle=0, height=undef, height_scale=1)
                 ]
             )
         ),
-        // A crossed retrograde cap is not an ordinary manifold boundary: its
-        // physically outward side triangles require the same directed edge
-        // sense as some cap segments. Orient those faces independently. The
-        // ordinary and compound cases retain shared-edge winding repair.
-        retrograde_single = p_eff > n_eff / 2 && _ps_gcd(n_eff, p_eff) == 1,
-        faces = retrograde_single
-            ? [for (f = faces_raw) ps_orient_face_outward(verts, f)]
-            : _ps_fix_winding_all(faces_raw),
+        // The lower cap has a known outward side. Propagate its winding through
+        // each component. Signed volume alone can invert a crossed side strip.
+        faces = _ps_fix_winding_all(faces_raw),
         ir = _ps_poly_ir(verts, faces),
         e_over_ir = edge / ir
     )

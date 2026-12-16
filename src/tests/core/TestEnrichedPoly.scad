@@ -181,6 +181,17 @@ module test_enriched_poly_intrinsic_fixture__retrograde() {
     assert(len(_ps_enriched_poly_topology_components(enriched)) == 1, "retrograde topology component count");
 }
 
+module test_enriched_poly_retro_antiprism__preserves_coherent_winding() {
+    source = poly_antiprism(7, p = 4);
+    enriched = _ps_enriched_poly(source);
+    faces_expected = _ps_fix_winding_all(source.faces);
+    faces_oriented = _ps_enriched_poly_faces_oriented(enriched);
+
+    assert(faces_oriented == faces_expected, "enrichment preserves retrograde antiprism winding");
+    assert(poly_validate_winding(_ps_poly_object(source.verts, faces_oriented, source.e_over_ir)),
+        "enriched retrograde antiprism remains winding-consistent");
+}
+
 module test_enriched_poly_crossing_fixture__compound_6_2() {
     p = poly_prism(6, p = 2);
     expected_component_ids = _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(p));
@@ -360,6 +371,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__self_crossing();
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();
+    test_enriched_poly_retro_antiprism__preserves_coherent_winding();
     test_enriched_poly_crossing_fixture__compound_6_2();
     test_enriched_poly_crossing_fixture__small_collinear_face();
     test_enriched_poly_crossing_fixture__scaled_frame_tolerance();

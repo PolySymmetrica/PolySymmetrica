@@ -303,7 +303,10 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
     let(
         verts = poly.verts,
         faces = poly.faces,
-        faces_oriented = ps_orient_all_faces_outward(verts, faces),
+        // Enrichment preserves the source component's coherent winding.
+        // Signed-volume outwardness is ambiguous for crossed geometry and is
+        // an operation-specific material question.
+        faces_oriented = _ps_fix_winding_all(faces),
         edges = _ps_edges_from_faces(faces),
         edge_faces = ps_edge_faces_table(faces_oriented, edges),
         face_edges = _ps_enriched_poly_build_face_edges(faces_oriented, edges),

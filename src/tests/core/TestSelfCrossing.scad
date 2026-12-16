@@ -905,10 +905,7 @@ module test_ps_face_seam_clearance_loops__crossed_antiprism_keeps_exposed_cells(
         assert(partition.has_material_rule, "closed crossed antiprism uses the material partition");
         assert_int_eq(len(material), 22, "crossed triangle has one record per bounded cell");
         assert_int_eq(len([for (r = material) if (is_undef(r.exposure_sign)) 1]), 0, "all 22 cells classify");
-        // exposure_sign is relative to the target face's local +Z. The
-        // retrograde side face is now physically outward, so the directional
-        // labels swap while the buried fraction remains unchanged.
-        for (expected = [[1, 0.478764], [-1, 0.129923], [0, 0.391313]]) {
+        for (expected = [[1, 0.129923], [-1, 0.478764], [0, 0.391313]]) {
             fraction = ps_sum([for (r = material) if (r.exposure_sign == expected[0]) abs(_ps_seg_poly_area2(r.cell[0]))]) / area;
             assert_near(fraction, expected[1], 1e-5, "crossed triangle exposure area fraction");
         }
