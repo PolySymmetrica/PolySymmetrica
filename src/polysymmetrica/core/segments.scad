@@ -518,9 +518,10 @@ function _ps_seg_boundary_span_ts(span, a, b) =
     (a == span[2] && b == span[1]) ? [span[5], span[4]] :
     [span[4], span[5]];
 
-function _ps_seg_boundary_span_adj_face_normal_local(adj_face_idx, poly_faces_idx, poly_verts_local) =
+function _ps_seg_boundary_span_adj_face_normal_local(adj_face_idx, poly_faces_idx, poly_verts_local, material_poly_faces_idx=undef) =
     is_undef(adj_face_idx) ? undef :
-    ps_face_frame_normal(poly_verts_local, poly_faces_idx[adj_face_idx]);
+    let(faces = is_undef(material_poly_faces_idx) ? poly_faces_idx : material_poly_faces_idx)
+    ps_face_frame_normal(poly_verts_local, faces[adj_face_idx]);
 
 function _ps_seg_project_to_plane(v, n) =
     v - n * v_dot(v, n);
@@ -603,7 +604,7 @@ function _ps_seg_boundary_span_kind_matches(public_kind, kind="all") =
 
 // Function: _ps_face_boundary_span_sites()
 // Usage:
-//   result = _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps);
+//   result = _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps, material_poly_faces_idx);
 // Description:
 //   Build internal dihedral-aware boundary-span site records for the current face.
 //   .
@@ -618,7 +619,8 @@ function _ps_seg_boundary_span_kind_matches(public_kind, kind="all") =
 //   face_neighbors_idx = current face-edge metadata
 //   face_dihedrals = current face-edge metadata
 //   eps = geometric tolerance
-function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps=1e-8) =
+//   material_poly_faces_idx = optional face cycles used for material-side normals
+function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps=1e-8, material_poly_faces_idx=undef) =
     let(
         arr = ps_face_arrangement(face_pts3d_local, eps),
         cells = arr[4],
@@ -655,7 +657,12 @@ function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx
                     (span[5] == "source" && !is_undef(source_edge_idx) && !is_undef(face_dihedrals) && source_edge_idx < len(face_dihedrals))
                         ? face_dihedrals[source_edge_idx]
                         : undef,
-                adj_face_normal_local = _ps_seg_boundary_span_adj_face_normal_local(adj_face_idx, poly_faces_idx, poly_verts_local),
+                adj_face_normal_local = _ps_seg_boundary_span_adj_face_normal_local(
+                    adj_face_idx,
+                    poly_faces_idx,
+                    poly_verts_local,
+                    material_poly_faces_idx
+                ),
                 filled_cell = is_undef(filled_cell_idx) ? undef : cells[filled_cell_idx],
                 filled_side = _ps_seg_boundary_span_filled_side(seg2d, filled_cell, eps),
                 adj_face_dir_span_local = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, eps),
@@ -1043,7 +1050,12 @@ module place_on_face_boundary_spans(eps=1e-8, coords="element", kind="all") {
         $ps_poly_verts_local,
         $ps_face_neighbors_idx,
         $ps_face_dihedrals,
-        eps
+        eps,
+        is_undef(ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context))
+            ? undef
+            : _ps_enriched_poly_faces_material(
+                ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
+            )
     );
     sites = [
         for (site = all_sites)
@@ -2582,11 +2594,24 @@ function _ps_face_seam_segment_sites_from_context(
                 poly_faces_idx[face_idx]
             ),
         enriched = _ps_enriched_poly_with_face_crossings(enriched0, face_idx, eps, crossing_scale),
+        material_faces0 = is_undef(enriched)
+            ? undef
+            : _ps_enriched_poly_faces_material(enriched),
+        material_faces_idx = is_undef(material_faces0) ? poly_faces_idx : material_faces0,
         material_partition = include_foreign
             ? _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched)
             : undef,
         boundary_sites = include_boundary
-            ? _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps)
+            ? _ps_face_boundary_span_sites(
+                face_pts3d_local,
+                face_idx,
+                poly_faces_idx,
+                poly_verts_local,
+                face_neighbors_idx,
+                face_dihedrals,
+                eps,
+                material_faces_idx
+            )
             : [],
         boundary_filtered = [
             for (site = boundary_sites)
@@ -2633,7 +2658,7 @@ function _ps_face_seam_segment_sites_from_context(
                         || len(material_exposures) == 0
                         || _ps_list_contains(material_exposures, 1),
                     foreign_n = foreign_kind == "face"
-                        ? ps_face_frame_normal(poly_verts_local, poly_faces_idx[foreign_idx], eps)
+                        ? ps_face_frame_normal(poly_verts_local, material_faces_idx[foreign_idx], eps)
                         : undef,
                     foreign_simple = foreign_kind == "face"
                         ? _ps_seg_indexed_face_is_simple(poly_verts_local, poly_faces_idx, foreign_idx, eps)
@@ -2677,7 +2702,7 @@ function _ps_face_seam_segment_sites_from_context(
                     ps_intrusion_kind(record),
                     "face",
                     crossing_idx,
-                    ps_face_frame_normal(poly_verts_local, poly_faces_idx[crossing_idx], eps),
+                    ps_face_frame_normal(poly_verts_local, material_faces_idx[crossing_idx], eps),
                     ps_intrusion_dihedral(record),
                     ps_intrusion_confidence(record),
                     record,

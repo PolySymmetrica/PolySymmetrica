@@ -6,6 +6,7 @@
 
 // LibFile: polysymmetrica/core/edge_regions.scad
 use <funcs.scad>
+use <enriched_poly.scad>
 use <loop_shells.scad>
 use <placement.scad>
 include <segments.scad>
@@ -31,7 +32,13 @@ function _ps_er_global_t_range(site, face, edge_verts, eps=1e-8) =
     [min(t0, t1), max(t0, t1)];
 
 function _ps_er_face_boundary_span_sites(face_site, eps=1e-8) =
-    let(face_ctx = ps_face_site_face_local_context(face_site))
+    let(
+        face_ctx = ps_face_site_face_local_context(face_site),
+        enriched = ps_target_local_poly_context_enriched_poly(
+            ps_face_local_context_target_local_poly_context(face_ctx)
+        ),
+        material_faces = is_undef(enriched) ? undef : _ps_enriched_poly_faces_material(enriched)
+    )
     _ps_face_boundary_span_sites(
         ps_face_local_context_pts3d_local(face_ctx),
         ps_face_local_context_idx(face_ctx),
@@ -39,7 +46,8 @@ function _ps_er_face_boundary_span_sites(face_site, eps=1e-8) =
         ps_face_local_context_poly_verts_local(face_ctx),
         ps_face_local_context_neighbors_idx(face_ctx),
         ps_face_local_context_dihedrals(face_ctx),
-        eps
+        eps,
+        material_faces
     );
 
 function _ps_er_face_edge_boundary_spans_from_sites(face_site, sites, edge_verts, eps=1e-8) =

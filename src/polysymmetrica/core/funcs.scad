@@ -732,6 +732,21 @@ function _ps_faces_semantic_origin_orient(verts, faces) =
     let(oriented = [for (f = faces) ps_orient_face_outward(verts, f)])
     _ps_faces_winding_consistent(oriented, true) ? oriented : undef;
 
+// Preserve source face winding when every face independently points away from
+// the poly centre.  This is the material-side view for crossed transforms:
+// such a shape may intentionally fail shared-edge winding while still giving
+// each face a meaningful outside direction.  Ordinary malformed input falls
+// back to the coherent topology view supplied by the caller.
+function _ps_faces_individually_outward(verts, faces, eps=1e-9) =
+    let(center = _ps_poly_mid_center(verts, faces))
+    len(faces) > 0
+        && min([
+            for (f = faces)
+                v_dot(ps_face_centroid(verts, f) - center, ps_face_normal(verts, f)) >= -eps
+                    ? 1
+                    : 0
+        ]) == 1;
+
 // Function: _ps_faces_for_indices()
 // Usage:
 //   result = _ps_faces_for_indices(faces, idxs);

@@ -9,6 +9,7 @@ use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
 use <../../polysymmetrica/core/segments.scad>
+use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/transform_util.scad>
 use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
@@ -190,6 +191,21 @@ module test_enriched_poly_retro_antiprism__preserves_coherent_winding() {
     assert(faces_oriented == faces_expected, "enrichment preserves retrograde antiprism winding");
     assert(poly_validate_winding(_ps_poly_object(source.verts, faces_oriented, source.e_over_ir)),
         "enriched retrograde antiprism remains winding-consistent");
+}
+
+module test_enriched_poly_material_winding__atut_preserves_face_sides() {
+    source = poly_truncate(tetrahedron(), t = -0.5);
+    enriched = _ps_enriched_poly(source);
+
+    assert(_ps_faces_individually_outward(source.verts, source.faces), "atut source faces are individually outward");
+    assert(
+        _ps_enriched_poly_faces_material(enriched) == source.faces,
+        "atut material winding preserves source face sides"
+    );
+    assert(
+        _ps_enriched_poly_faces_oriented(enriched) != source.faces,
+        "atut topology winding remains a distinct coherent view"
+    );
 }
 
 module test_enriched_poly_crossing_fixture__compound_6_2() {
@@ -420,6 +436,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();
     test_enriched_poly_retro_antiprism__preserves_coherent_winding();
+    test_enriched_poly_material_winding__atut_preserves_face_sides();
     test_enriched_poly_crossing_fixture__compound_6_2();
     test_enriched_poly_crossing_fixture__repaired_face_frame();
     test_enriched_poly_crossing_fixture__small_collinear_face();
