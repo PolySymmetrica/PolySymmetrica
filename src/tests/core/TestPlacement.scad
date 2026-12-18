@@ -875,8 +875,10 @@ module test_ps_face_sites__use_one_coherent_face_frame_and_context() {
     p = _ps_poly_object(verts, concat([reversed_face], [for (i = [1:1:len(raw_faces)-1]) raw_faces[i]]), poly_e_over_ir(source));
     base = _ps_placement_base(p);
     sites = ps_face_sites(p);
+    expected_faces = ps_orient_all_faces_outward(verts, p.faces);
 
     assert(base.faces != base.faces_oriented, "test input must require coherent face-cycle repair");
+    assert(base.faces_oriented == expected_faces, "repaired closed input should choose outward winding independently of seed face");
 
     for (site = sites)
         let(

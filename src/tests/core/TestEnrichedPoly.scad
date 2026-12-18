@@ -193,6 +193,28 @@ module test_enriched_poly_retro_antiprism__preserves_coherent_winding() {
         "enriched retrograde antiprism remains winding-consistent");
 }
 
+module test_enriched_poly_repaired_closed_input__orientation_is_seed_independent() {
+    source = hexahedron();
+    faces = poly_faces(source);
+    reversed_face = [for (i = [len(faces[0]) - 1:-1:0]) faces[0][i]];
+    p = _ps_poly_object(
+        poly_verts(source),
+        concat([reversed_face], [for (i = [1:1:len(faces)-1]) faces[i]]),
+        poly_e_over_ir(source)
+    );
+    enriched = _ps_enriched_poly(p);
+    expected = ps_orient_all_faces_outward(poly_verts(source), p.faces);
+
+    assert(
+        _ps_enriched_poly_faces_oriented(enriched) == expected,
+        "ordinary repaired input should choose outward winding independently of seed face"
+    );
+    assert(
+        poly_validate_winding(_ps_poly_object(poly_verts(source), _ps_enriched_poly_faces_oriented(enriched), poly_e_over_ir(source))),
+        "ordinary repaired input should remain winding-consistent"
+    );
+}
+
 module test_enriched_poly_material_winding__atut_preserves_face_sides() {
     source = poly_truncate(tetrahedron(), t = -0.5);
     enriched = _ps_enriched_poly(source);
@@ -436,6 +458,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();
     test_enriched_poly_retro_antiprism__preserves_coherent_winding();
+    test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
     test_enriched_poly_material_winding__atut_preserves_face_sides();
     test_enriched_poly_crossing_fixture__compound_6_2();
     test_enriched_poly_crossing_fixture__repaired_face_frame();
