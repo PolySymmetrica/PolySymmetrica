@@ -11,6 +11,7 @@
 // Builds positive face-local volumes from filled face boundary spans.
 
 use <funcs.scad>
+use <enriched_poly.scad>
 use <loop_shells.scad>
 use <segments.scad>
 use <vertex.scad>
@@ -777,7 +778,11 @@ function _ps_face_region_loop_shells_from_context(
         poly_faces_idx = ps_face_local_context_poly_faces_idx(face_ctx),
         poly_verts_local = ps_face_local_context_poly_verts_local(face_ctx),
         face_neighbors_idx = ps_face_local_context_neighbors_idx(face_ctx),
-        face_dihedrals = ps_face_local_context_dihedrals(face_ctx)
+        face_dihedrals = ps_face_local_context_dihedrals(face_ctx),
+        enriched = ps_target_local_poly_context_enriched_poly(
+            ps_face_local_context_target_local_poly_context(face_ctx)
+        ),
+        material_faces_idx = is_undef(enriched) ? undef : _ps_enriched_poly_faces_material(enriched)
     )
     _ps_face_region_loop_shells_from_fields(
         face_pts3d_local,
@@ -791,7 +796,8 @@ function _ps_face_region_loop_shells_from_context(
         max_project,
         eps,
         boundary_inset,
-        boundary_inset_mode
+        boundary_inset_mode,
+        material_faces_idx
     );
 
 // Function: _ps_face_region_loop_shells_from_fields()
@@ -817,6 +823,7 @@ function _ps_face_region_loop_shells_from_context(
 //   eps = geometric tolerance
 //   boundary_inset = positive shift toward filled side
 //   boundary_inset_mode = `"side"` or `"face"`
+//   material_poly_faces_idx = optional face cycles used for material-side normals
 function _ps_face_region_loop_shells_from_fields(
     face_pts3d_local,
     face_idx,
@@ -829,7 +836,8 @@ function _ps_face_region_loop_shells_from_fields(
     max_project=undef,
     eps=1e-8,
     boundary_inset=0,
-    boundary_inset_mode="side"
+    boundary_inset_mode="side",
+    material_poly_faces_idx=undef
 ) =
     let(
         _z0 = assert(!is_undef(z0), "ps_face_region_loop_shells: z0 must be defined"),
@@ -845,7 +853,8 @@ function _ps_face_region_loop_shells_from_fields(
             poly_verts_local,
             face_neighbors_idx,
             face_dihedrals,
-            eps
+            eps,
+            material_poly_faces_idx
         ),
         edges = _ps_edges_from_faces(poly_faces_idx),
         edge_faces = ps_edge_faces_table(poly_faces_idx, edges),

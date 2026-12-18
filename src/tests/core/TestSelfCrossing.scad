@@ -1276,6 +1276,59 @@ module test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates
     }
 }
 
+module test_ps_face_seam_segment_sites__7_4_supports_follow_material_side() {
+    place_on_faces(poly_antiprism(7, 4), inter_radius = 20, indices = 2) {
+        sites = ps_face_seam_segment_sites($ps_face_local_context, EPS, "generated_cut", false, true);
+        support_sites = [for (site = sites) if (ps_seam_site_is_support_candidate(site)) site];
+
+        assert_int_eq(len(sites), 9, "7/4 side exact foreign seam count");
+        assert_int_eq(len(support_sites), 4, "7/4 supports should follow the material-side region");
+        for (site = sites) {
+            material_exposures = _ps_face_cut_support_material_exposures(
+                _ps_face_cut_material_partition($ps_face_local_context, EPS, true),
+                ps_seam_site_segment2d_local(site),
+                EPS
+            );
+            assert(!is_undef(material_exposures), "7/4 seam should have material exposure data");
+            assert(
+                ps_seam_site_is_support_candidate(site)
+                    == _ps_list_contains(material_exposures, 1),
+                "7/4 support candidate should match material-side exposure"
+            );
+        }
+    }
+}
+
+module test_ps_face_seam_segment_sites__atut_foreign_normals_follow_material_winding() {
+    poly = poly_truncate(tetrahedron(), t = -0.5);
+
+    place_on_faces(poly, inter_radius = 30, indices = 0) {
+        enriched = ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context);
+        material_faces = _ps_enriched_poly_faces_material(enriched);
+        sites = ps_face_seam_segment_sites(
+            $ps_face_local_context,
+            EPS,
+            "all",
+            true,
+            true
+        );
+        normal_sites = [
+            for (site = sites)
+                if (!is_undef(ps_seam_site_foreign_normal_local(site))) site
+        ];
+
+        assert(len(normal_sites) > 0, "atut should expose foreign seam normals");
+        for (site = normal_sites) {
+            foreign_idx = ps_seam_site_foreign_idx(site);
+            expected = ps_face_frame_normal($ps_poly_verts_local, material_faces[foreign_idx], EPS);
+            assert(
+                v_dot(ps_seam_site_foreign_normal_local(site), expected) >= 1 - 1e-7,
+                str("atut foreign normal follows material winding face=", foreign_idx)
+            );
+        }
+    }
+}
+
 module test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_from_foreign() {
     p = poly_prism(6, p = 2);
 
@@ -1730,6 +1783,8 @@ module run_TestSelfCrossing() {
     test_place_on_face_seam_segments__element_coords_exposes_frame_backed_edge_aliases();
     test_ps_face_seam_segment_sites__source_partial_spans_are_not_support_candidates();
     test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates();
+    test_ps_face_seam_segment_sites__7_4_supports_follow_material_side();
+    test_ps_face_seam_segment_sites__atut_foreign_normals_follow_material_winding();
     test_ps_face_seam_segment_sites__6_2_cap_excludes_component_crossings_from_foreign();
     test_ps_face_seam_segment_sites__6_2_side_exposes_component_crossings();
     test_ps_face_foreign_face_replay_sites__10_4_preserves_component_context();

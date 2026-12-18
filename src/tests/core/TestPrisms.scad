@@ -266,7 +266,7 @@ module test_poly_retro_antiprism__counts_and_validity() {
     assert_int_eq(_count_faces_of_size(p, 7), 2, "retro antiprism {7,4} two 7-gon caps");
     assert_int_eq(_count_faces_of_size(p, 3), 14, "retro antiprism {7,4} fourteen side triangles");
     assert_true(poly_valid(p, "star_ok"), "retro antiprism {7,4} star_ok valid");
-    assert(poly_validate_winding(p), "crossed antiprism has opposite directions along each shared edge");
+    assert(poly_validate_winding(p), "retro antiprism {7,4} has consistent shared-edge winding");
     assert(v_dot(ps_face_normal(p.verts, p.faces[0]), [0, 0, -1]) > 1 - EPS, "crossed lower cap faces outward");
     assert(v_dot(ps_face_normal(p.verts, p.faces[1]), [0, 0, 1]) > 1 - EPS, "crossed upper cap faces outward");
     assert(_edge_rel_spread(p) < 1e-10, "retro antiprism {7,4} uniform edges");
@@ -311,9 +311,19 @@ module test_poly_retro_antiprism__7_4_crosses_axis_and_preserves_pairing() {
 
 module test_poly_retro_antiprism__explicit_height_allows_nonuniform_crossing() {
     p = poly_antiprism(5, p = 4, height = 0.6, height_scale = 1.5);
-    assert(poly_valid(p, "star_ok") && poly_validate_winding(p), "explicit-height 5/4 crossed antiprism is coherent");
+    assert(poly_valid(p, "star_ok"), "explicit-height 5/4 crossed antiprism is structurally valid");
+    assert(poly_validate_winding(p), "explicit-height 5/4 crossed antiprism has consistent winding");
     assert_int_eq(_side_triangles_crossing_axis(p), 10, "5/4 side triangles pierce the axis");
     assert_near(p.verts[5][2] - p.verts[0][2], 0.9, EPS, "explicit crossed antiprism height scale");
+}
+
+module test_poly_retro_antiprism__retrograde_winding_consistency() {
+    cases = [[4, undef], [5, 1], [6, 1]];
+    for (spec = cases) {
+        p = poly_antiprism(7, p = spec[0], height = spec[1]);
+        assert(poly_valid(p, "star_ok"), str("retrograde {7/", spec[0], "} is structurally valid"));
+        assert(poly_validate_winding(p), str("retrograde {7/", spec[0], "} has consistent shared-edge winding"));
+    }
 }
 
 module test_poly_compound_prism__non_coprime_step_splits_cap_cycles() {
@@ -368,6 +378,7 @@ module run_TestPrisms() {
     test_poly_antiprism__even_forward_step_phase_keeps_crossed_adjacency();
     test_poly_retro_antiprism__7_4_crosses_axis_and_preserves_pairing();
     test_poly_retro_antiprism__explicit_height_allows_nonuniform_crossing();
+    test_poly_retro_antiprism__retrograde_winding_consistency();
     test_poly_compound_prism__non_coprime_step_splits_cap_cycles();
     test_poly_compound_antiprism__non_coprime_step_splits_cap_cycles();
     test_poly_star_prism__dual_and_rectify_validity();

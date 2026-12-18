@@ -108,6 +108,16 @@ function _ps_enriched_poly_face_facts(verts, faces, topology_component_ids, eps,
             )
     ];
 
+function _ps_enriched_poly_oriented_faces(verts, faces, eps=1e-8) =
+    let(
+        fixed = _ps_fix_winding_all(faces),
+        crossed = max([for (f = faces) _ps_face_self_intersections(verts, f, eps)]) > 0,
+        material_oriented = _ps_faces_individually_outward(verts, faces, eps)
+    )
+    crossed || material_oriented
+        ? fixed
+        : ps_orient_all_faces_outward(verts, faces, eps);
+
 function _ps_enriched_poly_edge_facts(verts, edges, edge_faces, face_facts) =
     [
         for (ei = [0:1:len(edges)-1])
@@ -193,6 +203,8 @@ function _ps_enriched_poly_build_structural_facts(faces, edge_faces) =
 //   edge_geometry = per-edge intrinsic geometry facts
 //   vertex_geometry = per-vertex intrinsic geometry facts
 //   crossings = raw geometric face-crossing events
+//   faces_oriented = coherent topology/frame face cycles
+//   faces_material = face cycles used for material-side normals
 function _ps_enriched_poly_record(
     poly,
     edges=undef,
@@ -205,6 +217,7 @@ function _ps_enriched_poly_record(
     vertex_geometry=undef,
     crossings=undef,
     faces_oriented=undef,
+    faces_material=undef,
     crossing_face_idxs=undef,
     crossing_eps=undef,
     crossing_frame_eps=undef,
@@ -221,6 +234,7 @@ function _ps_enriched_poly_record(
         verts=poly.verts,
         faces=poly.faces,
         faces_oriented=faces_oriented,
+        faces_material=faces_material,
         e_over_ir=poly.e_over_ir,
         edges=edges,
         edge_faces=edge_faces,
@@ -272,6 +286,7 @@ function _ps_enriched_poly_with_crossings(
         vertex_geometry=_ps_enriched_poly_vertex_geometry(enriched),
         crossings=crossings,
         faces_oriented=_ps_enriched_poly_faces_oriented(enriched),
+        faces_material=_ps_enriched_poly_faces_material(enriched),
         crossing_face_idxs=crossing_face_idxs,
         crossing_eps=crossing_eps,
         crossing_frame_eps=crossing_frame_eps,
@@ -303,7 +318,13 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
     let(
         verts = poly.verts,
         faces = poly.faces,
-        faces_oriented = ps_orient_all_faces_outward(verts, faces),
+        // Repair topology first. Signed-volume orientation is used for
+        // ordinary inputs whose source cycles do not provide a material-side
+        // direction, while crossed faces retain their source component seed.
+        faces_oriented = _ps_enriched_poly_oriented_faces(verts, faces, eps),
+        faces_material = _ps_faces_individually_outward(verts, faces, eps)
+            ? faces
+            : faces_oriented,
         edges = _ps_edges_from_faces(faces),
         edge_faces = ps_edge_faces_table(faces_oriented, edges),
         face_edges = _ps_enriched_poly_build_face_edges(faces_oriented, edges),
@@ -334,6 +355,7 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
         vertex_geometry,
         undef,
         faces_oriented,
+        faces_material,
         topology_components=topology_components,
         face_topology_component_ids=face_topology_component_ids,
         structural_facts=structural_facts
@@ -385,6 +407,17 @@ function _ps_enriched_poly_faces(enriched) = enriched["faces"];
 // Arguments:
 //   enriched = enriched-poly record
 function _ps_enriched_poly_faces_oriented(enriched) = enriched["faces_oriented"];
+
+// Function: _ps_enriched_poly_faces_material()
+// Usage:
+//   result = _ps_enriched_poly_faces_material(enriched);
+// Description:
+//   Return face cycles used for material-side normals. Individually outward
+//   source cycles are retained for crossed transforms; otherwise this falls
+//   back to the coherent topology cycles.
+// Arguments:
+//   enriched = enriched-poly record
+function _ps_enriched_poly_faces_material(enriched) = enriched["faces_material"];
 
 // Function: _ps_enriched_poly_e_over_ir()
 // Usage:

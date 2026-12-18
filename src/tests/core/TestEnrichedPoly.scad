@@ -9,6 +9,7 @@ use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
 use <../../polysymmetrica/core/segments.scad>
+use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/transform_util.scad>
 use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
@@ -181,6 +182,54 @@ module test_enriched_poly_intrinsic_fixture__retrograde() {
     assert(len(_ps_enriched_poly_topology_components(enriched)) == 1, "retrograde topology component count");
 }
 
+module test_enriched_poly_retro_antiprism__preserves_coherent_winding() {
+    source = poly_antiprism(7, p = 4);
+    enriched = _ps_enriched_poly(source);
+    faces_expected = _ps_fix_winding_all(source.faces);
+    faces_oriented = _ps_enriched_poly_faces_oriented(enriched);
+
+    assert(faces_oriented == faces_expected, "enrichment preserves retrograde antiprism winding");
+    assert(poly_validate_winding(_ps_poly_object(source.verts, faces_oriented, source.e_over_ir)),
+        "enriched retrograde antiprism remains winding-consistent");
+}
+
+module test_enriched_poly_repaired_closed_input__orientation_is_seed_independent() {
+    source = hexahedron();
+    faces = poly_faces(source);
+    reversed_face = [for (i = [len(faces[0]) - 1:-1:0]) faces[0][i]];
+    p = _ps_poly_object(
+        poly_verts(source),
+        concat([reversed_face], [for (i = [1:1:len(faces)-1]) faces[i]]),
+        poly_e_over_ir(source)
+    );
+    enriched = _ps_enriched_poly(p);
+    expected = ps_orient_all_faces_outward(poly_verts(source), p.faces);
+
+    assert(
+        _ps_enriched_poly_faces_oriented(enriched) == expected,
+        "ordinary repaired input should choose outward winding independently of seed face"
+    );
+    assert(
+        poly_validate_winding(_ps_poly_object(poly_verts(source), _ps_enriched_poly_faces_oriented(enriched), poly_e_over_ir(source))),
+        "ordinary repaired input should remain winding-consistent"
+    );
+}
+
+module test_enriched_poly_material_winding__atut_preserves_face_sides() {
+    source = poly_truncate(tetrahedron(), t = -0.5);
+    enriched = _ps_enriched_poly(source);
+
+    assert(_ps_faces_individually_outward(source.verts, source.faces), "atut source faces are individually outward");
+    assert(
+        _ps_enriched_poly_faces_material(enriched) == source.faces,
+        "atut material winding preserves source face sides"
+    );
+    assert(
+        _ps_enriched_poly_faces_oriented(enriched) != source.faces,
+        "atut topology winding remains a distinct coherent view"
+    );
+}
+
 module test_enriched_poly_crossing_fixture__compound_6_2() {
     p = poly_prism(6, p = 2);
     expected_component_ids = _ps_enriched_poly_face_topology_component_ids(_ps_enriched_poly(p));
@@ -211,6 +260,54 @@ module test_enriched_poly_crossing_fixture__compound_6_2() {
             );
             assert(len(events) > 0, "compound prism caches target-face crossing events");
             assert(len(cuts) == 3, "cached compound prism crossings project to three cuts");
+        }
+    }
+}
+
+module test_enriched_poly_crossing_fixture__repaired_face_frame() {
+    source = poly_antiprism(5, p = 2, height = 0.2);
+    raw_faces = poly_faces(source);
+    reversed_face = [for (i = [len(raw_faces[2]) - 1:-1:0]) raw_faces[2][i]];
+    p = _ps_poly_object(
+        poly_verts(source),
+        concat(
+            [for (i = [0:1:1]) raw_faces[i]],
+            [reversed_face],
+            [for (i = [3:1:len(raw_faces)-1]) raw_faces[i]]
+        ),
+        poly_e_over_ir(source)
+    );
+
+    place_on_faces(p, inter_radius = 15, indices = 2) {
+        enriched0 = ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context);
+        enriched = _ps_enriched_poly_with_face_crossings(enriched0, $ps_face_idx);
+        cached = ps_face_geom_cut_entries(
+            $ps_face_pts2d,
+            $ps_face_idx,
+            $ps_poly_faces_idx,
+            $ps_poly_verts_local,
+            1e-8,
+            true,
+            enriched
+        );
+        direct = ps_face_geom_cut_entries(
+            $ps_face_pts2d,
+            $ps_face_idx,
+            $ps_poly_faces_idx,
+            $ps_poly_verts_local,
+            1e-8,
+            true
+        );
+
+        assert(len(cached) > 0, "repaired-face crossing fixture should have cached cuts");
+        assert(len(cached) == len(direct), "repaired-face cached/direct cut count");
+        for (cached_entry = cached) {
+            matches = [
+                for (direct_entry = direct)
+                    if (_ps_seg2_eq(cached_entry[0], direct_entry[0], 1e-8)) direct_entry
+            ];
+            assert(len(matches) == 1, "repaired-face cached cut should match direct geometry");
+            assert(abs(cached_entry[2] - matches[0][2]) <= 1e-8, "repaired-face cached cut dihedral");
         }
     }
 }
@@ -360,7 +457,11 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__self_crossing();
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();
+    test_enriched_poly_retro_antiprism__preserves_coherent_winding();
+    test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
+    test_enriched_poly_material_winding__atut_preserves_face_sides();
     test_enriched_poly_crossing_fixture__compound_6_2();
+    test_enriched_poly_crossing_fixture__repaired_face_frame();
     test_enriched_poly_crossing_fixture__small_collinear_face();
     test_enriched_poly_crossing_fixture__scaled_frame_tolerance();
     test_enriched_poly_crossing_frame__matches_placement_x_fallback();
