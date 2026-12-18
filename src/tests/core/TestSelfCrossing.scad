@@ -1277,12 +1277,21 @@ module test_ps_face_seam_segment_sites__5_2_triangle_cuts_are_support_candidates
 }
 
 module test_ps_face_seam_segment_sites__7_4_supports_follow_material_side() {
-    place_on_faces(poly_antiprism(7, 4), inter_radius = 20, indices = 2) {
-        sites = ps_face_seam_segment_sites($ps_face_local_context, EPS, "generated_cut", false, true);
+    place_on_faces(poly_antiprism(7, 4), inter_radius = 20, indices = [2, 9]) {
+        sites = ps_face_seam_segment_sites(
+            $ps_face_local_context,
+            EPS,
+            "generated_cut",
+            false,
+            true,
+            true,
+            true,
+            true
+        );
         support_sites = [for (site = sites) if (ps_seam_site_is_support_candidate(site)) site];
 
-        assert_int_eq(len(sites), 9, "7/4 side exact foreign seam count");
-        assert_int_eq(len(support_sites), 4, "7/4 supports should follow the material-side region");
+        assert_int_eq(len(sites), 27, "7/4 side seam arrangement interval count");
+        assert_int_eq(len(support_sites), 4, "7/4 supports should follow the material-side intervals");
         for (site = sites) {
             material_exposures = _ps_face_cut_support_material_exposures(
                 _ps_face_cut_material_partition($ps_face_local_context, EPS, true),
