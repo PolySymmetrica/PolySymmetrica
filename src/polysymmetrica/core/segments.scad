@@ -67,6 +67,9 @@ function _ps_seg_sort_uniq(vals, eps=1e-9) =
             if (i == 0 || abs(sv[i] - sv[i-1]) > eps) sv[i]
     ];
 
+function _ps_seg_prefix_sum(vals, count, acc=0) =
+    count <= 0 ? acc : _ps_seg_prefix_sum(vals, count - 1, acc + vals[count - 1]);
+
 function _ps_seg_edge_ts(pts3d, hits, eps=1e-9) =
     let(n = len(pts3d))
     [
@@ -2057,10 +2060,99 @@ function _ps_face_cut_entry_idx(partition, segment2d, eps=1e-8) =
     )
     len(hits) == 0 ? undef : hits[0];
 
+function _ps_face_cut_entry_containing_idx(partition, segment2d, eps=1e-8) =
+    let(
+        hits = [
+            for (ci = [0:1:len(partition.cut_entries)-1])
+                let(
+                    cut = partition.cut_entries[ci][0],
+                    ta = _ps_seg_point_param_on_segment(segment2d[0], cut[0], cut[1], eps),
+                    tb = _ps_seg_point_param_on_segment(segment2d[1], cut[0], cut[1], eps)
+                )
+                if (!is_undef(ta) && !is_undef(tb)
+                        && ta >= -eps && ta <= 1 + eps
+                        && tb >= -eps && tb <= 1 + eps)
+                    ci
+        ]
+    )
+    len(hits) == 0 ? undef : hits[0];
+
 function _ps_face_cut_support_material_exposures(partition, segment2d, eps=1e-8) =
     !partition.has_material_rule ? undef :
-    let(cut_idx = _ps_face_cut_entry_idx(partition, segment2d, eps))
-    is_undef(cut_idx) ? [] : _ps_face_cut_entry_material_exposures(partition, cut_idx);
+    let(
+        direct_idx = _ps_face_cut_entry_idx(partition, segment2d, eps),
+        cut_idx = is_undef(direct_idx)
+            ? _ps_face_cut_entry_containing_idx(partition, segment2d, eps)
+            : direct_idx,
+        cut = is_undef(cut_idx) ? segment2d : partition.cut_entries[cut_idx][0],
+        spans = _ps_face_cut_support_material_spans(partition, cut, eps),
+        exact = [
+            for (span = spans)
+                if (_ps_seg2_eq([span[0], span[1]], segment2d, eps)) span[2]
+        ]
+    )
+    is_undef(cut_idx) ? [] :
+    len(exact) > 0 ? exact[0] :
+    _ps_face_cut_entry_material_exposures(partition, cut_idx);
+
+// Return the material exposure intervals along one geometric cut.  The
+// arrangement may split a cut several times, and a whole-cut aggregate is not
+// sufficient for support selection: a support bar must not span a buried or
+// opposite-side interval merely because another interval is exposed.
+function _ps_face_cut_support_material_spans(partition, segment2d, eps=1e-8) =
+    is_undef(partition) || !partition.has_material_rule
+        ? [[segment2d[0], segment2d[1], undef]]
+        : let(
+            cut_idx = _ps_face_cut_entry_idx(partition, segment2d, eps),
+            edge_spans = is_undef(cut_idx)
+                ? []
+                : [
+                    for (record = partition.cells)
+                        for (ei = [0:1:len(record.cell[2])-1])
+                            if (record.cell[3][ei] == "cut" && record.cell[2][ei] == cut_idx)
+                                let(
+                                    a = record.cell[0][ei],
+                                    b = record.cell[0][(ei + 1) % len(record.cell[0])],
+                                    ta = _ps_seg_point_param_on_segment(a, segment2d[0], segment2d[1], eps),
+                                    tb = _ps_seg_point_param_on_segment(b, segment2d[0], segment2d[1], eps)
+                                )
+                                if (!is_undef(ta) && !is_undef(tb) && abs(tb - ta) > eps)
+                                    [min(ta, tb), max(ta, tb), record.exposure_sign]
+                ],
+            ts = _ps_seg_sort_uniq(concat(
+                [0, 1],
+                concat(
+                    [for (span = edge_spans) span[0]],
+                    [for (span = edge_spans) span[1]]
+                )
+            ), eps)
+        )
+        [
+            for (k = [0:1:len(ts)-2])
+                let(
+                    t0 = ts[k],
+                    t1 = ts[k + 1],
+                    tm = (t0 + t1) / 2,
+                    exposures = _ps_seg_sort_uniq([
+                        for (span = edge_spans)
+                            if (tm > span[0] - eps && tm < span[1] + eps && !is_undef(span[2]))
+                                span[2]
+                    ], eps)
+                )
+                if (t1 - t0 > eps)
+                    [_ps_seg_interp2(segment2d[0], segment2d[1], t0),
+                     _ps_seg_interp2(segment2d[0], segment2d[1], t1),
+                     exposures]
+        ];
+
+function _ps_face_cut_site_material_spans(partition, segment2d, split_material_spans, eps=1e-8) =
+    split_material_spans
+        ? _ps_face_cut_support_material_spans(partition, segment2d, eps)
+        : [[
+            segment2d[0],
+            segment2d[1],
+            _ps_face_cut_support_material_exposures(partition, segment2d, eps)
+        ]];
 
 // Function: ps_face_seam_clearance_loops()
 // Usage:
@@ -2566,6 +2658,7 @@ function _ps_seg_boundary_support_reason(source_kind) =
 //   include_foreign = source controls
 //   filter_parent = source controls
 //   include_crossings = include cross-component geometric seams
+//   split_material_spans = expand foreign/crossing cuts into material-classified arrangement spans
 function _ps_face_seam_segment_sites_from_context(
     face_ctx,
     eps=1e-8,
@@ -2573,7 +2666,8 @@ function _ps_face_seam_segment_sites_from_context(
     include_boundary=true,
     include_foreign=true,
     filter_parent=true,
-    include_crossings=true
+    include_crossings=true,
+    split_material_spans=false
 ) =
     let(
         face_pts3d_local = ps_face_local_context_pts3d_local(face_ctx),
@@ -2647,6 +2741,16 @@ function _ps_face_seam_segment_sites_from_context(
         foreign_records = include_foreign
             ? ps_face_foreign_intrusion_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched)
             : [],
+        foreign_material_spans = [
+            for (record = foreign_records)
+                _ps_face_cut_site_material_spans(
+                    material_partition,
+                    ps_intrusion_segment2d_local(record),
+                    split_material_spans,
+                    eps
+                )
+        ],
+        foreign_span_counts = [for (spans = foreign_material_spans) len(spans)],
         foreign_out = [
             for (fi = [0:1:len(foreign_records)-1])
                 let(
@@ -2654,14 +2758,7 @@ function _ps_face_seam_segment_sites_from_context(
                     foreign_idx = ps_intrusion_foreign_idx(record),
                     foreign_kind = ps_intrusion_foreign_kind(record),
                     confidence = ps_intrusion_confidence(record),
-                    material_exposures = _ps_face_cut_support_material_exposures(
-                        material_partition,
-                        ps_intrusion_segment2d_local(record),
-                        eps
-                    ),
-                    material_side_support = is_undef(material_exposures)
-                        || len(material_exposures) == 0
-                        || _ps_list_contains(material_exposures, 1),
+                    material_spans = foreign_material_spans[fi],
                     foreign_n = foreign_kind == "face"
                         ? ps_face_frame_normal(poly_verts_local, material_faces_idx[foreign_idx], eps)
                         : undef,
@@ -2669,60 +2766,92 @@ function _ps_face_seam_segment_sites_from_context(
                         ? _ps_seg_indexed_face_is_simple(poly_verts_local, poly_faces_idx, foreign_idx, eps)
                         : false
                 )
-                _ps_face_seam_segment_site(
-                    len(boundary_out) + fi,
-                    ps_intrusion_segment2d_local(record),
-                    "foreign",
-                    ps_intrusion_kind(record),
-                    foreign_kind,
-                    foreign_idx,
-                    foreign_n,
-                    ps_intrusion_dihedral(record),
-                    confidence,
-                    record,
-                    material_side_support
-                        ? _ps_seg_foreign_support_kind(target_simple, foreign_simple, foreign_kind, confidence)
-                        : "none",
-                    material_side_support
-                        ? _ps_seg_foreign_support_reason(target_simple, foreign_simple, foreign_kind, confidence)
-                        : "material_side_not_exposed",
-                    poly_center_local,
-                    eps
-                )
+                for (si = [0:1:len(material_spans)-1])
+                    let(
+                        span = material_spans[si],
+                        material_exposures = span[2],
+                        material_side_support = is_undef(material_exposures)
+                            || _ps_list_contains(material_exposures, 1)
+                    )
+                    _ps_face_seam_segment_site(
+                        len(boundary_out) + _ps_seg_prefix_sum(foreign_span_counts, fi) + si,
+                        [span[0], span[1]],
+                        "foreign",
+                        ps_intrusion_kind(record),
+                        foreign_kind,
+                        foreign_idx,
+                        foreign_n,
+                        ps_intrusion_dihedral(record),
+                        confidence,
+                        record,
+                        material_side_support
+                            ? _ps_seg_foreign_support_kind(target_simple, foreign_simple, foreign_kind, confidence)
+                            : "none",
+                        material_side_support
+                            ? _ps_seg_foreign_support_reason(target_simple, foreign_simple, foreign_kind, confidence)
+                            : "material_side_not_exposed",
+                        poly_center_local,
+                        eps
+                    )
         ],
         crossing_records = include_crossings
             ? ps_face_component_crossing_records(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps, filter_parent, enriched)
             : [],
+        crossing_material_spans = [
+            for (record = crossing_records)
+                _ps_face_cut_site_material_spans(
+                    material_partition,
+                    ps_intrusion_segment2d_local(record),
+                    split_material_spans,
+                    eps
+                )
+        ],
+        crossing_span_counts = [for (spans = crossing_material_spans) len(spans)],
         crossing_out = [
             for (ci = [0:1:len(crossing_records)-1])
                 let(
                     record = crossing_records[ci],
                     crossing_idx = ps_intrusion_foreign_idx(record),
-                    crossing_simple = _ps_seg_indexed_face_is_simple(poly_verts_local, poly_faces_idx, crossing_idx, eps)
+                    crossing_simple = _ps_seg_indexed_face_is_simple(poly_verts_local, poly_faces_idx, crossing_idx, eps),
+                    material_spans = crossing_material_spans[ci]
                 )
-                _ps_face_seam_segment_site(
-                    len(boundary_out) + len(foreign_out) + ci,
-                    ps_intrusion_segment2d_local(record),
-                    "crossing",
-                    ps_intrusion_kind(record),
-                    "face",
-                    crossing_idx,
-                    ps_face_frame_normal(poly_verts_local, material_faces_idx[crossing_idx], eps),
-                    ps_intrusion_dihedral(record),
-                    ps_intrusion_confidence(record),
-                    record,
-                    _ps_seg_component_crossing_support_kind(target_simple, crossing_simple, ps_intrusion_confidence(record)),
-                    _ps_seg_component_crossing_support_reason(target_simple, crossing_simple, ps_intrusion_confidence(record)),
-                    poly_center_local,
-                    eps
-                )
+                for (si = [0:1:len(material_spans)-1])
+                    let(
+                        span = material_spans[si],
+                        material_exposures = span[2],
+                        material_side_support = is_undef(material_exposures)
+                            || _ps_list_contains(material_exposures, 1)
+                    )
+                    _ps_face_seam_segment_site(
+                        len(boundary_out)
+                            + _ps_seg_prefix_sum(foreign_span_counts, len(foreign_span_counts))
+                            + _ps_seg_prefix_sum(crossing_span_counts, ci)
+                            + si,
+                        [span[0], span[1]],
+                        "crossing",
+                        ps_intrusion_kind(record),
+                        "face",
+                        crossing_idx,
+                        ps_face_frame_normal(poly_verts_local, material_faces_idx[crossing_idx], eps),
+                        ps_intrusion_dihedral(record),
+                        ps_intrusion_confidence(record),
+                        record,
+                        material_side_support
+                            ? _ps_seg_component_crossing_support_kind(target_simple, crossing_simple, ps_intrusion_confidence(record))
+                            : "none",
+                        material_side_support
+                            ? _ps_seg_component_crossing_support_reason(target_simple, crossing_simple, ps_intrusion_confidence(record))
+                            : "material_side_not_exposed",
+                        poly_center_local,
+                        eps
+                    )
         ]
     )
     concat(boundary_out, foreign_out, crossing_out);
 
 // Function: ps_face_seam_segment_sites()
 // Usage:
-//   result = ps_face_seam_segment_sites(face_ctx, eps, boundary_kind, include_boundary, include_foreign, filter_parent, include_crossings);
+//   result = ps_face_seam_segment_sites(face_ctx, eps, boundary_kind, include_boundary, include_foreign, filter_parent, include_crossings, split_material_spans);
 // Description:
 //   Build edge-like placement sites for current-face seam segments from a face-local context.
 //   .
@@ -2737,6 +2866,7 @@ function _ps_face_seam_segment_sites_from_context(
 //   include_foreign = source controls
 //   filter_parent = source controls
 //   include_crossings = include cross-component geometric seams
+//   split_material_spans = expand material-aware cuts into arrangement subspans; defaults to false to retain raw geometric seams
 function ps_face_seam_segment_sites(
     face_ctx,
     eps=1e-8,
@@ -2744,7 +2874,8 @@ function ps_face_seam_segment_sites(
     include_boundary=true,
     include_foreign=true,
     filter_parent=true,
-    include_crossings=true
+    include_crossings=true,
+    split_material_spans=false
 ) =
     _ps_face_seam_segment_sites_from_context(
         face_ctx,
@@ -2753,7 +2884,8 @@ function ps_face_seam_segment_sites(
         include_boundary,
         include_foreign,
         filter_parent,
-        include_crossings
+        include_crossings,
+        split_material_spans
     );
 
 function _ps_seg_optional_idx_selected(idx, indices) =
@@ -2807,7 +2939,8 @@ module place_on_face_seam_segments(
         include_boundary,
         include_foreign,
         filter_parent,
-        include_crossings
+        include_crossings,
+        support_only
     );
     sites = [
         for (site = all_sites)
