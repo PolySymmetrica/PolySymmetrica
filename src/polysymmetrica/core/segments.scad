@@ -1679,7 +1679,8 @@ function _ps_face_geom_cut_entries_from_enriched(
 ) =
     let(
         source_verts = _ps_enriched_poly_verts(enriched),
-        source_faces = _ps_enriched_poly_faces(enriched),
+        source_faces0 = _ps_enriched_poly_faces_oriented(enriched),
+        source_faces = is_undef(source_faces0) ? _ps_enriched_poly_faces(enriched) : source_faces0,
         source_face = source_faces[face_idx],
         local_face = poly_faces_idx[face_idx],
         scale = _ps_face_geom_placement_scale(source_verts, source_face, poly_verts_local, local_face),
@@ -2585,11 +2586,15 @@ function _ps_face_seam_segment_sites_from_context(
         poly_center_local = ps_face_local_context_poly_center_local(face_ctx),
         target_context = ps_face_local_context_target_local_poly_context(face_ctx),
         enriched0 = ps_target_local_poly_context_enriched_poly(target_context),
+        source_faces0 = is_undef(enriched0) ? undef : _ps_enriched_poly_faces_oriented(enriched0),
+        source_faces = is_undef(source_faces0)
+            ? (is_undef(enriched0) ? undef : _ps_enriched_poly_faces(enriched0))
+            : source_faces0,
         crossing_scale = is_undef(enriched0)
             ? 1
             : _ps_face_geom_placement_scale(
                 _ps_enriched_poly_verts(enriched0),
-                _ps_enriched_poly_faces(enriched0)[face_idx],
+                source_faces[face_idx],
                 poly_verts_local,
                 poly_faces_idx[face_idx]
             ),

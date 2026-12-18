@@ -243,7 +243,7 @@ module test_enriched_poly_crossing_fixture__compound_6_2() {
 }
 
 module test_enriched_poly_crossing_fixture__repaired_face_frame() {
-    source = poly_antiprism(5, p = 2);
+    source = poly_antiprism(5, p = 2, height = 0.2);
     raw_faces = poly_faces(source);
     reversed_face = [for (i = [len(raw_faces[2]) - 1:-1:0]) raw_faces[2][i]];
     p = _ps_poly_object(
