@@ -1602,7 +1602,7 @@ function _ps_face_canonical_start(verts, f, i=1, best=0) =
 function _ps_face_rotate(f, start) =
     [for (i = [0:1:len(f)-1]) f[(start + i) % len(f)]];
 
-function _ps_face_first_noncollinear_normal(verts, f, eps, i=0) =
+function _ps_face_first_noncollinear_normal(verts, f, i=0) =
     (i >= len(f))
         ? [0, 0, 0]
         : let(
@@ -1611,18 +1611,18 @@ function _ps_face_first_noncollinear_normal(verts, f, eps, i=0) =
             c = verts[f[(i + 1) % len(f)]],
             n = v_cross(c - b, b - a)
         )
-        (norm(n) > eps)
+        (norm(n) > 0)
             ? n
-            : _ps_face_first_noncollinear_normal(verts, f, eps, i + 1);
+            : _ps_face_first_noncollinear_normal(verts, f, i + 1);
 
-function _ps_face_canonical_normal(verts, f, eps) =
+function _ps_face_canonical_normal(verts, f) =
     (len(f) < 3)
         ? [0, 0, 0]
         : let(
             start = _ps_face_canonical_start(verts, f),
             canonical_f = _ps_face_rotate(f, start)
         )
-        _ps_face_first_noncollinear_normal(verts, canonical_f, eps);
+        _ps_face_first_noncollinear_normal(verts, canonical_f);
 
 function _ps_face_drop_axis(p, axis) =
     (axis == 0) ? [p[1], p[2]] : (axis == 1) ? [p[2], p[0]] : [p[0], p[1]];
@@ -1715,7 +1715,7 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
         // Newell's formula gives the conventional right-hand normal. The rest
         // of PolySymmetrica follows OpenSCAD's left-hand face winding.
         n_newell = [-nx, -ny, -nz],
-        n_canonical = _ps_face_canonical_normal(verts, f, eps),
+        n_canonical = _ps_face_canonical_normal(verts, f),
         n_has_area = norm(n_newell) > eps,
         n_self_crossing = n_has_area
             ? _ps_face_has_self_crossing(verts, f, v_norm(n_newell), eps)

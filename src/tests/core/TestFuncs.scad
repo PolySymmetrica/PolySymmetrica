@@ -444,6 +444,15 @@ module test_face_frame_normal__first_three_collinear_follows_lhr_winding() {
     assert_vec3_near(n_rev, [0,0,1], 1e-12, "reversed collinear first-three face normal should flip");
 }
 
+module test_face_frame_normal__small_non_degenerate_face_keeps_normal() {
+    s = 1e-7;
+    verts = [[0,0,0],[s,0,0],[s,s,0],[0,s,0]];
+    n = ps_face_frame_normal(verts, [0,1,2,3]);
+
+    assert(v_len(n) > 0.99, "small non-degenerate face normal should remain unit length");
+    assert_vec3_near(n, [0,0,-1], 1e-12, "small non-degenerate face should retain its LHR normal");
+}
+
 module test_face_frame_normal__cyclic_concave_face_keeps_signed_normal() {
     verts = [[0,0,0],[3,0,0],[3,1,0],[1,1,0],[1,3,0],[0,3,0]];
     f = [0,1,2,3,4,5];
@@ -634,6 +643,18 @@ module test_poly_valid__accepts_high_aspect_outward_shell() {
     );
 
     assert(poly_valid(q, "convex"), "high-aspect outward shell should remain convex-valid");
+}
+
+module test_poly_valid__accepts_tiny_structural_cube() {
+    p = hexahedron();
+    s = 1e-5;
+    q = _ps_poly_object(
+        [for (v = poly_verts(p)) v * s],
+        poly_faces(p),
+        poly_e_over_ir(p)
+    );
+
+    assert(poly_valid(q, "struct"), "tiny non-degenerate cube should remain structurally valid");
 }
 
 module test_orient_all_faces_outward__orients_disconnected_shells_independently() {
@@ -962,6 +983,7 @@ module run_TestFuncs() {
     test_face_frame_normal__planar_matches_face_normal();
     test_face_frame_normal__nonplanar_is_unit_and_oriented();
     test_face_frame_normal__first_three_collinear_follows_lhr_winding();
+    test_face_frame_normal__small_non_degenerate_face_keeps_normal();
     test_face_frame_normal__cyclic_concave_face_keeps_signed_normal();
     test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy();
 
@@ -982,6 +1004,7 @@ module run_TestFuncs() {
     test_orient_all_faces_outward__normalizes_volume_for_tiny_inward_shell();
     test_orient_all_faces_outward__normalizes_volume_for_high_aspect_inward_shell();
     test_poly_valid__accepts_high_aspect_outward_shell();
+    test_poly_valid__accepts_tiny_structural_cube();
     test_orient_all_faces_outward__orients_disconnected_shells_independently();
     test_ps_sort__numbers();
     test_ps_sort__floats();
