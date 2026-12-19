@@ -1720,7 +1720,11 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
         n_self_crossing = n_has_area
             ? _ps_face_has_self_crossing(verts, f, v_norm(n_newell), eps)
             : false,
-        n_raw = n_has_area && !n_self_crossing ? n_newell : n_canonical
+        n_raw = !n_has_area
+            ? n_canonical
+            : (n_self_crossing && v_dot(n_newell, n_canonical) < 0)
+                ? -n_newell
+                : n_newell
     )
     v_norm(n_raw);
 
