@@ -444,6 +444,42 @@ module test_face_frame_normal__first_three_collinear_follows_lhr_winding() {
     assert_vec3_near(n_rev, [0,0,1], 1e-12, "reversed collinear first-three face normal should flip");
 }
 
+module test_face_frame_normal__small_non_degenerate_face_keeps_normal() {
+    s = 1e-7;
+    verts = [[0,0,0],[s,0,0],[s,s,0],[0,s,0]];
+    n = ps_face_frame_normal(verts, [0,1,2,3]);
+
+    assert(v_len(n) > 0.99, "small non-degenerate face normal should remain unit length");
+    assert_vec3_near(n, [0,0,-1], 1e-12, "small non-degenerate face should retain its LHR normal");
+}
+
+module test_face_frame_normal__cyclic_concave_face_keeps_signed_normal() {
+    verts = [[0,0,0],[3,0,0],[3,1,0],[1,1,0],[1,3,0],[0,3,0]];
+    f = [0,1,2,3,4,5];
+    f_rot = [2,3,4,5,0,1];
+    f_rev = [5,4,3,2,1,0];
+    n = ps_face_frame_normal(verts, f);
+    n_rot = ps_face_frame_normal(verts, f_rot);
+    n_rev = ps_face_frame_normal(verts, f_rev);
+
+    assert_vec3_near(n, [0,0,-1], 1e-12, "concave face follows its directed cycle");
+    assert_vec3_near(n_rot, n, 1e-12, "cyclic concave reindex preserves normal");
+    assert_vec3_near(n_rev, -n, 1e-12, "reversed concave cycle flips normal");
+}
+
+module test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy() {
+    verts = [[0,0,0],[2,2,0],[0,2,0],[2,0,0]];
+    f = [0,1,2,3];
+    f_rot = [2,3,0,1];
+    f_rev = [3,2,1,0];
+    n = ps_face_frame_normal(verts, f);
+    n_rot = ps_face_frame_normal(verts, f_rot);
+    n_rev = ps_face_frame_normal(verts, f_rev);
+
+    assert_vec3_near(n_rot, n, 1e-12, "cancelled self-crossing cyclic reindex preserves normal");
+    assert_vec3_near(n_rev, -n, 1e-12, "cancelled self-crossing reversal flips normal");
+}
+
 // --- _ps_edges_from_faces / ps_face_has_edge / ps_edge_faces_table ---
 module test_edges_from_faces__tetra_counts() {
     faces = [[0,1,2],[0,1,3],[0,2,3],[1,2,3]];
@@ -607,6 +643,18 @@ module test_poly_valid__accepts_high_aspect_outward_shell() {
     );
 
     assert(poly_valid(q, "convex"), "high-aspect outward shell should remain convex-valid");
+}
+
+module test_poly_valid__accepts_tiny_structural_cube() {
+    p = hexahedron();
+    s = 1e-5;
+    q = _ps_poly_object(
+        [for (v = poly_verts(p)) v * s],
+        poly_faces(p),
+        poly_e_over_ir(p)
+    );
+
+    assert(poly_valid(q, "struct"), "tiny non-degenerate cube should remain structurally valid");
 }
 
 module test_orient_all_faces_outward__orients_disconnected_shells_independently() {
@@ -935,6 +983,9 @@ module run_TestFuncs() {
     test_face_frame_normal__planar_matches_face_normal();
     test_face_frame_normal__nonplanar_is_unit_and_oriented();
     test_face_frame_normal__first_three_collinear_follows_lhr_winding();
+    test_face_frame_normal__small_non_degenerate_face_keeps_normal();
+    test_face_frame_normal__cyclic_concave_face_keeps_signed_normal();
+    test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy();
 
     test_edges_from_faces__tetra_counts();
     test_edges_from_faces__quad_edges();
@@ -953,6 +1004,7 @@ module run_TestFuncs() {
     test_orient_all_faces_outward__normalizes_volume_for_tiny_inward_shell();
     test_orient_all_faces_outward__normalizes_volume_for_high_aspect_inward_shell();
     test_poly_valid__accepts_high_aspect_outward_shell();
+    test_poly_valid__accepts_tiny_structural_cube();
     test_orient_all_faces_outward__orients_disconnected_shells_independently();
     test_ps_sort__numbers();
     test_ps_sort__floats();
