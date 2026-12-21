@@ -458,9 +458,20 @@ module test_material_exposure_policy__crossing_only_still_partitions_signed_shel
 
 module test_material_exposure_policy__public_seams_preserve_source_shell_signs() {
     outer = hexahedron();
-    overlap = _test_material_shell_pair(outer, outer, [0.25, 0.33, 0.4], true);
+    same = _test_material_shell_pair(outer, outer, [0.25, 0.33, 0.4]);
+    reversed = _test_material_shell_pair(outer, outer, [0.25, 0.33, 0.4], true);
 
-    place_on_faces(overlap, indices = 0) {
+    place_on_faces(same, indices = 0) {
+        loops = ps_face_seam_clearance_loops($ps_face_local_context, material_policy = "signed_shell");
+        assert(len(loops) == 1, "matching shell orientations retain a buried signed-shell loop");
+    }
+
+    place_on_faces(reversed, indices = 0) {
+        loops = ps_face_seam_clearance_loops($ps_face_local_context, material_policy = "signed_shell");
+        assert(len(loops) == 0, "reversing the second shell removes the signed-shell loop");
+    }
+
+    place_on_faces(reversed, indices = 0) {
         signed_sites = ps_face_seam_segment_sites(
             $ps_face_local_context,
             1e-8,
@@ -488,6 +499,35 @@ module test_material_exposure_policy__public_seams_preserve_source_shell_signs()
 
         assert(len(signed_supports) == 3, "reversed overlapping shell signed support count");
         assert(len(raw_supports) == 8, "raw compound support count remains directional");
+    }
+}
+
+module test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans() {
+    outer = hexahedron();
+    small = _ps_poly_object(
+        [for (v = outer.verts) v * 0.4 + [0, 0, 0.5]],
+        outer.faces,
+        outer.e_over_ir
+    );
+    piercing = _test_material_shell_pair(outer, small);
+
+    place_on_faces(piercing, indices = 4) {
+        loops = ps_face_seam_clearance_loops($ps_face_local_context, material_policy = "signed_shell");
+        sites = ps_face_seam_segment_sites(
+            $ps_face_local_context,
+            1e-8,
+            "generated_cut",
+            false,
+            false,
+            true,
+            true,
+            true,
+            "signed_shell"
+        );
+        support_sites = [for (site = sites) if (ps_seam_site_is_support_candidate(site)) site];
+
+        assert(len(loops) == 1, "piercing cube retains one buried clearance loop");
+        assert(len(support_sites) == 8, "piercing cube retains exposed support spans on all four sides");
     }
 }
 
@@ -789,6 +829,7 @@ module run_TestEnrichedPoly() {
     test_material_exposure_policy__default_uses_repaired_cycles();
     test_material_exposure_policy__crossing_only_still_partitions_signed_shell();
     test_material_exposure_policy__public_seams_preserve_source_shell_signs();
+    test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans();
     test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
     test_enriched_poly_material_winding__atut_preserves_face_sides();
