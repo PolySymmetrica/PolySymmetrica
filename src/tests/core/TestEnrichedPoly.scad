@@ -31,6 +31,22 @@ function _test_material_shell_pair(poly0, poly1, offset=[0, 0, 0], reverse1=fals
     )
     _ps_poly_object(concat(verts0, verts1), concat(faces0, faces1), poly_e_over_ir(poly0));
 
+function _test_material_shell_triple(poly) =
+    let(
+        verts = poly_verts(poly),
+        faces = poly_faces(poly),
+        count = len(verts),
+        middle_verts = [for (v = verts) v * 0.4 + [0, 0, 0.5]],
+        narrow_verts = [for (v = verts) [v[0] * 1e-5, v[1] * 0.46, v[2] * 0.3] + [0.2, 0, 0.53]],
+        middle_faces = [for (f = faces) [for (i = f) count + i]],
+        narrow_faces = [for (f = faces) [for (i = f) 2 * count + i]]
+    )
+    _ps_poly_object(
+        concat(verts, middle_verts, narrow_verts),
+        concat(faces, middle_faces, narrow_faces),
+        poly_e_over_ir(poly)
+    );
+
 function _test_material_component_faces(faces, component) =
     [for (fi = component) faces[fi]];
 
@@ -531,6 +547,37 @@ module test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans(
     }
 }
 
+module test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells() {
+    compound = _test_material_shell_triple(hexahedron());
+
+    place_on_faces(compound, inter_radius = 100, indices = 4) {
+        sites = ps_face_seam_segment_sites(
+            $ps_face_local_context,
+            1e-8,
+            "generated_cut",
+            false,
+            false,
+            true,
+            true,
+            true,
+            "signed_shell"
+        );
+        narrow_crossings = [
+            for (site = sites)
+                if (ps_seam_site_source(site) == "crossing"
+                        && ps_seam_site_foreign_idx(site) == 6)
+                    site
+        ];
+        narrow_supports = [
+            for (site = narrow_crossings)
+                if (ps_seam_site_is_support_candidate(site)) site
+        ];
+
+        assert(len(narrow_crossings) == 2, "narrow shell crossing fixture retains both split spans");
+        assert(len(narrow_supports) == 0, "buried narrow shell crossing spans remain unsupported");
+    }
+}
+
 module test_cantitruncate__translation_preserves_geometry() {
     source = hexahedron();
     shift = [10, 7, -5];
@@ -830,6 +877,7 @@ module run_TestEnrichedPoly() {
     test_material_exposure_policy__crossing_only_still_partitions_signed_shell();
     test_material_exposure_policy__public_seams_preserve_source_shell_signs();
     test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans();
+    test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells();
     test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
     test_enriched_poly_material_winding__atut_preserves_face_sides();

@@ -2141,6 +2141,40 @@ function _ps_face_cut_support_material_exposures(partition, segment2d, eps=1e-8)
     len(exact) > 0 ? exact[0] :
     _ps_face_cut_entry_material_exposures(partition, cut_idx);
 
+function _ps_face_cut_ray_segment_distance(origin, direction, a, b, eps=1e-8) =
+    let(
+        edge = b - a,
+        delta = a - origin,
+        denominator = _ps_seg_cross2(direction, edge),
+        distance = abs(denominator) <= eps
+            ? undef
+            : _ps_seg_cross2(delta, edge) / denominator,
+        edge_t = abs(denominator) <= eps
+            ? undef
+            : _ps_seg_cross2(delta, direction) / denominator
+    )
+    is_undef(distance) || is_undef(edge_t)
+        || distance <= eps
+        || edge_t < -eps
+        || edge_t > 1 + eps
+        ? undef
+        : distance;
+
+function _ps_face_cut_ray_boundary_distance(origin, direction, arrangement_cells, eps=1e-8) =
+    let(
+        distances = [
+            for (record = arrangement_cells)
+                for (i = [0:1:len(record.cell[0])-1])
+                    let(
+                        a = record.cell[0][i],
+                        b = record.cell[0][(i + 1) % len(record.cell[0])],
+                        distance = _ps_face_cut_ray_segment_distance(origin, direction, a, b, eps)
+                    )
+                    if (!is_undef(distance)) distance
+        ]
+    )
+    len(distances) == 0 ? undef : min(distances);
+
 // A crossing cut can bound two arrangement cells with the same winding pair:
 // the cell partition still describes the buried loop correctly, but it cannot
 // identify the exposed side of the cut.  First identify the arrangement cell
@@ -2169,6 +2203,15 @@ function _ps_face_cut_direct_side_exposures(partition, segment2d, arrangement_ce
                                     && !_ps_seg_point_on_poly_boundary(probe, record.cell[0], eps))
                                 record
                     ]
+            ],
+            boundary_distances = [
+                for (side = [-1, 1])
+                    _ps_face_cut_ray_boundary_distance(
+                        midpoint,
+                        perpendicular * side,
+                        arrangement_cells,
+                        eps
+                    )
             ],
             attempts = length <= eps
                 ? []
@@ -2201,6 +2244,13 @@ function _ps_face_cut_direct_side_exposures(partition, segment2d, arrangement_ce
                         )
                         if (len(adjacent_hits) == 2
                                 && min([for (hits = adjacent_hits) len(hits) > 0 ? 1 : 0]) == 1
+                                && min([
+                                    for (pi = [0:1])
+                                        !is_undef(boundary_distances[pi])
+                                            && amount < boundary_distances[pi] - eps
+                                            ? 1
+                                            : 0
+                                ]) == 1
                                 && min([for (hits = cell_hits) len(hits) > 0 ? 1 : 0]) == 1
                                 && _ps_index_of_undef(windings) < 0)
                             windings
