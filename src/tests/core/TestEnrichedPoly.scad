@@ -17,6 +17,30 @@ use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 use <../testing_util.scad>
 
+function _test_material_shell_pair(poly0, poly1, offset=[0, 0, 0], reverse1=false) =
+    let(
+        verts0 = poly_verts(poly0),
+        verts1 = [for (v = poly_verts(poly1)) v + offset],
+        faces0 = poly_faces(poly0),
+        faces1 = [
+            for (f = poly_faces(poly1))
+                reverse1
+                    ? [for (i = [len(f)-1:-1:0]) len(verts0) + f[i]]
+                    : [for (i = [0:1:len(f)-1]) len(verts0) + f[i]]
+        ]
+    )
+    _ps_poly_object(concat(verts0, verts1), concat(faces0, faces1), poly_e_over_ir(poly0));
+
+function _test_material_component_faces(faces, component) =
+    [for (fi = component) faces[fi]];
+
+function _test_material_components_are_closed(faces, components) =
+    len(components) > 0
+        && min([
+            for (component = components)
+                _ps_faces_winding_consistent(_test_material_component_faces(faces, component)) ? 1 : 0
+        ]) == 1;
+
 module test_enriched_poly_record_schema() {
     source = hexahedron();
     enriched = _ps_enriched_poly(source);
@@ -243,6 +267,44 @@ module test_cantitruncate_solver__translation_preserves_reference() {
     translated = solve_cantitruncate_trig(shifted);
 
     assert(norm(ref - translated) < 1e-10, "solver parameters depend on intrinsic geometry");
+}
+
+module test_material_exposure_fixtures__topology_does_not_choose_policy() {
+    cube = hexahedron();
+    disjoint = _test_material_shell_pair(cube, cube, [5, 0, 0]);
+    compound = poly_prism(6, 2);
+    disjoint_components = _ps_face_components(disjoint.faces);
+    compound_components = _ps_face_components(compound.faces);
+
+    assert(len(disjoint_components) == 2, "disjoint cubes have two edge components");
+    assert(len(compound_components) == 2, "{6/2} prism has two edge components");
+    assert(_test_material_components_are_closed(disjoint.faces, disjoint_components), "disjoint cubes are coherent shell components");
+    assert(_test_material_components_are_closed(compound.faces, compound_components), "{6/2} components are coherent shell components");
+}
+
+module test_material_exposure_fixtures__nested_reversed_shell_is_component_local() {
+    outer = hexahedron();
+    nested = _test_material_shell_pair(outer, outer, [0, 0, 0], true);
+    components = _ps_face_components(nested.faces);
+    outer_faces = _test_material_component_faces(nested.faces, components[0]);
+    inner_faces = _test_material_component_faces(nested.faces, components[1]);
+
+    assert(len(components) == 2, "nested shells have two edge components");
+    assert(_test_material_components_are_closed(nested.faces, components), "nested shells are individually coherent");
+    assert(
+        _ps_faces_signed_volume6_rhr(nested.verts, outer_faces)
+            * _ps_faces_signed_volume6_rhr(nested.verts, inner_faces) < 0,
+        "nested cavity shell reverses its signed orientation"
+    );
+}
+
+module test_material_exposure_fixtures__overlap_is_not_a_topology_fact() {
+    cube = hexahedron();
+    overlap = _test_material_shell_pair(cube, cube, [0.75, 0, 0]);
+    components = _ps_face_components(overlap.faces);
+
+    assert(len(components) == 2, "overlapping cubes retain two edge components");
+    assert(_test_material_components_are_closed(overlap.faces, components), "overlapping cubes retain coherent shell components");
 }
 
 module test_cantitruncate__translation_preserves_geometry() {
@@ -535,6 +597,9 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_embedded_concave_shell__chooses_outside();
     test_cantitruncate_profile__uses_crossed_transform_edge_ids();
     test_cantitruncate_solver__translation_preserves_reference();
+    test_material_exposure_fixtures__topology_does_not_choose_policy();
+    test_material_exposure_fixtures__nested_reversed_shell_is_component_local();
+    test_material_exposure_fixtures__overlap_is_not_a_topology_fact();
     test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
     test_enriched_poly_material_winding__atut_preserves_face_sides();
