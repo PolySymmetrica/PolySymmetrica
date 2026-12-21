@@ -673,6 +673,13 @@ winding multiplicity. Regions open on either side and indeterminate samples
 are kept. An intersection farther along the viewing ray can hide a region
 without burying it in material.
 
+For the `"signed_shell"` policy, nested exposed cycles are retained as holes
+of the enclosing buried loop rather than emitted as filled clearance loops.
+This matters when a reversed inner shell forms a cavity inside a piercing
+shell: clearance covers the buried ring and leaves the cavity open. The
+hole-aware shell builder preserves the real source-cut edges and uses only
+internal zero-width cap bridges for triangulation.
+
 The clearance API still requires a cut-derived edge. Open, inconsistently
 wound, nonplanar and compound inputs keep their directional visibility
 policy. This is the loop/region API for clearing foreign crossing material.
@@ -689,6 +696,7 @@ The returned loop records use accessor functions:
 - `ps_seam_clearance_loop_edge_dihedrals(loop)`
 - `ps_seam_clearance_loop_source_cell_idx(loop)`
 - `ps_seam_clearance_loop_area(loop)`
+- `ps_seam_clearance_loop_holes(loop)`
 
 Loop orientation is normalized to the current target face winding. Selection
 rejects exterior arrangement cycles before reorientation, so clockwise target
@@ -713,6 +721,10 @@ flush through the thickness of the face, so the cutters leave no slits
 between hidden cells. The slope contribution on exposed seams is anchored at
 face-local `z = 0`.
 
+When a clearance loop has nested holes, the shell caps preserve those holes;
+the cavity boundary remains a real sloped/lineaged boundary rather than being
+filled by a second shell.
+
 ### `place_on_face_seam_clearance_loops(...)`
 
 Iterator wrapper over `ps_face_seam_clearance_loops(...)` for use inside
@@ -729,6 +741,7 @@ Provides:
 - `$ps_seam_clearance_loop_edge_dihedrals`
 - `$ps_seam_clearance_loop_source_cell_idx`
 - `$ps_seam_clearance_loop_area`
+- `$ps_seam_clearance_loop_holes`
 
 ### `place_on_face_seam_clearance_shells(...)`
 

@@ -93,6 +93,108 @@ function _ps_ls_triangulate_idx(pts2d, eps=1e-9, idxs=undef, acc=[]) =
     )
     _ps_ls_triangulate_idx(pts2d, eps, ids2, concat(acc, [tri]));
 
+function _ps_ls_point_on_segment(pt, a, b, eps=1e-9) =
+    abs(_ps_ls_orient2(a, b, pt)) <= eps
+        && pt[0] >= min(a[0], b[0]) - eps && pt[0] <= max(a[0], b[0]) + eps
+        && pt[1] >= min(a[1], b[1]) - eps && pt[1] <= max(a[1], b[1]) + eps;
+
+function _ps_ls_segment_hits_hole(a, b, holes, eps=1e-9) =
+    len([
+        for (hole = holes)
+            for (i = [0:1:len(hole)-1])
+                let(c = hole[i], d = hole[(i + 1) % len(hole)])
+                if (
+                    _ps_ls_segment_proper_intersects(a, b, c, d, eps)
+                    || (
+                        _ps_ls_point_on_segment(c, a, b, eps)
+                            && norm(c - a) > eps && norm(c - b) > eps
+                    )
+                    || (
+                        _ps_ls_point_on_segment(d, a, b, eps)
+                            && norm(d - a) > eps && norm(d - b) > eps
+                    )
+                ) 1
+    ]) > 0;
+
+function _ps_ls_ear_index_with_holes(pts, idxs, holes, sign, eps=1e-9, k=0) =
+    (k >= len(idxs)) ? undef :
+    let(
+        n = len(idxs),
+        ia = idxs[(k - 1 + n) % n],
+        ib = idxs[k],
+        ic = idxs[(k + 1) % n],
+        convex = (sign * _ps_ls_orient2(pts[ia], pts[ib], pts[ic])) > eps,
+        contains = convex ? _ps_ls_any_point_in_tri(pts, idxs, ia, ib, ic, sign, eps) : true,
+        crosses_hole = convex ? _ps_ls_segment_hits_hole(pts[ia], pts[ic], holes, eps) : true
+    )
+    (convex && !contains && !crosses_hole)
+        ? k
+        : _ps_ls_ear_index_with_holes(pts, idxs, holes, sign, eps, k + 1);
+
+function _ps_ls_triangulate_idx_with_holes(pts2d, holes, eps=1e-9, idxs=undef, acc=[]) =
+    let(
+        ids = is_undef(idxs) ? [for (i = [0:1:len(pts2d)-1]) i] : idxs,
+        area = _ps_ls_poly_area2(pts2d),
+        sign = area >= 0 ? 1 : -1
+    )
+    (len(ids) < 3) ? acc :
+    (len(ids) == 3) ? concat(acc, [ids]) :
+    let(
+        ear = _ps_ls_ear_index_with_holes(pts2d, ids, holes, sign, eps),
+        n = len(ids),
+        tri = is_undef(ear) ? [ids[0], ids[1], ids[2]] : [ids[(ear - 1 + n) % n], ids[ear], ids[(ear + 1) % n]],
+        ids2 = is_undef(ear) ? _ps_ls_remove_at(ids, 1) : _ps_ls_remove_at(ids, ear)
+    )
+    _ps_ls_triangulate_idx_with_holes(pts2d, holes, eps, ids2, concat(acc, [tri]));
+
+function _ps_ls_bridge_candidate(outer, hole, oi, hi) =
+    let(
+        outer_point = outer[oi],
+        current_idx = _ps_ls_first_point_idx(outer, outer_point),
+        _idx = assert(!is_undef(current_idx), "loop-shell hole bridge could not locate outer vertex")
+    )
+    concat(
+        [for (i = [0:1:len(outer)-1]) if (i <= current_idx) outer[i]],
+        [for (k = [0:1:len(hole)-1]) hole[(hi + k) % len(hole)]],
+        [hole[hi], outer_point],
+        [for (i = [0:1:len(outer)-1]) if (i > current_idx) outer[i]]
+    );
+
+function _ps_ls_point_in_triangle_any_sign(pt, tri, eps=1e-9) =
+    _ps_ls_point_in_tri(pt, tri[0], tri[1], tri[2], 1, eps)
+        || _ps_ls_point_in_tri(pt, tri[0], tri[1], tri[2], -1, eps);
+
+function _ps_ls_bridge_candidate_valid(outer, hole, oi, hi, eps=1e-8) =
+    let(
+        bridge = _ps_ls_bridge_candidate(outer, hole, oi, hi),
+        triangles = _ps_ls_triangulate_idx_with_holes(bridge, [hole], eps),
+        hole_center = [
+            ps_sum([for (p = hole) p[0]]) / len(hole),
+            ps_sum([for (p = hole) p[1]]) / len(hole)
+        ],
+        bridge_clear = !_ps_ls_segment_hits_hole(outer[oi], hole[hi], [hole], eps),
+        hole_clear = len([
+            for (tri_idx = triangles)
+                if (_ps_ls_point_in_triangle_any_sign(hole_center, [for (idx = tri_idx) bridge[idx]], eps)) 1
+        ]) == 0
+    )
+    bridge_clear && hole_clear && len(triangles) > 0;
+
+function _ps_ls_choose_bridge_pair(outer, hole, eps=1e-8) =
+    let(
+        pairs = [
+            for (oi = [0:1:len(outer)-1])
+                for (hi = [0:1:len(hole)-1]) [norm(outer[oi] - hole[hi]), oi, hi]
+        ],
+        valid = [for (pair = pairs) if (_ps_ls_bridge_candidate_valid(outer, hole, pair[1], pair[2], eps)) pair],
+        source = len(valid) > 0 ? valid : pairs,
+        best = min([for (pair = source) pair[0]])
+    )
+    [
+        [for (pair = source) if (abs(pair[0] - best) <= 1e-12) pair[1]][0],
+        [for (pair = source) if (abs(pair[0] - best) <= 1e-12) pair[2]][0]
+    ];
+
 function _ps_ls_line_normal(line) =
     [-line[1][1], line[1][0]];
 
@@ -139,6 +241,16 @@ function _ps_ls_cap_faces(loop2d, offset, target_area_sign, eps=1e-8) =
             [for (idx = oriented) idx + offset]
     ];
 
+function _ps_ls_cap_faces_from_triangles(loop2d, triangles, offset, target_area_sign, eps=1e-8) =
+    [
+        for (t = triangles)
+            let(
+                area = _ps_ls_orient2(loop2d[t[0]], loop2d[t[1]], loop2d[t[2]]),
+                oriented = (area * target_area_sign >= 0) ? t : [t[0], t[2], t[1]]
+            )
+            if (abs(area) > eps) [for (idx = oriented) idx + offset]
+    ];
+
 function _ps_ls_side_faces(n, loop_area_sign) =
     [
         for (i = [0:1:n-1])
@@ -147,6 +259,55 @@ function _ps_ls_side_faces(n, loop_area_sign) =
                 ? [i, n + i, n + j, j]
                 : [i, j, n + j, n + i]
     ];
+
+function _ps_ls_side_faces_mapped(bottom_idxs, top_idxs, loop_area_sign) =
+    [
+        for (i = [0:1:len(bottom_idxs)-1])
+            let(j = (i + 1) % len(bottom_idxs))
+            (loop_area_sign >= 0)
+                ? [bottom_idxs[i], top_idxs[i], top_idxs[j], bottom_idxs[j]]
+                : [bottom_idxs[i], bottom_idxs[j], top_idxs[j], top_idxs[i]]
+    ];
+
+function _ps_ls_reverse_loop(pts) = [for (i = [len(pts)-1:-1:0]) pts[i]];
+
+function _ps_ls_first_point_idx(points, point, eps=1e-8) =
+    let(hits = [for (i = [0:1:len(points)-1]) if (norm(points[i] - point) <= eps) i])
+    len(hits) == 0 ? undef : hits[0];
+
+function _ps_ls_unique_points(points, eps=1e-8) =
+    [
+        for (i = [0:1:len(points)-1])
+            if (_ps_ls_first_point_idx(points, points[i], eps) == i) points[i]
+    ];
+
+function _ps_ls_bridge_one(outer_reference, current, hole, eps=1e-8) =
+    let(
+        hole_oriented = _ps_ls_poly_area2(hole) * _ps_ls_poly_area2(outer_reference) < 0
+            ? hole
+            : _ps_ls_reverse_loop(hole),
+        pair = _ps_ls_choose_bridge_pair(outer_reference, hole_oriented, eps),
+        outer_point = outer_reference[pair[0]],
+        current_idx = _ps_ls_first_point_idx(current, outer_point, eps),
+        _idx = assert(!is_undef(current_idx), "loop-shell hole bridge could not locate outer vertex")
+    )
+    concat(
+        [for (i = [0:1:len(current)-1]) if (i <= current_idx) current[i]],
+        [for (k = [0:1:len(hole_oriented)-1]) hole_oriented[(pair[1] + k) % len(hole_oriented)]],
+        [hole_oriented[pair[1]], outer_point],
+        [for (i = [0:1:len(current)-1]) if (i > current_idx) current[i]]
+    );
+
+function _ps_ls_bridge_holes(outer, holes, eps=1e-8, hi=0, current=undef) =
+    (hi >= len(holes)) ? (is_undef(current) ? outer : current) :
+    let(base = is_undef(current) ? outer : current)
+    _ps_ls_bridge_holes(
+        outer,
+        holes,
+        eps,
+        hi + 1,
+        _ps_ls_bridge_one(outer, base, holes[hi], eps)
+    );
 
 function _ps_loop_shell_record(
     points,
@@ -277,6 +438,89 @@ function ps_loop_shell_from_projected_lines(
         ])
     )
     ps_loop_shell_from_loops(bottom, top, z0, z1, source_kind, source_idx, lineage, capped_count, exposure_sign, eps);
+
+// Function: ps_loop_shell_from_projected_lines_with_holes()
+// Usage:
+//   result = ps_loop_shell_from_projected_lines_with_holes(bottom_lines, top_lines, bottom_hole_lines, top_hole_lines, z0, z1, source_kind, source_idx, lineage, exposure_sign, eps);
+// Description:
+//   Build a projected shell whose cap region contains zero or more holes.
+//   The cap triangulation uses zero-width bridges internally; side walls stay
+//   on the real outer and hole boundaries.
+function ps_loop_shell_from_projected_lines_with_holes(
+    bottom_lines,
+    top_lines,
+    bottom_hole_lines,
+    top_hole_lines,
+    z0,
+    z1,
+    source_kind="loop",
+    source_idx=undef,
+    lineage=[],
+    exposure_sign=undef,
+    eps=1e-8
+) =
+    let(
+        outer_bottom = ps_loop_shell_projected_loop(bottom_lines, eps),
+        outer_top = ps_loop_shell_projected_loop(top_lines, eps),
+        holes_bottom = [for (lines = bottom_hole_lines) ps_loop_shell_projected_loop(lines, eps)],
+        holes_top = [for (lines = top_hole_lines) ps_loop_shell_projected_loop(lines, eps)],
+        cap_bottom = _ps_ls_bridge_holes(outer_bottom, holes_bottom, eps),
+        cap_top = _ps_ls_bridge_holes(outer_top, holes_top, eps),
+        cap_bottom_vertices = _ps_ls_unique_points(cap_bottom, eps),
+        cap_top_vertices = _ps_ls_unique_points(cap_top, eps),
+        cap_bottom_triangles_raw = _ps_ls_triangulate_idx_with_holes(cap_bottom, holes_bottom, eps),
+        cap_top_triangles_raw = _ps_ls_triangulate_idx_with_holes(cap_top, holes_top, eps),
+        cap_bottom_triangles = [
+            for (triangle = cap_bottom_triangles_raw)
+                [for (idx = triangle) _ps_ls_first_point_idx(cap_bottom_vertices, cap_bottom[idx], eps)]
+        ],
+        cap_top_triangles = [
+            for (triangle = cap_top_triangles_raw)
+                [for (idx = triangle) _ps_ls_first_point_idx(cap_top_vertices, cap_top[idx], eps)]
+        ],
+        cap_top_offset = len(cap_bottom_vertices),
+        outer_bottom_idxs = [for (p = outer_bottom) _ps_ls_first_point_idx(cap_bottom_vertices, p, eps)],
+        outer_top_idxs = [for (p = outer_top) cap_top_offset + _ps_ls_first_point_idx(cap_top_vertices, p, eps)],
+        hole_bottom_idxs = [
+            for (hole = holes_bottom)
+                [for (p = hole) _ps_ls_first_point_idx(cap_bottom_vertices, p, eps)]
+        ],
+        hole_top_idxs = [
+            for (hole = holes_top)
+                [for (p = hole) cap_top_offset + _ps_ls_first_point_idx(cap_top_vertices, p, eps)]
+        ],
+        points = concat(
+            [for (p = cap_bottom_vertices) [p[0], p[1], z0]],
+            [for (p = cap_top_vertices) [p[0], p[1], z1]]
+        ),
+        faces = concat(
+            _ps_ls_cap_faces_from_triangles(cap_bottom_vertices, cap_bottom_triangles, 0, 1, eps),
+            _ps_ls_cap_faces_from_triangles(cap_top_vertices, cap_top_triangles, cap_top_offset, -1, eps),
+            _ps_ls_side_faces_mapped(outer_bottom_idxs, outer_top_idxs,
+                _ps_ls_poly_area2(outer_bottom) >= 0 ? 1 : -1),
+            [
+                for (hi = [0:1:len(holes_bottom)-1])
+                    each _ps_ls_side_faces_mapped(
+                        hole_bottom_idxs[hi],
+                        hole_top_idxs[hi],
+                        _ps_ls_poly_area2(holes_bottom[hi]) >= 0 ? -1 : 1
+                    )
+            ]
+        )
+    )
+    _ps_loop_shell_record(
+        points,
+        faces,
+        outer_bottom,
+        outer_top,
+        z0,
+        z1,
+        source_kind,
+        source_idx,
+        lineage,
+        0,
+        exposure_sign
+    );
 
 // Function: ps_loop_shell_points()
 // Usage:

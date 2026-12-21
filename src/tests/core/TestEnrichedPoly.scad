@@ -6,6 +6,7 @@
 
 use <../../polysymmetrica/core/enriched_poly.scad>
 use <../../polysymmetrica/core/funcs.scad>
+use <../../polysymmetrica/core/loop_shells.scad>
 use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
 use <../../polysymmetrica/core/render.scad>
@@ -56,6 +57,23 @@ function _test_material_components_are_closed(faces, components) =
             for (component = components)
                 _ps_faces_winding_consistent(_test_material_component_faces(faces, component)) ? 1 : 0
         ]) == 1;
+
+function _test_point_in_triangle_2d(pt, tri, eps=1e-8) =
+    let(
+        a = _ps_seg_orient2(tri[0], tri[1], pt),
+        b = _ps_seg_orient2(tri[1], tri[2], pt),
+        c = _ps_seg_orient2(tri[2], tri[0], pt)
+    )
+    (min([a, b, c]) >= -eps || max([a, b, c]) <= eps);
+
+function _test_shell_bottom_triangles(shell, z0, eps=1e-8) =
+    let(points = ps_loop_shell_points(shell))
+    [
+        for (face = ps_loop_shell_faces(shell))
+            if (len(face) == 3
+                    && max([for (idx = face) abs(points[idx][2] - z0)]) <= eps)
+                [for (idx = face) [points[idx][0], points[idx][1]]]
+    ];
 
 module test_enriched_poly_record_schema() {
     source = hexahedron();
@@ -547,6 +565,84 @@ module test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans(
     }
 }
 
+module test_material_exposure_policy__signed_shell_preserves_nested_cavity_clearance() {
+    cube = hexahedron();
+    for (cx = [0, 0.1]) {
+        count = len(cube.verts);
+        compound = _ps_poly_object(
+            concat(
+                cube.verts,
+                [for (v = cube.verts) v * 0.4 + [0, 0, 0.5]],
+                [for (v = cube.verts) v * 0.15 + [cx, 0, 0.54]]
+            ),
+            concat(
+                cube.faces,
+                [for (f = cube.faces) [for (i = f) count + i]],
+                [for (f = cube.faces) [for (i = _ps_reverse(f)) 2 * count + i]]
+            ),
+            cube.e_over_ir
+        );
+
+        place_on_faces(compound, indices = 4) {
+            loops = ps_face_seam_clearance_loops(
+                $ps_face_local_context,
+                material_policy = "signed_shell"
+            );
+            shells = ps_face_seam_clearance_shells(
+                $ps_face_local_context,
+                -0.01,
+                0.01,
+                clearance = 0,
+                max_slope_offset = 0,
+                material_policy = "signed_shell"
+            );
+            cavity_pt = ps_centroid2d([
+                for (entry = _ps_face_cut_material_partition(
+                    $ps_face_local_context,
+                    1e-8,
+                    true,
+                    material_policy = "signed_shell"
+                ).cut_entries)
+                    if (entry[1] >= 12) each entry[0]
+            ]);
+
+            assert(len(loops) == 1, str("nested cavity offset ", cx, " emits one clearance region"));
+            assert(len(ps_seam_clearance_loop_holes(loops[0])) == 1,
+                str("nested cavity offset ", cx, " retains one exposed hole"));
+            assert(
+                abs(abs(ps_seam_clearance_loop_area(loops[0])) - 0.275) <= 1e-8,
+                str("nested cavity offset ", cx, " clearance area")
+            );
+
+            assert(len(shells) == 1, str("nested cavity offset ", cx, " emits one clearance shell"));
+            assert(
+                poly_valid(
+                    _ps_poly_object(ps_loop_shell_points(shells[0]), ps_loop_shell_faces(shells[0]), 1),
+                    "closed"
+                ),
+                str("nested cavity offset ", cx, " clearance shell is closed")
+            );
+            shell_triangles = _test_shell_bottom_triangles(shells[0], -0.01);
+            assert(
+                len([for (tri = shell_triangles) if (_test_point_in_triangle_2d([0, -0.25], tri)) 1]) > 0,
+                str("nested cavity offset ", cx, " shell covers buried ring")
+            );
+            assert(
+                len([for (tri = shell_triangles) if (_test_point_in_triangle_2d(cavity_pt, tri)) 1]) == 0,
+                str("nested cavity offset ", cx, " shell leaves exposed cavity open")
+            );
+
+            ps_face_seam_clearance_volume(
+                -0.01,
+                0.01,
+                clearance = 0,
+                max_slope_offset = 0,
+                material_policy = "signed_shell"
+            );
+        }
+    }
+}
+
 module test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells() {
     compound = _test_material_shell_triple(hexahedron());
 
@@ -877,6 +973,7 @@ module run_TestEnrichedPoly() {
     test_material_exposure_policy__crossing_only_still_partitions_signed_shell();
     test_material_exposure_policy__public_seams_preserve_source_shell_signs();
     test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans();
+    test_material_exposure_policy__signed_shell_preserves_nested_cavity_clearance();
     test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells();
     test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();

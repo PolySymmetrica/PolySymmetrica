@@ -295,9 +295,11 @@ function _ps_seg_point_on_poly_boundary(pt, poly, eps=1e-9) =
             (_ps_seg_point_seg_dist(pt, a, b, eps) <= eps) ? 1 : 0
     ]) == 1;
 
-// Pick a robust interior sample for a cycle (works for concave simple polygons):
-// try centroid first, then inward-offset probes from each edge midpoint.
-function _ps_seg_cycle_probe_point(poly, eps=1e-9) =
+// Return robust interior samples for a cycle (works for concave simple
+// polygons): try centroid first, then inward-offset probes from each edge
+// midpoint. Callers that need a material classification should inspect all
+// candidates; the centroid can fall inside a nested hole.
+function _ps_seg_cycle_probe_candidates(poly, eps=1e-9) =
     let(
         n = len(poly),
         cx = ps_sum([for (p = poly) p[0]]) / n,
@@ -332,7 +334,16 @@ function _ps_seg_cycle_probe_point(poly, eps=1e-9) =
                     i
         ]
     )
-    (len(idxs) > 0) ? cands[idxs[0]] : centroid;
+    [for (i = idxs) cands[i]];
+
+// Pick a robust interior sample for a cycle.
+function _ps_seg_cycle_probe_point(poly, eps=1e-9) =
+    let(
+        candidates = _ps_seg_cycle_probe_candidates(poly, eps),
+        n = len(poly),
+        centroid = [ps_sum([for (p = poly) p[0]]) / n, ps_sum([for (p = poly) p[1]]) / n]
+    )
+    len(candidates) > 0 ? candidates[0] : centroid;
 
 function _ps_seg_node_kind(node3d, face_pts3d_local, eps=1e-9) =
     max([
@@ -1930,6 +1941,33 @@ function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_ver
 function _ps_scl_cut_edge_count(cell) =
     len([for (kind = cell[3]) if (kind == "cut") 1]);
 
+function _ps_scl_record_exposures(record, partition, eps=1e-8) =
+    partition.has_material_rule
+        ? _ps_seg_sort_uniq([
+            for (probe = _ps_seg_cycle_probe_candidates(record.cell[0], eps))
+                let(exposure = _ps_seg_cut_cell_exposure(
+                    _ps_seg_material_windings_at(probe, partition.ray_faces, partition.face_idx, eps)
+                ))
+                if (!is_undef(exposure)) exposure
+        ], eps)
+        : [];
+
+function _ps_scl_candidate_parent_idx(candidate, candidates, eps=1e-8) =
+    let(
+        probe = _ps_seg_cycle_probe_point(candidate.record.cell[0], eps),
+        containers = [
+            for (other = candidates)
+                if (other.record.cell_idx != candidate.record.cell_idx
+                        && abs(_ps_seg_poly_area2(other.record.cell[0]))
+                            > abs(_ps_seg_poly_area2(candidate.record.cell[0])) + eps
+                        && _ps_seg_point_in_poly_evenodd(probe, other.record.cell[0], eps))
+                    [abs(_ps_seg_poly_area2(other.record.cell[0])), other.record.cell_idx]
+        ]
+    )
+    len(containers) == 0 ? undef
+        : [for (container = containers)
+            if (container[0] == min([for (c = containers) c[0]])) container[1]][0];
+
 function _ps_seg_material_ray_faces(verts, faces, eps, material_policy="single_shell", component_facts=undef) =
     let(
         _policy_ok = assert(
@@ -2341,8 +2379,8 @@ function _ps_face_cut_site_material_spans(partition, segment2d, split_material_s
 // Description:
 //   Build ordered seam-clearance loop records for a face.
 //   .
-//   - Returns: seam-clearance loop records for buried cut cells on a closed,
-//     planar component
+//   - Returns: seam-clearance loop records for buried cut regions on a closed,
+//     planar component; an exposed nested boundary is carried as a hole record
 //   .
 //   - Limitations/Gotchas: open, inconsistently wound, nonplanar, and compound inputs still use directional visibility
 // Arguments:
@@ -2361,22 +2399,48 @@ function ps_face_seam_clearance_loops(
         poly_faces_idx = ps_face_local_context_poly_faces_idx(face_ctx),
         poly_verts_local = ps_face_local_context_poly_verts_local(face_ctx),
         partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent, undef, material_policy),
-        selected = [
+        candidates = [
             for (record = partition.cells)
                 let(
-                    cell = record.cell,
+                    exposures = _ps_scl_record_exposures(record, partition, eps),
                     buried = partition.has_material_rule
-                        ? record.exposure_sign == 0
-                        : _ps_seg_pt_occluded(_ps_seg_cycle_probe_point(cell[0], eps), face_idx, poly_faces_idx, poly_verts_local, eps)
+                        ? len([for (exposure = exposures) if (exposure == 0) 1]) > 0
+                        : _ps_seg_pt_occluded(_ps_seg_cycle_probe_point(record.cell[0], eps), face_idx, poly_faces_idx, poly_verts_local, eps)
                 )
-                if (buried && _ps_scl_cut_edge_count(cell) > 0)
-                    [record.cell_idx, _ps_seg_orient_cell(cell, partition.target_sign, eps)]
+                object(record=record, exposures=exposures, buried=buried)
+        ],
+        selected = [
+            for (candidate = candidates)
+                let(
+                    record = candidate.record,
+                    cell = record.cell,
+                    holes = partition.has_material_rule
+                        ? [
+                            for (hole_candidate = candidates)
+                                if (!hole_candidate.buried
+                                        && _ps_scl_candidate_parent_idx(hole_candidate, candidates, eps)
+                                            == record.cell_idx)
+                                _ps_scl_record(
+                                    hole_candidate.record.cell_idx,
+                                    hole_candidate.record.cell_idx,
+                                    _ps_seg_orient_cell(hole_candidate.record.cell, -partition.target_sign, eps),
+                                    partition.cut_entries
+                                )
+                        ]
+                        : [],
+                    loop = _ps_scl_record(
+                        record.cell_idx,
+                        record.cell_idx,
+                        _ps_seg_orient_cell(cell, partition.target_sign, eps),
+                        partition.cut_entries,
+                        holes
+                    )
+                )
+                if (candidate.buried && _ps_scl_cut_edge_count(cell) > 0)
+                    loop
         ]
     )
-    [
-        for (li = [0:1:len(selected)-1])
-            _ps_scl_record(li, selected[li][0], selected[li][1], partition.cut_entries)
-    ];
+    [for (li = [0:1:len(selected)-1]) _ps_scl_reindex(selected[li], li)];
 
 function _ps_scl_edge_z_offset(z, dihedral=undef, max_slope_offset=undef, eps=1e-8) =
     is_undef(dihedral) ? 0 :
@@ -2439,18 +2503,44 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
     let(
         lines0 = _ps_scl_offset_lines(ps_seam_clearance_loop_pts2d(loop), edge_dihedrals, z0, clearance, max_slope_offset, eps),
         lines1 = _ps_scl_offset_lines(ps_seam_clearance_loop_pts2d(loop), edge_dihedrals, z1, clearance, max_slope_offset, eps),
+        holes = ps_seam_clearance_loop_holes(loop),
+        hole_lines0 = [
+            for (hole = holes)
+                _ps_scl_offset_lines(
+                    ps_seam_clearance_loop_pts2d(hole),
+                    ps_seam_clearance_loop_edge_dihedrals(hole),
+                    z0,
+                    clearance,
+                    max_slope_offset,
+                    eps
+                )
+        ],
+        hole_lines1 = [
+            for (hole = holes)
+                _ps_scl_offset_lines(
+                    ps_seam_clearance_loop_pts2d(hole),
+                    ps_seam_clearance_loop_edge_dihedrals(hole),
+                    z1,
+                    clearance,
+                    max_slope_offset,
+                    eps
+                )
+        ],
         lineage = [
-            for (i = [0:1:len(ps_seam_clearance_loop_edge_kinds(loop))-1])
-                [
-                    ps_seam_clearance_loop_source_cell_idx(loop),
-                    ps_seam_clearance_loop_edge_ids(loop)[i],
-                    ps_seam_clearance_loop_edge_kinds(loop)[i]
-                ]
+            for (boundary = concat([loop], holes))
+                for (i = [0:1:len(ps_seam_clearance_loop_edge_kinds(boundary))-1])
+                    [
+                        ps_seam_clearance_loop_source_cell_idx(boundary),
+                        ps_seam_clearance_loop_edge_ids(boundary)[i],
+                        ps_seam_clearance_loop_edge_kinds(boundary)[i]
+                    ]
         ]
     )
-    ps_loop_shell_from_projected_lines(
+    ps_loop_shell_from_projected_lines_with_holes(
         lines0,
         lines1,
+        hole_lines0,
+        hole_lines1,
         z0,
         z1,
         "seam_clearance",
@@ -2468,7 +2558,8 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
 //   .
 //   - Returns: list of `ps_loop_shell` records
 //   .
-//   - Limitations/Gotchas: one shell per hidden ordered cut-cell loop; this is loop-region clearance, not per-segment corridor geometry
+//   - Limitations/Gotchas: one shell per hidden ordered cut-cell region; nested
+//     exposed boundaries remain open in the shell cap
 // Arguments:
 //   face_ctx = face-local context
 //   z0 = cap Z planes
@@ -2530,6 +2621,7 @@ module place_on_face_seam_clearance_loops(eps=1e-8, filter_parent=true, material
         $ps_seam_clearance_loop_edge_dihedrals = ps_seam_clearance_loop_edge_dihedrals(loop);
         $ps_seam_clearance_loop_source_cell_idx = ps_seam_clearance_loop_source_cell_idx(loop);
         $ps_seam_clearance_loop_area = ps_seam_clearance_loop_area(loop);
+        $ps_seam_clearance_loop_holes = ps_seam_clearance_loop_holes(loop);
         children();
     }
 }
