@@ -1675,6 +1675,39 @@ function _ps_face_has_self_crossing(verts, f, normal, eps) =
                             1
         ]) > 0;
 
+function _ps_face_newell_vector(verts, f, origin=[0,0,0]) =
+    let(
+        n = len(f),
+        nx = (n < 3) ? 0 : ps_sum([
+            for (i = [0:1:n-1])
+                let(
+                    j = (i + 1) % n,
+                    pi = verts[f[i]] - origin,
+                    pj = verts[f[j]] - origin
+                )
+                (pi[1] - pj[1]) * (pi[2] + pj[2])
+        ]),
+        ny = (n < 3) ? 0 : ps_sum([
+            for (i = [0:1:n-1])
+                let(
+                    j = (i + 1) % n,
+                    pi = verts[f[i]] - origin,
+                    pj = verts[f[j]] - origin
+                )
+                (pi[2] - pj[2]) * (pi[0] + pj[0])
+        ]),
+        nz = (n < 3) ? 0 : ps_sum([
+            for (i = [0:1:n-1])
+                let(
+                    j = (i + 1) % n,
+                    pi = verts[f[i]] - origin,
+                    pj = verts[f[j]] - origin
+                )
+                (pi[0] - pj[0]) * (pi[1] + pj[1])
+        ])
+    )
+    [-nx, -ny, -nz];
+
 // Function: ps_face_frame_normal()
 // Usage:
 //   result = ps_face_frame_normal(verts, f, eps);
@@ -1703,36 +1736,10 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
         // far from the origin.  Work in face-local coordinates before both
         // the Newell sum and its area-scale comparison.
         face_origin = (n == 0) ? [0,0,0] : verts[f[0]],
-        nx = (n < 3) ? 0 : ps_sum([
-            for (i = [0:1:n-1])
-                let(
-                    j = (i + 1) % n,
-                    pi = verts[f[i]] - face_origin,
-                    pj = verts[f[j]] - face_origin
-                )
-                (pi[1] - pj[1]) * (pi[2] + pj[2])
-        ]),
-        ny = (n < 3) ? 0 : ps_sum([
-            for (i = [0:1:n-1])
-                let(
-                    j = (i + 1) % n,
-                    pi = verts[f[i]] - face_origin,
-                    pj = verts[f[j]] - face_origin
-                )
-                (pi[2] - pj[2]) * (pi[0] + pj[0])
-        ]),
-        nz = (n < 3) ? 0 : ps_sum([
-            for (i = [0:1:n-1])
-                let(
-                    j = (i + 1) % n,
-                    pi = verts[f[i]] - face_origin,
-                    pj = verts[f[j]] - face_origin
-                )
-                (pi[0] - pj[0]) * (pi[1] + pj[1])
-        ]),
         // Newell's formula gives the conventional right-hand normal. The rest
         // of PolySymmetrica follows OpenSCAD's left-hand face winding.
-        n_newell = [-nx, -ny, -nz],
+        n_newell = _ps_face_newell_vector(verts, f, face_origin),
+        n_newell_abs = _ps_face_newell_vector(verts, f),
         n_canonical = _ps_face_canonical_normal(verts, f, eps),
         // Compare Newell's area vector with a local turn-area scale rather
         // than the square of the longest edge.  The latter rejects genuinely
@@ -1741,14 +1748,20 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
         // faces and cancellation residuals.
         face_turn_area_scale = _ps_face_turn_area_scale(verts, f),
         n_has_area = norm(n_newell) > eps * face_turn_area_scale,
+        // Preserve the established value when the absolute-coordinate sum
+        // agrees within the requested tolerance; use the recentered result
+        // when it does not, which is the case for translation noise.
+        n_output = norm(n_newell_abs - n_newell) <= eps * face_turn_area_scale
+            ? n_newell_abs
+            : n_newell,
         n_self_crossing = n_has_area
-            ? _ps_face_has_self_crossing(verts, f, v_norm(n_newell), eps)
+            ? _ps_face_has_self_crossing(verts, f, v_norm(n_output), eps)
             : false,
         n_raw = !n_has_area
             ? n_canonical
-            : (n_self_crossing && v_dot(n_newell, n_canonical) < 0)
-                ? -n_newell
-                : n_newell
+            : (n_self_crossing && v_dot(n_output, n_canonical) < 0)
+                ? -n_output
+                : n_output
     )
     v_norm(n_raw);
 
