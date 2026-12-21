@@ -1697,12 +1697,18 @@ function _ps_face_has_self_crossing(verts, f, normal, eps) =
 function ps_face_frame_normal(verts, f, eps=1e-12) =
     let(
         n = len(f),
+        // Newell's formula is translation-invariant mathematically, but its
+        // absolute-coordinate products can lose the small residual that
+        // distinguishes a real face from cancellation when a small face is
+        // far from the origin.  Work in face-local coordinates before both
+        // the Newell sum and its area-scale comparison.
+        face_origin = (n == 0) ? [0,0,0] : verts[f[0]],
         nx = (n < 3) ? 0 : ps_sum([
             for (i = [0:1:n-1])
                 let(
                     j = (i + 1) % n,
-                    pi = verts[f[i]],
-                    pj = verts[f[j]]
+                    pi = verts[f[i]] - face_origin,
+                    pj = verts[f[j]] - face_origin
                 )
                 (pi[1] - pj[1]) * (pi[2] + pj[2])
         ]),
@@ -1710,8 +1716,8 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
             for (i = [0:1:n-1])
                 let(
                     j = (i + 1) % n,
-                    pi = verts[f[i]],
-                    pj = verts[f[j]]
+                    pi = verts[f[i]] - face_origin,
+                    pj = verts[f[j]] - face_origin
                 )
                 (pi[2] - pj[2]) * (pi[0] + pj[0])
         ]),
@@ -1719,8 +1725,8 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
             for (i = [0:1:n-1])
                 let(
                     j = (i + 1) % n,
-                    pi = verts[f[i]],
-                    pj = verts[f[j]]
+                    pi = verts[f[i]] - face_origin,
+                    pj = verts[f[j]] - face_origin
                 )
                 (pi[0] - pj[0]) * (pi[1] + pj[1])
         ]),

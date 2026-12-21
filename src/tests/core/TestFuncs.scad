@@ -461,6 +461,20 @@ module test_face_frame_normal__skinny_non_degenerate_face_keeps_normal() {
     assert_vec3_near(n, [0,0,-1], 1e-12, "skinny non-degenerate face should retain its LHR normal");
 }
 
+module test_face_frame_normal__translated_small_face_recentered_before_newell() {
+    base = [[0,0,0],[2,2,0.6],[0,2,0.4],[2,0,0.2]];
+    scale = 1e-7;
+    translated = [for (p = base) p * scale + [10,10,10]];
+    f = [0,1,2,3];
+    n = ps_face_frame_normal(base, f, 1e-9);
+    n_translated = ps_face_frame_normal(translated, f, 1e-9);
+
+    assert(v_dot(n_translated, n) > 1 - 1e-9,
+        "translated small face should retain its local normal");
+    assert(_ps_face_planarity_err(translated, f, 1e-9) < 1e-9,
+        "translated small face should remain planar");
+}
+
 module test_face_frame_normal__cyclic_concave_face_keeps_signed_normal() {
     verts = [[0,0,0],[3,0,0],[3,1,0],[1,1,0],[1,3,0],[0,3,0]];
     f = [0,1,2,3,4,5];
@@ -1044,6 +1058,7 @@ module run_TestFuncs() {
     test_face_frame_normal__first_three_collinear_follows_lhr_winding();
     test_face_frame_normal__small_non_degenerate_face_keeps_normal();
     test_face_frame_normal__skinny_non_degenerate_face_keeps_normal();
+    test_face_frame_normal__translated_small_face_recentered_before_newell();
     test_face_frame_normal__cyclic_concave_face_keeps_signed_normal();
     test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy();
     test_face_frame_normal__tiny_concave_face_keeps_newell_side();
