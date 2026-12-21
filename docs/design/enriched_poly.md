@@ -96,23 +96,28 @@ cap-seeded {7/4} antiprism has positive algebraic volume in the right-hand
 convention, so applying the helper would reverse it. The {7/6} antiprism
 can pass the current `closed` check because its caps have simple boundaries.
 
-### Enrichment follow-up
+### Shared boundary crossing query
 
-The measurements that already recur are useful candidates for reuse.
-Orientation currently checks projected boundary crossings on source cycles,
-then enrichment measures them again on prepared cycles. Normal selection
-also checks crossings with a different projection and threshold. Align the
-predicates and make their tolerance and reference plane explicit before
-sharing a result. Validation measures distance from the first vertex's plane,
-whereas placement reports distance from a mean plane in rendered units.
-Those two distances should remain identifiable.
+Face-frame side selection, validation, and the face arrangement share a
+proper boundary crossing test. The test accepts intersections of
+nonadjacent edges strictly inside both segments. It uses a relative
+tolerance for the sine of the crossing angle and for the fraction of each
+edge excluded near its endpoints. Vertex touches and collinear overlaps
+are separate cases. The indexed query uses an orthogonal projection onto
+the supplied normal's plane. The arrangement already has face-local XY
+coordinates and adds a separate length tolerance when merging nodes.
 
-Once a consumer can reuse the same facts at the same tolerance, cache its
-intrinsic projection, planarity and boundary crossing or turn measurements.
-Use those facts to select a simple convex fast path where appropriate.
-Defer building face arrangements and computing foreign-face intersections
-until the operation requests them. Keep `poly_classify()` family grouping
-independent of these geometry predicates.
+Enrichment counts crossings on the source boundary once at its intrinsic
+tolerance and uses the result for both orientation preparation and
+`face_geometry.self_intersection_count`. A reversal does not change the
+number of crossings. On a skew face the count describes the projection.
+Validation's distance from the first vertex's plane and placement's
+distance from a mean plane in rendered units remain distinct measurements.
+
+Keep arrangements and foreign-face intersections on demand. Consumers
+can reuse a projected crossing or turn fact when their reference plane and
+tolerance agree. `poly_classify()` family grouping is independent of these
+geometry predicates.
 
 ## Transform contexts
 

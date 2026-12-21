@@ -10,6 +10,7 @@ use <../../polysymmetrica/core/loop_shells.scad>
 use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
 use <../../polysymmetrica/core/segments.scad>
+use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/vertex.scad>
 use <../../polysymmetrica/models/tetrahedron.scad>
@@ -1769,7 +1770,55 @@ module test_place_on_face_boundary_spans__kind_filter_exposes_generated_seams() 
     }
 }
 
+module test_boundary_crossings__scale_rotation_and_cycle() {
+    loop = [[0,0,0],[3,2,0],[0,2,0],[2,0,0]];
+    u = [1,2,2] / 3;
+    v = [2,1,-2] / 3;
+    eps = 1e-9;
+    for (scale = [1, 1e-7, 1e5]) {
+        verts = [for (p = loop) [10,10,10] + scale * (p[0]*u + p[1]*v)];
+        for (f = [[0,1,2,3],[2,3,0,1],[0,3,2,1]]) {
+            frame = ps_face_frame(verts, f, eps);
+            center = ps_placement_frame_center(frame);
+            ex = ps_placement_frame_ex(frame);
+            ey = ps_placement_frame_ey(frame);
+            local = [
+                for (vi = f)
+                    let(p = verts[vi] - center)
+                    [v_dot(p, ex), v_dot(p, ey), 0]
+            ];
+
+            assert_int_eq(_ps_face_self_intersections(verts, f, eps), 1, "proper crossing survives scale and reindexing");
+            assert_int_eq(len(ps_face_arrangement(local, eps)[1]), 1, "arrangement uses the same boundary test");
+            assert(v_dot(ps_placement_frame_ez(frame), ps_face_frame_normal(loop, f)[2] * v_cross(u, v)) > 1 - 1e-8,
+                "signed frame normal survives tilt, scale and translation");
+        }
+    }
+}
+
+module test_boundary_crossings__ignore_contacts_and_near_parallel_edges() {
+    eps = 1e-6;
+    assert(is_undef(_ps_boundary_crossing_params([0,0], [2,0], [1,0], [1,1], eps)), "endpoint touch");
+    assert(is_undef(_ps_boundary_crossing_params([0,0], [2,0], [1,0], [3,0], eps)), "collinear overlap");
+    assert(is_undef(_ps_boundary_crossing_params([0,0], [2,0], [1e-7,-1], [1e-7,1], eps)), "near endpoint");
+    assert(is_undef(_ps_boundary_crossing_params([-1,0], [1,0], [-1,-1e-8], [1,1e-8], eps)), "near parallel");
+
+    skew = [[0,0,0],[2,2,0],[0,2,1],[2,0,1]];
+    assert_int_eq(_ps_face_projected_crossing_count(skew, [0,1,2,3], [0,0,1], eps), 1,
+        "skew edges at different heights can have a projected crossing");
+}
+
+module test_boundary_crossings__closed_validation_rejects_tiny_star_caps() {
+    source = poly_prism(5, p=2);
+    tiny = _ps_poly_object(source.verts * 1e-5, source.faces, source.e_over_ir);
+    assert(poly_valid(tiny, "star_ok"), "small star prism stays structurally valid");
+    assert(!poly_valid(tiny, "closed"), "small star caps still have proper boundary crossings");
+}
+
 module run_TestSelfCrossing() {
+    test_boundary_crossings__scale_rotation_and_cycle();
+    test_boundary_crossings__ignore_contacts_and_near_parallel_edges();
+    test_boundary_crossings__closed_validation_rejects_tiny_star_caps();
     test_ps_face_arrangement__7_3_15_star_has_stable_structure();
     test_ps_face_frame_normal__anti_and_retro_caps_are_cyclic_invariant();
     test_ps_face_boundary_model__7_3_15_star_has_true_nonzero_boundary();

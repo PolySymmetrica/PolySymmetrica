@@ -62,46 +62,11 @@ function _ps_face_planar(verts, f, eps) =
 function _ps_faces_planar(verts, faces, eps) =
     min([ for (f = faces) _ps_face_planar(verts, f, eps) ? 1 : 0 ]) == 1;
 
-function _ps_orient2d(a, b, c) =
-    (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]);
-
-function _ps_seg_intersect(a, b, c, d, eps=1e-9) =
-    let(
-        o1 = _ps_orient2d(a, b, c),
-        o2 = _ps_orient2d(a, b, d),
-        o3 = _ps_orient2d(c, d, a),
-        o4 = _ps_orient2d(c, d, b)
-    )
-    (o1*o2 < -eps) && (o3*o4 < -eps);
-
+// Count proper crossings of the face's projected boundary. Touches and
+// overlaps are separate cases. For a skew face this is a projection fact.
 function _ps_face_self_intersections(verts, f, eps=1e-9) =
-    let(
-        n = ps_face_frame_normal(verts, f, eps),
-        c = ps_face_centroid(verts, f),
-        a0 = verts[f[0]] - c,
-        proj = a0 - n * v_dot(a0, n),
-        proj_len = norm(proj),
-        ex = proj_len == 0 ? [1,0,0] : proj / proj_len,
-        ey = v_cross(n, ex),
-        pts2d = [
-            for (vid = f)
-                let(vdir = verts[vid] - c)
-                [ v_dot(vdir, ex), v_dot(vdir, ey) ]
-        ],
-        m = len(pts2d)
-    )
-    len([
-        for (i = [0:1:m-1])
-            for (j = [i+1:1:m-1])
-                if (abs(i-j) > 1 && !(i==0 && j==m-1))
-                    let(
-                        a = pts2d[i],
-                        b = pts2d[(i+1)%m],
-                        c2 = pts2d[j],
-                        d2 = pts2d[(j+1)%m]
-                    )
-                    if (_ps_seg_intersect(a, b, c2, d2, eps)) 1
-    ]);
+    (len(f) < 4) ? 0 :
+    _ps_face_projected_crossing_count(verts, f, ps_face_frame_normal(verts, f, eps), eps);
 
 function _ps_faces_no_self_intersections(verts, faces, eps) =
     max([ for (f = faces) _ps_face_self_intersections(verts, f, eps) ]) == 0;
@@ -145,7 +110,7 @@ function _ps_poly_convex(verts, faces, eps=1e-9) =
 // Arguments:
 //   poly = source poly descriptor
 //   mode = validation mode
-//   eps = geometric tolerance
+//   eps = geometric tolerance, also used as the relative cutoff for proper boundary crossings
 function poly_valid(poly, mode="closed", eps=1e-9) =
     let(
         verts = poly.verts,

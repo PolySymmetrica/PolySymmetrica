@@ -1629,9 +1629,6 @@ function _ps_face_canonical_normal(verts, f, eps) =
         : let(i = _ps_face_canonical_turn_index(verts, f, eps))
         (i < 0) ? [0, 0, 0] : _ps_face_turn_normal(verts, f, i);
 
-function _ps_face_drop_axis(p, axis) =
-    (axis == 0) ? [p[1], p[2]] : (axis == 1) ? [p[2], p[0]] : [p[0], p[1]];
-
 function _ps_face_turn_area_scale(verts, f) =
     (len(f) < 3)
         ? 0
@@ -1640,49 +1637,43 @@ function _ps_face_turn_area_scale(verts, f) =
                 norm(_ps_face_turn_normal(verts, f, i))
         ]);
 
-function _ps_face_orient2(a, b, c) =
-    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+function _ps_boundary_cross2(a, b) = a[0] * b[1] - a[1] * b[0];
 
-function _ps_face_orient2_sign(a, b, c, eps) =
+// Return the parameters of a transverse intersection strictly inside both
+// segments. Epsilon bounds the sine of the crossing angle and the fraction
+// of each edge excluded at its endpoints. Both tests are dimensionless.
+function _ps_boundary_crossing_params(a, b, c, d, eps) =
+    let(r = b - a, s = d - c, q = c - a, den = _ps_boundary_cross2(r, s))
+    (abs(den) <= eps * norm(r) * norm(s)) ? undef :
+    let(ta = _ps_boundary_cross2(q, s) / den, tb = _ps_boundary_cross2(q, r) / den)
+    (ta > eps && ta < 1 - eps && tb > eps && tb < 1 - eps) ? [ta, tb] : undef;
+
+// Input points are already projected to an orthonormal XY frame.
+// Return the two edge positions in the input cycle and their parameters.
+function _ps_boundary_crossings2d(pts, eps) =
+    let(n = len(pts))
+    (n < 4) ? [] : [
+        for (i = [0:1:n-3], j = [i+2:1:n-1])
+            if (i != 0 || j != n - 1)
+                let(t = _ps_boundary_crossing_params(pts[i], pts[i+1], pts[j], pts[(j+1)%n], eps))
+                if (!is_undef(t)) [i, t[0], j, t[1]]
+    ];
+
+// Project onto an orthonormal plane perpendicular to the supplied unit
+// normal. A zero normal has no usable projection.
+function _ps_face_projected_crossing_count(verts, f, normal, eps) =
+    (len(f) < 4 || norm(normal) == 0) ? 0 :
     let(
-        orient = _ps_face_orient2(a, b, c),
-        scale = norm(b - a) * norm(c - a),
-        tol = eps * scale
+        ex = _ps_any_perp(normal),
+        ey = v_cross(normal, ex),
+        origin = verts[f[0]],
+        pts = [
+            for (vi = f)
+                let(p = verts[vi] - origin)
+                [v_dot(p, ex), v_dot(p, ey)]
+        ]
     )
-    abs(orient) <= tol ? 0 : (orient > 0 ? 1 : -1);
-
-function _ps_face_proper_crossing2(a, b, c, d, eps) =
-    let(
-        o1 = _ps_face_orient2_sign(a, b, c, eps),
-        o2 = _ps_face_orient2_sign(a, b, d, eps),
-        o3 = _ps_face_orient2_sign(c, d, a, eps),
-        o4 = _ps_face_orient2_sign(c, d, b, eps)
-    )
-    o1 != 0 && o2 != 0 && o3 != 0 && o4 != 0
-    && o1 != o2 && o3 != o4;
-
-function _ps_face_has_self_crossing(verts, f, normal, eps) =
-    (len(f) < 4)
-        ? false
-        : let(
-            axis = (abs(normal[0]) >= abs(normal[1]) && abs(normal[0]) >= abs(normal[2]))
-                ? 0
-                : ((abs(normal[1]) >= abs(normal[2])) ? 1 : 2),
-            pts = [for (vi = f) _ps_face_drop_axis(verts[vi], axis)]
-        )
-        len([
-            for (i = [0:1:len(f)-1])
-                for (j = [i+1:1:len(f)-1])
-                    if (abs(i - j) > 1 && !(i == 0 && j == len(f) - 1))
-                        if (_ps_face_proper_crossing2(
-                            pts[i],
-                            pts[(i + 1) % len(f)],
-                            pts[j],
-                            pts[(j + 1) % len(f)],
-                            eps
-                        ))
-                            1
-        ]) > 0;
+    len(_ps_boundary_crossings2d(pts, eps));
 
 function _ps_face_newell_vector(verts, f, origin=[0,0,0]) =
     let(
@@ -1735,7 +1726,7 @@ function _ps_face_newell_vector(verts, f, origin=[0,0,0]) =
 // Arguments:
 //   verts = 3D vertex list
 //   f = face index loop
-//   eps = degeneracy tolerance
+//   eps = relative tolerance for normal degeneracy and projected proper crossings
 function ps_face_frame_normal(verts, f, eps=1e-12) =
     let(
         n = len(f),
@@ -1764,7 +1755,7 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
             ? n_newell_abs
             : n_newell,
         n_self_crossing = n_has_area
-            ? _ps_face_has_self_crossing(verts, f, v_norm(n_output), eps)
+            ? _ps_face_projected_crossing_count(verts, f, v_norm(n_output), eps) > 0
             : false,
         n_raw = !n_has_area
             ? n_canonical
