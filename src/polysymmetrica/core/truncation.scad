@@ -1954,8 +1954,9 @@ function poly_cantitruncate(
                 let(c_ov = ps_compiled_param_get(face_c_by_idx, fi))
                 is_undef(c_ov) ? c_base : c_ov
         ],
-        // scale by inter-radius for consistent parameterization
-        ir = min([for (e = edges) norm((verts0[e[0]] + verts0[e[1]]) / 2)]),
+        // Use the centered inter-radius used by the parameter solver.  This
+        // keeps normalized c values invariant under translation of the source.
+        ir = _ps_poly_ir(verts0, faces0, edges),
         face_offsets = _ps_face_offsets(faces0),
         // edge points (truncation-style): two per edge
         edge_pts = _ps_edge_points_by_vert_t(verts0, edges, t_by_vert),

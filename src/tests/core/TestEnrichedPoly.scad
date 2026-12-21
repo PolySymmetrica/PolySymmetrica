@@ -245,6 +245,28 @@ module test_cantitruncate_solver__translation_preserves_reference() {
     assert(norm(ref - translated) < 1e-10, "solver parameters depend on intrinsic geometry");
 }
 
+module test_cantitruncate__translation_preserves_geometry() {
+    source = hexahedron();
+    shift = [10, 7, -5];
+    shifted = _ps_poly_object([for (v = source.verts) v + shift], source.faces, source.e_over_ir);
+    reference = poly_cantitruncate(source);
+    translated = poly_cantitruncate(shifted);
+
+    assert(
+        len(reference.verts) == len(translated.verts)
+            && len(reference.faces) == len(translated.faces),
+        "translated cantitruncate keeps topology"
+    );
+    assert(
+        max([for (i = [0:1:len(reference.verts)-1]) norm(translated.verts[i] - reference.verts[i])]) < 1e-10,
+        "translated cantitruncate keeps normalized generated geometry"
+    );
+    assert(
+        translated.faces == reference.faces,
+        "translated cantitruncate keeps face cycles"
+    );
+}
+
 module test_enriched_poly_repaired_closed_input__orientation_is_seed_independent() {
     source = hexahedron();
     faces = poly_faces(source);
@@ -513,6 +535,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_embedded_concave_shell__chooses_outside();
     test_cantitruncate_profile__uses_crossed_transform_edge_ids();
     test_cantitruncate_solver__translation_preserves_reference();
+    test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
     test_enriched_poly_material_winding__atut_preserves_face_sides();
     test_enriched_poly_crossing_fixture__compound_6_2();
