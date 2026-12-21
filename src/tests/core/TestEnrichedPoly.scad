@@ -588,14 +588,15 @@ module test_material_exposure_policy__signed_shell_preserves_nested_cavity_clear
                 $ps_face_local_context,
                 material_policy = "signed_shell"
             );
-            shells = ps_face_seam_clearance_shells(
-                $ps_face_local_context,
-                -0.01,
-                0.01,
-                clearance = 0,
-                max_slope_offset = 0,
-                material_policy = "signed_shell"
-            );
+            for (clearance = [0, 0.02]) {
+                shells = ps_face_seam_clearance_shells(
+                    $ps_face_local_context,
+                    -0.01,
+                    0.01,
+                    clearance = clearance,
+                    max_slope_offset = 0,
+                    material_policy = "signed_shell"
+                );
             cavity_pt = ps_centroid2d([
                 for (entry = _ps_face_cut_material_partition(
                     $ps_face_local_context,
@@ -614,23 +615,29 @@ module test_material_exposure_policy__signed_shell_preserves_nested_cavity_clear
                 str("nested cavity offset ", cx, " clearance area")
             );
 
-            assert(len(shells) == 1, str("nested cavity offset ", cx, " emits one clearance shell"));
-            assert(
-                poly_valid(
-                    _ps_poly_object(ps_loop_shell_points(shells[0]), ps_loop_shell_faces(shells[0]), 1),
-                    "closed"
-                ),
-                str("nested cavity offset ", cx, " clearance shell is closed")
-            );
-            shell_triangles = _test_shell_bottom_triangles(shells[0], -0.01);
-            assert(
-                len([for (tri = shell_triangles) if (_test_point_in_triangle_2d([0, -0.25], tri)) 1]) > 0,
-                str("nested cavity offset ", cx, " shell covers buried ring")
-            );
-            assert(
-                len([for (tri = shell_triangles) if (_test_point_in_triangle_2d(cavity_pt, tri)) 1]) == 0,
-                str("nested cavity offset ", cx, " shell leaves exposed cavity open")
-            );
+                assert(len(shells) == 1, str("nested cavity offset ", cx, " clearance ", clearance, " emits one clearance shell"));
+                assert(
+                    poly_valid(
+                        _ps_poly_object(ps_loop_shell_points(shells[0]), ps_loop_shell_faces(shells[0]), 1),
+                        "closed"
+                    ),
+                    str("nested cavity offset ", cx, " clearance ", clearance, " shell is closed")
+                );
+                shell_triangles = _test_shell_bottom_triangles(shells[0], -0.01);
+                assert(
+                    len([for (tri = shell_triangles) if (_test_point_in_triangle_2d([0, -0.25], tri)) 1]) > 0,
+                    str("nested cavity offset ", cx, " clearance ", clearance, " shell covers buried ring")
+                );
+                if (clearance > 0)
+                    assert(
+                        len([for (tri = shell_triangles) if (_test_point_in_triangle_2d([0, -0.16], tri)) 1]) > 0,
+                        str("nested cavity offset ", cx, " positive clearance contracts exposed hole")
+                    );
+                assert(
+                    len([for (tri = shell_triangles) if (_test_point_in_triangle_2d(cavity_pt, tri)) 1]) == 0,
+                    str("nested cavity offset ", cx, " clearance ", clearance, " shell leaves exposed cavity open")
+                );
+            }
 
             ps_face_seam_clearance_volume(
                 -0.01,
@@ -639,6 +646,127 @@ module test_material_exposure_policy__signed_shell_preserves_nested_cavity_clear
                 max_slope_offset = 0,
                 material_policy = "signed_shell"
             );
+        }
+    }
+}
+
+module test_material_exposure_policy__signed_shell_supports_multiple_holes() {
+    cube = hexahedron();
+    count = len(cube.verts);
+    components = [
+        [1, [0, 0, 0], false],
+        [0.4, [0, 0, 0.5], false],
+        [0.1, [-0.1, 0, 0.54], true],
+        [0.1, [0.1, 0, 0.54], true]
+    ];
+    compound = _ps_poly_object(
+        [for (component = components, v = cube.verts) v * component[0] + component[1]],
+        [for (j = [0:1:len(components)-1], f = cube.faces)
+            [for (i = components[j][2] ? _ps_reverse(f) : f) j * count + i]],
+        cube.e_over_ir
+    );
+
+    place_on_faces(compound, indices = 4) {
+        loops = ps_face_seam_clearance_loops(
+            $ps_face_local_context,
+            material_policy = "signed_shell"
+        );
+        assert(len(loops) == 1, "two buried cavities remain one clearance region");
+        assert(len(ps_seam_clearance_loop_holes(loops[0])) == 2, "two buried cavities remain two holes");
+        assert(abs(abs(ps_seam_clearance_loop_area(loops[0])) - 0.28) <= 1e-8,
+            "two-hole clearance area is the net region area");
+
+        for (clearance = [0, 0.02]) {
+            shells = ps_face_seam_clearance_shells(
+                $ps_face_local_context,
+                -0.01,
+                0.01,
+                clearance = clearance,
+                max_slope_offset = 0,
+                material_policy = "signed_shell"
+            );
+            partition = _ps_face_cut_material_partition(
+                $ps_face_local_context,
+                1e-8,
+                true,
+                material_policy = "signed_shell"
+            );
+            hole_centers = [
+                for (j = [2:1:3])
+                    ps_centroid2d([for (entry = partition.cut_entries)
+                        if (floor(entry[1] / len(cube.faces)) == j) each entry[0]])
+            ];
+            triangles = [for (shell = shells) each _test_shell_bottom_triangles(shell, -0.01)];
+
+            assert(len(shells) == 1, str("two-hole clearance ", clearance, " emits one shell"));
+            assert(
+                len([for (pt = hole_centers, tri = triangles)
+                    if (_test_point_in_triangle_2d(pt, tri)) 1]) == 0,
+                str("two-hole clearance ", clearance, " excludes both holes")
+            );
+            assert(len([for (tri = triangles) if (_test_point_in_triangle_2d([0, -0.25], tri)) 1]) > 0,
+                str("two-hole clearance ", clearance, " covers the buried ring"));
+            assert(_ps_faces_winding_consistent(ps_loop_shell_faces(shells[0])),
+                str("two-hole clearance ", clearance, " winding is consistent"));
+            assert(poly_valid(
+                _ps_poly_object(ps_loop_shell_points(shells[0]), ps_loop_shell_faces(shells[0]), 1),
+                "closed"
+            ), str("two-hole clearance ", clearance, " shell is closed"));
+        }
+    }
+}
+
+module test_material_exposure_policy__signed_shell_preserves_buried_island_topology() {
+    cube = hexahedron();
+    count = len(cube.verts);
+    components = [
+        [1, [0, 0, 0], false],
+        [0.4, [0, 0, 0.5], false],
+        [0.15, [0, 0, 0.54], true],
+        [0.05, [0, 0, 0.52], false]
+    ];
+    compound = _ps_poly_object(
+        [for (component = components, v = cube.verts) v * component[0] + component[1]],
+        [for (j = [0:1:len(components)-1], f = cube.faces)
+            [for (i = components[j][2] ? _ps_reverse(f) : f) j * count + i]],
+        cube.e_over_ir
+    );
+
+    place_on_faces(compound, indices = 4) {
+        loops = ps_face_seam_clearance_loops(
+            $ps_face_local_context,
+            material_policy = "signed_shell"
+        );
+        assert(len(loops) == 2, "buried island remains an independent clearance loop");
+        assert(len(ps_seam_clearance_loop_holes(loops[0])) == 1, "buried island retains the enclosing cavity hole");
+        assert(len(ps_seam_clearance_loop_holes(loops[1])) == 0, "buried island has no hole");
+        assert(abs(abs(ps_seam_clearance_loop_area(loops[0])) - 0.275) <= 1e-8,
+            "enclosing clearance net area");
+        assert(abs(abs(ps_seam_clearance_loop_area(loops[1])) - 0.005) <= 1e-8,
+            "buried island clearance area");
+
+        shells = ps_face_seam_clearance_shells(
+            $ps_face_local_context,
+            -0.01,
+            0.01,
+            clearance = 0,
+            max_slope_offset = 0,
+            material_policy = "signed_shell"
+        );
+        triangles = [for (shell = shells) each _test_shell_bottom_triangles(shell, -0.01)];
+        assert(len(shells) == 2, "buried island emits two clearance shells");
+        assert(len([for (tri = triangles) if (_test_point_in_triangle_2d([0, -0.25], tri)) 1]) > 0,
+            "buried island fixture covers the outer ring");
+        assert(len([for (tri = triangles) if (_test_point_in_triangle_2d([0, -0.08], tri)) 1]) == 0,
+            "buried island fixture leaves cavity around island open");
+        assert(len([for (tri = triangles) if (_test_point_in_triangle_2d([0, 0], tri)) 1]) > 0,
+            "buried island fixture covers the island");
+        for (shell = shells) {
+            assert(_ps_faces_winding_consistent(ps_loop_shell_faces(shell)), "buried island shell winding");
+            assert(poly_valid(
+                _ps_poly_object(ps_loop_shell_points(shell), ps_loop_shell_faces(shell), 1),
+                "closed"
+            ), "buried island shell is closed");
         }
     }
 }
@@ -974,6 +1102,8 @@ module run_TestEnrichedPoly() {
     test_material_exposure_policy__public_seams_preserve_source_shell_signs();
     test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans();
     test_material_exposure_policy__signed_shell_preserves_nested_cavity_clearance();
+    test_material_exposure_policy__signed_shell_supports_multiple_holes();
+    test_material_exposure_policy__signed_shell_preserves_buried_island_topology();
     test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells();
     test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();

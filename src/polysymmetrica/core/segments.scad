@@ -1941,10 +1941,23 @@ function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_ver
 function _ps_scl_cut_edge_count(cell) =
     len([for (kind = cell[3]) if (kind == "cut") 1]);
 
-function _ps_scl_record_exposures(record, partition, eps=1e-8) =
+function _ps_scl_record_exposures(candidate, candidates, partition, eps=1e-8) =
     partition.has_material_rule
-        ? _ps_seg_sort_uniq([
-            for (probe = _ps_seg_cycle_probe_candidates(record.cell[0], eps))
+        ? let(
+            direct_children = [
+                for (other = candidates)
+                    if (other.parent_idx == candidate.record.cell_idx) other.record
+            ],
+            probes = [
+                for (probe = _ps_seg_cycle_probe_candidates(candidate.record.cell[0], eps))
+                    if (len([
+                        for (child = direct_children)
+                            if (_ps_seg_point_in_poly_evenodd(probe, child.cell[0], eps)) 1
+                    ]) == 0) probe
+            ]
+        )
+        _ps_seg_sort_uniq([
+            for (probe = probes)
                 let(exposure = _ps_seg_cut_cell_exposure(
                     _ps_seg_material_windings_at(probe, partition.ray_faces, partition.face_idx, eps)
                 ))
@@ -2399,15 +2412,28 @@ function ps_face_seam_clearance_loops(
         poly_faces_idx = ps_face_local_context_poly_faces_idx(face_ctx),
         poly_verts_local = ps_face_local_context_poly_verts_local(face_ctx),
         partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent, undef, material_policy),
-        candidates = [
+        raw_candidates = [
             for (record = partition.cells)
+                object(record=record)
+        ],
+        parented_candidates = [
+            for (candidate = raw_candidates)
+                object(
+                    record=candidate.record,
+                    parent_idx=_ps_scl_candidate_parent_idx(candidate, raw_candidates, eps)
+                )
+        ],
+        candidates = [
+            for (candidate = parented_candidates)
                 let(
-                    exposures = _ps_scl_record_exposures(record, partition, eps),
+                    exposures = partition.has_material_rule
+                        ? _ps_scl_record_exposures(candidate, parented_candidates, partition, eps)
+                        : [],
                     buried = partition.has_material_rule
                         ? len([for (exposure = exposures) if (exposure == 0) 1]) > 0
-                        : _ps_seg_pt_occluded(_ps_seg_cycle_probe_point(record.cell[0], eps), face_idx, poly_faces_idx, poly_verts_local, eps)
+                        : _ps_seg_pt_occluded(_ps_seg_cycle_probe_point(candidate.record.cell[0], eps), face_idx, poly_faces_idx, poly_verts_local, eps)
                 )
-                object(record=record, exposures=exposures, buried=buried)
+                object(record=candidate.record, parent_idx=candidate.parent_idx, exposures=exposures, buried=buried)
         ],
         selected = [
             for (candidate = candidates)
@@ -2450,7 +2476,7 @@ function _ps_scl_edge_z_offset(z, dihedral=undef, max_slope_offset=undef, eps=1e
     )
     is_undef(limit) ? raw : ps_clamp(raw, -limit, limit);
 
-function _ps_scl_offset_lines(loop_pts2d, edge_dihedrals, z=0, clearance=0, max_slope_offset=undef, eps=1e-8) =
+function _ps_scl_offset_lines(loop_pts2d, edge_dihedrals, z=0, clearance=0, max_slope_offset=undef, eps=1e-8, offset_sign=1) =
     let(
         n = len(loop_pts2d),
         area = _ps_seg_poly_area2(loop_pts2d),
@@ -2467,7 +2493,7 @@ function _ps_scl_offset_lines(loop_pts2d, edge_dihedrals, z=0, clearance=0, max_
                 dir = d / len_d,
                 left = [-dir[1], dir[0]],
                 dihedral = is_undef(edge_dihedrals) ? undef : edge_dihedrals[i],
-                outward_offset = clearance + _ps_scl_edge_z_offset(z, dihedral, max_slope_offset, eps),
+                outward_offset = offset_sign * (clearance + _ps_scl_edge_z_offset(z, dihedral, max_slope_offset, eps)),
                 p = a + left * (-area_sign * outward_offset)
             )
             [p, dir, false, i]
@@ -2512,7 +2538,8 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
                     z0,
                     clearance,
                     max_slope_offset,
-                    eps
+                    eps,
+                    -1
                 )
         ],
         hole_lines1 = [
@@ -2523,7 +2550,8 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
                     z1,
                     clearance,
                     max_slope_offset,
-                    eps
+                    eps,
+                    -1
                 )
         ],
         lineage = [

@@ -54,13 +54,38 @@ function _ps_ls_point_in_tri(p, a, b, c, sign, eps=1e-9) =
     )
     o0 >= -eps && o1 >= -eps && o2 >= -eps;
 
+function _ps_ls_point_strictly_in_tri(p, a, b, c, sign, eps=1e-9) =
+    sign * _ps_ls_orient2(a, b, p) > eps
+        && sign * _ps_ls_orient2(b, c, p) > eps
+        && sign * _ps_ls_orient2(c, a, p) > eps;
+
 function _ps_ls_any_point_in_tri(pts, idxs, ia, ib, ic, sign, eps=1e-9) =
     len([
         for (idx = idxs)
             if (idx != ia && idx != ib && idx != ic
-                    && _ps_ls_point_in_tri(pts[idx], pts[ia], pts[ib], pts[ic], sign, eps))
+                    && norm(pts[idx] - pts[ia]) > eps
+                    && norm(pts[idx] - pts[ib]) > eps
+                    && norm(pts[idx] - pts[ic]) > eps
+                    && _ps_ls_point_strictly_in_tri(pts[idx], pts[ia], pts[ib], pts[ic], sign, eps))
                 1
     ]) > 0;
+
+function _ps_ls_diagonal_clear(pts, idxs, ia, ic, eps=1e-9, j=0) =
+    (j >= len(idxs)) ? true :
+    let(
+        a = pts[ia],
+        b = pts[ic],
+        c = pts[idxs[j]],
+        d = pts[idxs[(j + 1) % len(idxs)]],
+        shares_endpoint = norm(c - a) <= eps || norm(c - b) <= eps
+            || norm(d - a) <= eps || norm(d - b) <= eps,
+        crosses = !shares_endpoint && (
+            _ps_ls_segment_proper_intersects(a, b, c, d, eps)
+            || (_ps_ls_point_on_segment(c, a, b, eps) && norm(c - a) > eps && norm(c - b) > eps)
+            || (_ps_ls_point_on_segment(d, a, b, eps) && norm(d - a) > eps && norm(d - b) > eps)
+        )
+    )
+    !crosses && _ps_ls_diagonal_clear(pts, idxs, ia, ic, eps, j + 1);
 
 function _ps_ls_ear_index(pts, idxs, sign, eps=1e-9, k=0) =
     (k >= len(idxs)) ? undef :
@@ -70,12 +95,40 @@ function _ps_ls_ear_index(pts, idxs, sign, eps=1e-9, k=0) =
         ib = idxs[k],
         ic = idxs[(k + 1) % n],
         convex = (sign * _ps_ls_orient2(pts[ia], pts[ib], pts[ic])) > eps,
-        contains = convex ? _ps_ls_any_point_in_tri(pts, idxs, ia, ib, ic, sign, eps) : true
+        contains = convex ? _ps_ls_any_point_in_tri(pts, idxs, ia, ib, ic, sign, eps) : true,
+        diagonal_clear = convex ? _ps_ls_diagonal_clear(pts, idxs, ia, ic, eps) : false
     )
-    (convex && !contains) ? k : _ps_ls_ear_index(pts, idxs, sign, eps, k + 1);
+    (convex && !contains && diagonal_clear) ? k : _ps_ls_ear_index(pts, idxs, sign, eps, k + 1);
 
 function _ps_ls_remove_at(list, idx) =
     [for (i = [0:1:len(list)-1]) if (i != idx) list[i]];
+
+function _ps_ls_duplicate_position(pts, idxs, eps=1e-9) =
+    let(
+        hits = [
+            for (k = [0:1:len(idxs)-1])
+                if (len([
+                    for (j = [0:1:len(idxs)-1])
+                        if (j < k && norm(pts[idxs[k]] - pts[idxs[j]]) <= eps) 1
+                ]) > 0) k
+        ]
+    )
+    len(hits) == 0 ? undef : hits[0];
+
+function _ps_ls_collinear_position(pts, idxs, eps=1e-9) =
+    let(
+        n = len(idxs),
+        hits = [
+            for (k = [0:1:n-1])
+                if (abs(_ps_ls_orient2(
+                        pts[idxs[(k - 1 + n) % n]],
+                        pts[idxs[k]],
+                        pts[idxs[(k + 1) % n]]
+                    )) <= eps)
+                    k
+        ]
+    )
+    len(hits) == 0 ? undef : hits[0];
 
 function _ps_ls_triangulate_idx(pts2d, eps=1e-9, idxs=undef, acc=[]) =
     let(
@@ -116,22 +169,24 @@ function _ps_ls_segment_hits_hole(a, b, holes, eps=1e-9) =
                 ) 1
     ]) > 0;
 
-function _ps_ls_ear_index_with_holes(pts, idxs, holes, sign, eps=1e-9, k=0) =
-    (k >= len(idxs)) ? undef :
+function _ps_ls_point_in_poly_evenodd(pt, poly, eps=1e-9) =
     let(
-        n = len(idxs),
-        ia = idxs[(k - 1 + n) % n],
-        ib = idxs[k],
-        ic = idxs[(k + 1) % n],
-        convex = (sign * _ps_ls_orient2(pts[ia], pts[ib], pts[ic])) > eps,
-        contains = convex ? _ps_ls_any_point_in_tri(pts, idxs, ia, ib, ic, sign, eps) : true,
-        crosses_hole = convex ? _ps_ls_segment_hits_hole(pts[ia], pts[ic], holes, eps) : true
+        x = pt[0],
+        y = pt[1],
+        hits = [
+            for (i = [0:1:len(poly)-1])
+                let(
+                    a = poly[i],
+                    b = poly[(i + 1) % len(poly)],
+                    crosses = (a[1] > y) != (b[1] > y),
+                    x_at_y = crosses ? a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) : 0
+                )
+                if (crosses && x < x_at_y - eps) 1
+        ]
     )
-    (convex && !contains && !crosses_hole)
-        ? k
-        : _ps_ls_ear_index_with_holes(pts, idxs, holes, sign, eps, k + 1);
+    len(hits) % 2 == 1;
 
-function _ps_ls_triangulate_idx_with_holes(pts2d, holes, eps=1e-9, idxs=undef, acc=[]) =
+function _ps_ls_triangulate_idx_strict(pts2d, eps=1e-9, idxs=undef, acc=[]) =
     let(
         ids = is_undef(idxs) ? [for (i = [0:1:len(pts2d)-1]) i] : idxs,
         area = _ps_ls_poly_area2(pts2d),
@@ -140,12 +195,16 @@ function _ps_ls_triangulate_idx_with_holes(pts2d, holes, eps=1e-9, idxs=undef, a
     (len(ids) < 3) ? acc :
     (len(ids) == 3) ? concat(acc, [ids]) :
     let(
-        ear = _ps_ls_ear_index_with_holes(pts2d, ids, holes, sign, eps),
+        ear = _ps_ls_ear_index(pts2d, ids, sign, eps),
+        duplicate = is_undef(ear) ? _ps_ls_duplicate_position(pts2d, ids, eps) : undef,
+        collinear = is_undef(ear) && is_undef(duplicate) ? _ps_ls_collinear_position(pts2d, ids, eps) : undef,
+        _ear = assert(!is_undef(ear) || !is_undef(duplicate) || !is_undef(collinear), "loop-shell cap triangulation could not find an ear"),
         n = len(ids),
-        tri = is_undef(ear) ? [ids[0], ids[1], ids[2]] : [ids[(ear - 1 + n) % n], ids[ear], ids[(ear + 1) % n]],
-        ids2 = is_undef(ear) ? _ps_ls_remove_at(ids, 1) : _ps_ls_remove_at(ids, ear)
+        tri = is_undef(ear) ? [] : [ids[(ear - 1 + n) % n], ids[ear], ids[(ear + 1) % n]],
+        ids2 = _ps_ls_remove_at(ids, is_undef(ear) ? (is_undef(duplicate) ? collinear : duplicate) : ear),
+        acc2 = is_undef(ear) ? acc : concat(acc, [tri])
     )
-    _ps_ls_triangulate_idx_with_holes(pts2d, holes, eps, ids2, concat(acc, [tri]));
+    _ps_ls_triangulate_idx_strict(pts2d, eps, ids2, acc2);
 
 function _ps_ls_bridge_candidate(outer, hole, oi, hi) =
     let(
@@ -160,33 +219,33 @@ function _ps_ls_bridge_candidate(outer, hole, oi, hi) =
         [for (i = [0:1:len(outer)-1]) if (i > current_idx) outer[i]]
     );
 
-function _ps_ls_point_in_triangle_any_sign(pt, tri, eps=1e-9) =
-    _ps_ls_point_in_tri(pt, tri[0], tri[1], tri[2], 1, eps)
-        || _ps_ls_point_in_tri(pt, tri[0], tri[1], tri[2], -1, eps);
-
-function _ps_ls_bridge_candidate_valid(outer, hole, oi, hi, eps=1e-8) =
+function _ps_ls_bridge_candidate_valid(outer, hole, oi, hi, eps=1e-8, all_holes=[], used_bridges=[]) =
     let(
         bridge = _ps_ls_bridge_candidate(outer, hole, oi, hi),
-        triangles = _ps_ls_triangulate_idx_with_holes(bridge, [hole], eps),
         hole_center = [
             ps_sum([for (p = hole) p[0]]) / len(hole),
             ps_sum([for (p = hole) p[1]]) / len(hole)
         ],
-        bridge_clear = !_ps_ls_segment_hits_hole(outer[oi], hole[hi], [hole], eps),
-        hole_clear = len([
-            for (tri_idx = triangles)
-                if (_ps_ls_point_in_triangle_any_sign(hole_center, [for (idx = tri_idx) bridge[idx]], eps)) 1
-        ]) == 0
+        bridge_clear = !_ps_ls_segment_hits_hole(outer[oi], hole[hi], all_holes, eps),
+        hole_clear = !_ps_ls_point_in_poly_evenodd(hole_center, bridge, eps),
+        bridge_crosses = len([
+            for (used = used_bridges)
+                if (_ps_ls_segment_proper_intersects(outer[oi], hole[hi], used[0], used[1], eps)) 1
+        ]) > 0
     )
-    bridge_clear && hole_clear && len(triangles) > 0;
+    bridge_clear && hole_clear && !bridge_crosses && len(_ps_ls_loop_self_hits(bridge, eps)) == 0;
 
-function _ps_ls_choose_bridge_pair(outer, hole, eps=1e-8) =
+function _ps_ls_choose_bridge_pair(outer, hole, eps=1e-8, used_outer_points=[], all_holes=[], used_bridges=[]) =
     let(
         pairs = [
             for (oi = [0:1:len(outer)-1])
-                for (hi = [0:1:len(hole)-1]) [norm(outer[oi] - hole[hi]), oi, hi]
+                if (len([for (used = used_outer_points) if (norm(outer[oi] - used) <= eps) 1]) == 0)
+                    for (hi = [0:1:len(hole)-1]) [norm(outer[oi] - hole[hi]), oi, hi]
         ],
-        valid = [for (pair = pairs) if (_ps_ls_bridge_candidate_valid(outer, hole, pair[1], pair[2], eps)) pair],
+        valid = [
+            for (pair = pairs)
+                if (_ps_ls_bridge_candidate_valid(outer, hole, pair[1], pair[2], eps, all_holes, used_bridges)) pair
+        ],
         source = len(valid) > 0 ? valid : pairs,
         best = min([for (pair = source) pair[0]])
     )
@@ -281,12 +340,12 @@ function _ps_ls_unique_points(points, eps=1e-8) =
             if (_ps_ls_first_point_idx(points, points[i], eps) == i) points[i]
     ];
 
-function _ps_ls_bridge_one(outer_reference, current, hole, eps=1e-8) =
+function _ps_ls_bridge_one(outer_reference, current, hole, eps=1e-8, used_outer_points=[], all_holes=[], used_bridges=[]) =
     let(
         hole_oriented = _ps_ls_poly_area2(hole) * _ps_ls_poly_area2(outer_reference) < 0
             ? hole
             : _ps_ls_reverse_loop(hole),
-        pair = _ps_ls_choose_bridge_pair(outer_reference, hole_oriented, eps),
+        pair = _ps_ls_choose_bridge_pair(outer_reference, hole_oriented, eps, used_outer_points, all_holes, used_bridges),
         outer_point = outer_reference[pair[0]],
         current_idx = _ps_ls_first_point_idx(current, outer_point, eps),
         _idx = assert(!is_undef(current_idx), "loop-shell hole bridge could not locate outer vertex")
@@ -298,15 +357,25 @@ function _ps_ls_bridge_one(outer_reference, current, hole, eps=1e-8) =
         [for (i = [0:1:len(current)-1]) if (i > current_idx) current[i]]
     );
 
-function _ps_ls_bridge_holes(outer, holes, eps=1e-8, hi=0, current=undef) =
+function _ps_ls_bridge_holes(outer, holes, eps=1e-8, hi=0, current=undef, used_outer_points=[], used_bridges=[]) =
     (hi >= len(holes)) ? (is_undef(current) ? outer : current) :
-    let(base = is_undef(current) ? outer : current)
+    let(
+        base = is_undef(current) ? outer : current,
+        hole_oriented = _ps_ls_poly_area2(holes[hi]) * _ps_ls_poly_area2(outer) < 0
+            ? holes[hi]
+            : _ps_ls_reverse_loop(holes[hi]),
+        pair = _ps_ls_choose_bridge_pair(outer, hole_oriented, eps, used_outer_points, holes, used_bridges),
+        bridge_outer_point = outer[pair[0]],
+        bridge_segment = [bridge_outer_point, hole_oriented[pair[1]]]
+    )
     _ps_ls_bridge_holes(
         outer,
         holes,
         eps,
         hi + 1,
-        _ps_ls_bridge_one(outer, base, holes[hi], eps)
+        _ps_ls_bridge_one(outer, base, holes[hi], eps, used_outer_points, holes, used_bridges),
+        concat(used_outer_points, [bridge_outer_point]),
+        concat(used_bridges, [bridge_segment])
     );
 
 function _ps_loop_shell_record(
@@ -468,8 +537,8 @@ function ps_loop_shell_from_projected_lines_with_holes(
         cap_top = _ps_ls_bridge_holes(outer_top, holes_top, eps),
         cap_bottom_vertices = _ps_ls_unique_points(cap_bottom, eps),
         cap_top_vertices = _ps_ls_unique_points(cap_top, eps),
-        cap_bottom_triangles_raw = _ps_ls_triangulate_idx_with_holes(cap_bottom, holes_bottom, eps),
-        cap_top_triangles_raw = _ps_ls_triangulate_idx_with_holes(cap_top, holes_top, eps),
+        cap_bottom_triangles_raw = _ps_ls_triangulate_idx_strict(cap_bottom, eps),
+        cap_top_triangles_raw = _ps_ls_triangulate_idx_strict(cap_top, eps),
         cap_bottom_triangles = [
             for (triangle = cap_bottom_triangles_raw)
                 [for (idx = triangle) _ps_ls_first_point_idx(cap_bottom_vertices, cap_bottom[idx], eps)]
