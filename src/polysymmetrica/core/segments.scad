@@ -40,24 +40,11 @@ function _ps_seg_proper_intersection(a, b, c, d, eps=1e-9) =
     )
     ok ? [ta, tb, _ps_seg_interp3(a, b, ta)] : undef;
 
-function _ps_seg_nonadj(n, i, j) =
-    abs(i - j) > 1 && !(i == 0 && j == n - 1);
-
-function _ps_seg_hits(pts3d, eps=1e-9) =
-    let(n = len(pts3d))
+function _ps_seg_hits(pts3d, pts2d, eps) =
     [
-        for (i = [0:1:n-1])
-            for (j = [i+1:1:n-1])
-                if (_ps_seg_nonadj(n, i, j))
-                    let(
-                        a = pts3d[i],
-                        b = pts3d[(i+1)%n],
-                        c = pts3d[j],
-                        d = pts3d[(j+1)%n],
-                        hit = _ps_seg_proper_intersection(a, b, c, d, eps)
-                    )
-                    if (!is_undef(hit))
-                        [i, hit[0], j, hit[1], hit[2]]
+        for (hit = _ps_boundary_crossings2d(pts2d, eps))
+            let(i = hit[0], ta = hit[1], a = pts3d[i], b = pts3d[(i+1)%len(pts3d)])
+            concat(hit, [_ps_seg_interp3(a, b, ta)])
     ];
 
 function _ps_seg_sort_uniq(vals, eps=1e-9) =
@@ -704,7 +691,8 @@ function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx
 //   - Limitations/Gotchas: cells are all traced simple arrangement cells before any fill-rule filtering; they are not guaranteed convex
 // Arguments:
 //   face_pts3d_local = loop in face-local 3D
-//   eps = geometric tolerance
+//   eps = relative tolerance for proper boundary crossings, and face-local
+//     distance tolerance for merging arrangement nodes
 function ps_face_arrangement(face_pts3d_local, eps=1e-8) =
     let(
         n = len(face_pts3d_local),
@@ -712,7 +700,7 @@ function ps_face_arrangement(face_pts3d_local, eps=1e-8) =
     )
     (n < 3) ? [face_pts2d, [], [], [], []] :
     let(
-        hits = _ps_seg_hits(face_pts3d_local, eps),
+        hits = _ps_seg_hits(face_pts3d_local, face_pts2d, eps),
         ts = _ps_seg_edge_ts(face_pts3d_local, hits, eps),
         raw_nodes = [
             for (ei = [0:1:n-1])

@@ -8,7 +8,9 @@ use <../../polysymmetrica/core/enriched_poly.scad>
 use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/placement.scad>
 use <../../polysymmetrica/core/prisms.scad>
+use <../../polysymmetrica/core/render.scad>
 use <../../polysymmetrica/core/segments.scad>
+use <../../polysymmetrica/core/solvers.scad>
 use <../../polysymmetrica/core/truncation.scad>
 use <../../polysymmetrica/core/transform_util.scad>
 use <../../polysymmetrica/core/validate.scad>
@@ -183,14 +185,86 @@ module test_enriched_poly_intrinsic_fixture__retrograde() {
 }
 
 module test_enriched_poly_retro_antiprism__preserves_coherent_winding() {
-    source = poly_antiprism(7, p = 4);
-    enriched = _ps_enriched_poly(source);
-    faces_expected = _ps_fix_winding_all(source.faces);
-    faces_oriented = _ps_enriched_poly_faces_oriented(enriched);
+    for (p = [4:6]) {
+        source = poly_antiprism(7, p=p, height=p == 4 ? undef : 1);
+        context = _ps_transform_context(source);
+        base = _ps_poly_base(source);
+        staged = _ps_poly_base(source, context);
+        sites = ps_face_sites(source);
 
-    assert(faces_oriented == faces_expected, "enrichment preserves retrograde antiprism winding");
-    assert(poly_validate_winding(_ps_poly_object(source.verts, faces_oriented, source.e_over_ir)),
-        "enriched retrograde antiprism remains winding-consistent");
+        assert(context.faces == source.faces, str("retain cap-seeded cycles for {7/", p, "}"));
+        assert(base.faces == staged.faces && base.edges == staged.edges &&
+            base.edge_faces == staged.edge_faces && base.face_n == staged.face_n &&
+            base.poly0.verts == staged.poly0.verts, "standalone and staged transform bases agree");
+        assert(poly_validate_winding(base.poly0), "transform cycles remain winding-consistent");
+        assert(ps_placement_frame_ez(ps_face_site_frame(sites[0]))[2] < -0.99, "lower cap frame points down");
+        assert(ps_placement_frame_ez(ps_face_site_frame(sites[1]))[2] > 0.99, "upper cap frame points up");
+    }
+}
+
+module test_cantitruncate_profile__uses_crossed_transform_edge_ids() {
+    source = poly_antiprism(7, p=4);
+    // Put a side triangle first so the first-seen edge IDs are sensitive to reversal.
+    faces = concat([for (fi = [2:1:len(source.faces)-1]) source.faces[fi]], [source.faces[0],source.faces[1]]);
+    poly = _ps_poly_object(source.verts, faces, source.e_over_ir);
+    context = _ps_transform_context(poly);
+    rows = ps_cantitruncate_profile_rows(poly, [[3,0],[7,0]], c_edge_by_pair=[[3,7,0.2]]);
+    cap_edge_ids = _ps_cantitruncate_edge_ids_of_pair(context.faces, context.edges, context.edge_faces, 3, 7);
+    global_faces = ps_orient_all_faces_outward(poly.verts, faces);
+    global_edges = _ps_edges_from_faces(global_faces);
+    old_ids = _ps_cantitruncate_edge_ids_of_pair(global_faces, global_edges, ps_edge_faces_table(global_faces, global_edges), 3, 7);
+
+    assert(old_ids != cap_edge_ids, "fixture distinguishes the old and new edge IDs");
+    assert(rows[len(rows)-1][2] == cap_edge_ids, "profile rows address the transform's actual cap edges");
+}
+
+module test_enriched_poly_embedded_concave_shell__chooses_outside() {
+    loop = [[0,0],[3,0],[3,1],[1,1],[1,3],[0,3]];
+    verts = [for (z = [0,1]) for (pt = loop) [pt[0]+10, pt[1], z]];
+    faces = concat([[0,1,2,3,4,5],[11,10,9,8,7,6]],
+        [for (i = [0:5]) let(j = (i+1)%6) [j,i,i+6,j+6]]);
+    source = _ps_poly_object(verts, [for (f = faces) _ps_reverse(f)], 1);
+    base = _ps_poly_base(source);
+    sites = ps_face_sites(source);
+    mesh = ps_render_mesh(base.poly0);
+
+    assert(base.verts == verts && base.poly0.verts == verts, "transform preparation preserves coordinates");
+    assert(base.faces == faces && poly_validate_winding(base.poly0), "embedded concave shell is repaired outward");
+    assert(ps_placement_frame_ez(ps_face_site_frame(sites[0]))[2] < -0.99, "placed lower cap normal is outward");
+    assert(_ps_faces_winding_consistent(mesh[1]), "triangulated concave shell remains closed and coherent");
+    assert(abs(_ps_faces_signed_volume6_rhr(mesh[0], mesh[1]) + 30) < 1e-8,
+        "triangulation preserves L-prism volume");
+}
+
+module test_cantitruncate_solver__translation_preserves_reference() {
+    source = hexahedron();
+    shifted = _ps_poly_object([for (v = source.verts) v + [10,7,-5]], source.faces, source.e_over_ir);
+    ref = solve_cantitruncate_trig(source);
+    translated = solve_cantitruncate_trig(shifted);
+
+    assert(norm(ref - translated) < 1e-10, "solver parameters depend on intrinsic geometry");
+}
+
+module test_cantitruncate__translation_preserves_geometry() {
+    source = hexahedron();
+    shift = [10, 7, -5];
+    shifted = _ps_poly_object([for (v = source.verts) v + shift], source.faces, source.e_over_ir);
+    reference = poly_cantitruncate(source);
+    translated = poly_cantitruncate(shifted);
+
+    assert(
+        len(reference.verts) == len(translated.verts)
+            && len(reference.faces) == len(translated.faces),
+        "translated cantitruncate keeps topology"
+    );
+    assert(
+        max([for (i = [0:1:len(reference.verts)-1]) norm(translated.verts[i] - reference.verts[i])]) < 1e-10,
+        "translated cantitruncate keeps normalized generated geometry"
+    );
+    assert(
+        translated.faces == reference.faces,
+        "translated cantitruncate keeps face cycles"
+    );
 }
 
 module test_enriched_poly_repaired_closed_input__orientation_is_seed_independent() {
@@ -458,6 +532,10 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_intrinsic_fixture__compound_6_2();
     test_enriched_poly_intrinsic_fixture__retrograde();
     test_enriched_poly_retro_antiprism__preserves_coherent_winding();
+    test_enriched_poly_embedded_concave_shell__chooses_outside();
+    test_cantitruncate_profile__uses_crossed_transform_edge_ids();
+    test_cantitruncate_solver__translation_preserves_reference();
+    test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
     test_enriched_poly_material_winding__atut_preserves_face_sides();
     test_enriched_poly_crossing_fixture__compound_6_2();

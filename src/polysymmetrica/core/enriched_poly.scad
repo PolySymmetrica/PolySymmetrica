@@ -85,7 +85,7 @@ function _ps_enriched_poly_face_topology_ids_from_components(faces, components) 
             ][0]
     ];
 
-function _ps_enriched_poly_face_facts(verts, faces, topology_component_ids, eps, normal_eps) =
+function _ps_enriched_poly_face_facts(verts, faces, topology_component_ids, self_crossing_counts, eps, normal_eps) =
     [
         for (fi = [0:1:len(faces)-1])
             let(
@@ -103,20 +103,10 @@ function _ps_enriched_poly_face_facts(verts, faces, topology_component_ids, eps,
                 ex=ex,
                 ey=ey,
                 planarity_error=_ps_face_planarity_err(verts, f, eps),
-                self_intersection_count=_ps_face_self_intersections(verts, f, eps),
+                self_intersection_count=self_crossing_counts[fi],
                 topology_component_id=topology_component_ids[fi]
             )
     ];
-
-function _ps_enriched_poly_oriented_faces(verts, faces, eps=1e-8) =
-    let(
-        fixed = _ps_fix_winding_all(faces),
-        crossed = max([for (f = faces) _ps_face_self_intersections(verts, f, eps)]) > 0,
-        material_oriented = _ps_faces_individually_outward(verts, faces, eps)
-    )
-    crossed || material_oriented
-        ? fixed
-        : ps_orient_all_faces_outward(verts, faces, eps);
 
 function _ps_enriched_poly_edge_facts(verts, edges, edge_faces, face_facts) =
     [
@@ -318,13 +308,17 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
     let(
         verts = poly.verts,
         faces = poly.faces,
+        // A proper-crossing count describes the source boundary's projection
+        // and can be reused when the prepared cycle reverses.
+        self_crossing_counts = [for (f = faces) _ps_face_self_intersections(verts, f, eps)],
         // Repair topology first. Signed-volume orientation is used for
         // ordinary inputs whose source cycles do not provide a material-side
         // direction, while crossed faces retain their source component seed.
-        faces_oriented = _ps_enriched_poly_oriented_faces(verts, faces, eps),
-        faces_material = _ps_faces_individually_outward(verts, faces, eps)
-            ? faces
-            : faces_oriented,
+        use_source_sides = _ps_faces_individually_outward(verts, faces, eps),
+        faces_oriented = (use_source_sides || max(self_crossing_counts) > 0)
+            ? _ps_fix_winding_all(faces)
+            : ps_orient_all_faces_outward(verts, faces, eps),
+        faces_material = use_source_sides ? faces : faces_oriented,
         edges = _ps_edges_from_faces(faces),
         edge_faces = ps_edge_faces_table(faces_oriented, edges),
         face_edges = _ps_enriched_poly_build_face_edges(faces_oriented, edges),
@@ -336,6 +330,7 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
             verts,
             faces_oriented,
             face_topology_component_ids,
+            self_crossing_counts,
             eps,
             normal_eps
         ),

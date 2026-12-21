@@ -643,6 +643,16 @@ module test_orient_all_faces_outward__length_preserved() {
     assert_int_eq(len(out), len(faces), "face count preserved");
 }
 
+module test_orient_all_faces_outward__open_patch_keeps_seed() {
+    verts = [[0,0,5],[1,0,5],[0,1,5],[1,1,5]];
+    faces = [[0,1,2],[1,2,3]];
+    expected = [faces[0], _ps_reverse(faces[1])];
+    fixed = poly_fix_winding(_ps_poly_object(verts, faces, 1));
+    assert(fixed.faces == expected, "repair allows boundary edges and preserves the seed");
+    assert(ps_orient_all_faces_outward(verts, faces) == expected,
+        "an open patch's origin-dependent volume must not reverse its seed");
+}
+
 module test_orient_all_faces_outward__translated_closed_mesh_keeps_consistent_winding() {
     p = hexahedron();
     verts = [for (v = poly_verts(p)) v + [10, 0, 0]];
@@ -1078,6 +1088,7 @@ module run_TestFuncs() {
 
     test_orient_face_outward__makes_centroid_dot_normal_nonnegative();
     test_orient_all_faces_outward__length_preserved();
+    test_orient_all_faces_outward__open_patch_keeps_seed();
     test_orient_all_faces_outward__translated_closed_mesh_keeps_consistent_winding();
     test_orient_all_faces_outward__repairs_one_reversed_face_off_origin();
     test_orient_all_faces_outward__reverses_whole_inward_shell_off_origin();

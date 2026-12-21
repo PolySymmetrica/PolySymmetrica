@@ -1208,6 +1208,8 @@ function ps_face_sites(poly, inter_radius = 1, edge_len = undef, classify = unde
 //   .
 //   - Returns: none; exposes `$ps_face_*` metadata, `$ps_face_frame`, `$ps_face_local_context`, and `$ps_target_local_poly_context` for each selected face
 //   .
+//   - Limitations/Gotchas: frame +Z follows the prepared face cycle. For
+//     immersed faces, material exposure can vary by region.
 //   - Limitations/Gotchas: `indices` filters the placement loop only; `ps_face_sites(...)` still builds the complete site list so element ids and classification metadata remain global
 // Arguments:
 //   poly = source poly descriptor.
