@@ -2143,34 +2143,66 @@ function _ps_face_cut_support_material_exposures(partition, segment2d, eps=1e-8)
 
 // A crossing cut can bound two arrangement cells with the same winding pair:
 // the cell partition still describes the buried loop correctly, but it cannot
-// identify the exposed side of the cut.  Sample both sides of the geometric
-// cut in that case, shrinking the offset if a nearby boundary makes a sample
-// ambiguous.
-function _ps_face_cut_direct_side_exposures(partition, segment2d, eps=1e-8) =
-    is_undef(partition) || is_undef(partition.ray_faces)
+// identify the exposed side of the cut.  First identify the arrangement cell
+// immediately beside each side, then accept a winding sample only while it
+// remains inside that same cell.
+function _ps_face_cut_direct_side_exposures(partition, segment2d, arrangement_cells, eps=1e-8) =
+    is_undef(partition) || is_undef(partition.ray_faces) || len(arrangement_cells) == 0
         ? []
         : let(
             delta = segment2d[1] - segment2d[0],
             length = norm(delta),
             midpoint = (segment2d[0] + segment2d[1]) / 2,
             perpendicular = length <= eps ? undef : [-delta[1], delta[0]] / length,
+            adjacent_amount = length <= eps ? 0 : max(eps * 2, length * 1e-8),
+            adjacent_probes = length <= eps
+                ? []
+                : [
+                    for (side = [-1, 1])
+                        midpoint + perpendicular * adjacent_amount * side
+                ],
+            adjacent_hits = [
+                for (probe = adjacent_probes)
+                    [
+                        for (record = arrangement_cells)
+                            if (_ps_seg_point_in_poly_evenodd(probe, record.cell[0], eps)
+                                    && !_ps_seg_point_on_poly_boundary(probe, record.cell[0], eps))
+                                record
+                    ]
+            ],
             attempts = length <= eps
                 ? []
                 : [
-                    for (factor = [1e-4, 1e-5, 1e-6, 1e-7])
+                    for (factor = [1e-4, 1e-5, 1e-6, 1e-7, 1e-8])
                         let(
-                            amount = max(eps * 100, length * factor),
-                            windings = [
+                            amount = max(eps * 2, length * factor),
+                            probes = [
                                 for (side = [-1, 1])
+                                    midpoint + perpendicular * amount * side
+                            ],
+                            cell_hits = [
+                                for (pi = [0:1])
+                                    [
+                                        for (record = adjacent_hits[pi])
+                                            if (_ps_seg_point_in_poly_evenodd(probes[pi], record.cell[0], eps)
+                                                    && !_ps_seg_point_on_poly_boundary(probes[pi], record.cell[0], eps))
+                                                record
+                                    ]
+                            ],
+                            windings = [
+                                for (probe = probes)
                                     _ps_seg_material_windings_at(
-                                        midpoint + perpendicular * amount * side,
+                                        probe,
                                         partition.ray_faces,
                                         partition.face_idx,
                                         eps
                                     )
                             ]
                         )
-                        if (_ps_index_of_undef(windings) < 0)
+                        if (len(adjacent_hits) == 2
+                                && min([for (hits = adjacent_hits) len(hits) > 0 ? 1 : 0]) == 1
+                                && min([for (hits = cell_hits) len(hits) > 0 ? 1 : 0]) == 1
+                                && _ps_index_of_undef(windings) < 0)
                             windings
                 ],
             windings = len(attempts) == 0 ? [] : attempts[0]
@@ -2228,7 +2260,12 @@ function _ps_face_cut_support_material_spans(partition, segment2d, eps=1e-8) =
                             if (tm > span[0] - eps && tm < span[1] + eps && !is_undef(span[2]))
                                 span[2]
                     ], eps),
-                    direct_exposures = _ps_face_cut_direct_side_exposures(partition, span_segment, eps),
+                    direct_exposures = _ps_face_cut_direct_side_exposures(
+                        partition,
+                        span_segment,
+                        _ps_face_cut_support_cells(partition),
+                        eps
+                    ),
                     exposures = len([for (exposure = edge_exposures) if (exposure != 0) 1]) > 0
                         ? edge_exposures
                         : _ps_seg_sort_uniq(concat(edge_exposures, direct_exposures), eps)
