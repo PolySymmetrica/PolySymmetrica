@@ -2211,8 +2211,7 @@ function _ps_face_cut_support_material_spans(partition, segment2d, eps=1e-8) =
                     [for (span = edge_spans) span[0]],
                     [for (span = edge_spans) span[1]]
                 )
-            ), eps),
-            direct_exposures = _ps_face_cut_direct_side_exposures(partition, segment2d, eps)
+            ), eps)
         )
         [
             for (k = [0:1:len(ts)-2])
@@ -2220,18 +2219,23 @@ function _ps_face_cut_support_material_spans(partition, segment2d, eps=1e-8) =
                     t0 = ts[k],
                     t1 = ts[k + 1],
                     tm = (t0 + t1) / 2,
+                    span_segment = [
+                        _ps_seg_interp2(segment2d[0], segment2d[1], t0),
+                        _ps_seg_interp2(segment2d[0], segment2d[1], t1)
+                    ],
                     edge_exposures = _ps_seg_sort_uniq([
                         for (span = edge_spans)
                             if (tm > span[0] - eps && tm < span[1] + eps && !is_undef(span[2]))
                                 span[2]
                     ], eps),
+                    direct_exposures = _ps_face_cut_direct_side_exposures(partition, span_segment, eps),
                     exposures = len([for (exposure = edge_exposures) if (exposure != 0) 1]) > 0
                         ? edge_exposures
                         : _ps_seg_sort_uniq(concat(edge_exposures, direct_exposures), eps)
                 )
                 if (t1 - t0 > eps)
-                    [_ps_seg_interp2(segment2d[0], segment2d[1], t0),
-                     _ps_seg_interp2(segment2d[0], segment2d[1], t1),
+                    [span_segment[0],
+                     span_segment[1],
                      exposures]
         ];
 
