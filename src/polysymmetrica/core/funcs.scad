@@ -1594,20 +1594,30 @@ function _ps_face_turn_normal(verts, f, i) =
     )
     v_cross(c - b, b - a);
 
-function _ps_face_canonical_turn_index(verts, f, i=0, best=-1) =
+function _ps_face_turn_is_noncollinear(verts, f, i, eps) =
+    let(
+        n = len(f),
+        a = verts[f[(i + n - 1) % n]],
+        b = verts[f[i]],
+        c = verts[f[(i + 1) % n]],
+        turn = _ps_face_turn_normal(verts, f, i),
+        scale = norm(b - a) * norm(c - b)
+    )
+    norm(turn) > eps * scale;
+
+function _ps_face_canonical_turn_index(verts, f, eps, i=0, best=-1) =
     (i >= len(f))
         ? best
         : let(
-            turn = _ps_face_turn_normal(verts, f, i),
-            noncollinear = norm(turn) > 0,
+            noncollinear = _ps_face_turn_is_noncollinear(verts, f, i, eps),
             better = noncollinear && (best < 0 || f[i] < f[best])
         )
-        _ps_face_canonical_turn_index(verts, f, i + 1, better ? i : best);
+        _ps_face_canonical_turn_index(verts, f, eps, i + 1, better ? i : best);
 
-function _ps_face_canonical_normal(verts, f) =
+function _ps_face_canonical_normal(verts, f, eps) =
     (len(f) < 3)
         ? [0, 0, 0]
-        : let(i = _ps_face_canonical_turn_index(verts, f))
+        : let(i = _ps_face_canonical_turn_index(verts, f, eps))
         (i < 0) ? [0, 0, 0] : _ps_face_turn_normal(verts, f, i);
 
 function _ps_face_drop_axis(p, axis) =
@@ -1718,7 +1728,7 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
         // Newell's formula gives the conventional right-hand normal. The rest
         // of PolySymmetrica follows OpenSCAD's left-hand face winding.
         n_newell = [-nx, -ny, -nz],
-        n_canonical = _ps_face_canonical_normal(verts, f),
+        n_canonical = _ps_face_canonical_normal(verts, f, eps),
         face_scale2 = _ps_face_edge_scale2(verts, f),
         n_has_area = norm(n_newell) > eps * face_scale2,
         n_self_crossing = n_has_area

@@ -524,6 +524,13 @@ module test_face_frame_normal__crossing_side_is_scale_invariant() {
     assert_vec3_near(n_scaled, n, 1e-12, "self-crossing side should survive uniform scaling");
 }
 
+module test_face_frame_normal__canonical_turn_rejects_roundoff_collinearity() {
+    verts = [[0.2,0.2,0.06],[2,2,0.6],[0,2,0.4],[2,0,0.2],[0,0,0]];
+    f = [1,2,3,4,0];
+
+    assert(_ps_face_planarity_err(verts, f, 1e-12) < 1e-9, "roundoff-only canonical turn should not tilt the plane");
+}
+
 // --- _ps_edges_from_faces / ps_face_has_edge / ps_edge_faces_table ---
 module test_edges_from_faces__tetra_counts() {
     faces = [[0,1,2],[0,1,3],[0,2,3],[1,2,3]];
@@ -1034,6 +1041,7 @@ module run_TestFuncs() {
     test_face_frame_normal__fallback_anchor_survives_reversal_when_lowest_is_collinear();
     test_face_frame_normal__cancellation_residual_uses_corner_plane();
     test_face_frame_normal__crossing_side_is_scale_invariant();
+    test_face_frame_normal__canonical_turn_rejects_roundoff_collinearity();
 
     test_edges_from_faces__tetra_counts();
     test_edges_from_faces__quad_edges();
