@@ -132,7 +132,7 @@ function _ps_poly_convex(verts, faces, eps=1e-9) =
 
 // Validation modes:
 // - `"struct"`: structural + planarity checks only
-// - `"closed"`: structural + planarity + manifoldness + no self-intersections
+// - `"closed"`: structural + planarity + edge manifoldness + coherent winding + no proper crossings within faces
 // - `"star_ok"`: structural + planarity + manifoldness
 // - `"convex"`: closed + outward orientation + convexity
 // Function: poly_valid()
@@ -140,6 +140,8 @@ function _ps_poly_convex(verts, faces, eps=1e-9) =
 //   result = poly_valid(poly, mode="closed", eps=1e-9);
 // Description:
 //   Validate a poly descriptor against one of the library validation modes.
+//   `closed` checks each face boundary for proper crossings. It does not
+//   check whether different faces intersect or establish shell embedding.
 // Arguments:
 //   poly = source poly descriptor
 //   mode = validation mode

@@ -12,8 +12,8 @@ not a second public poly descriptor and not a provenance/history system.
 
 The intrinsic layer currently carries:
 
-- source vertices and faces, plus outward-oriented face cycles for geometric
-  consumers;
+- source vertices and face cycles, plus the prepared cycle views described
+  below;
 - canonical edges, edge-to-face incidence, face-to-edge indices, and
   vertex-to-face/edge incidence;
 - face groups and per-face group labels derived from indexed face/vertex
@@ -43,6 +43,77 @@ event is a foreign intrusion, seam, support, visibility boundary, or volume
 feature. A crossing does not become an edge, vertex, or adjacency relationship
 automatically.
 
+## Winding and face character
+
+Constructors own the winding of the cycles they create. For an ordinary
+embedded shell this means coherent cycles with OpenSCAD's clockwise outward
+winding. A crossed antiprism seeds each component from its lower cap and
+propagates across shared edges. `poly_make()` preserves the supplied cycle
+order. Explicit `poly_fix_winding()` preserves the seed of each edge-connected
+component and checks all edge constraints after propagation. It allows open
+boundaries and rejects inconsistent or overfull edges.
+
+Placement and transform preparation use `faces_oriented` and its cached
+frames. Their geometric convention follows those prepared cycles. The
+enrichment builder uses seed-coherent cycles for inputs with detected
+self-crossing face boundaries or where the source-side heuristic applies.
+For other inputs it uses the embedded-shell orientation helper. Use the
+source face cycle with `ps_face_frame()` when the supplied traversal itself is
+the reference. A placement frame's local +Z follows the prepared cycle and
+can disagree with the exposed material side of an immersed face region.
+
+`faces_material` retains the supplied cycles when the source-side heuristic
+accepts them. The heuristic compares face normals with the direction from the
+poly centre. It is used for cases such as negative truncation where the source
+sides and the coherent topology have different uses. Region exposure and
+one-sided seam or proxy decisions use the local arrangement and shell
+intersections. They can vary within one face.
+
+Keep face character as independent derived facts. Arity and index incidence
+are exact. Planarity, proper boundary crossings and convex or reflex turns
+have a tolerance and a projection. A simple convex cap can belong to an
+immersed shell. A star outline can be simple and concave, while a star polygon
+can cross itself. A bow-tie's signed area can cancel even when it encloses
+regions. Retrograde describes a signed traversal step relative to a reference
+ordering. The face's cycle geometry and its shell relationships answer
+different questions.
+
+### Orientation caller audit
+
+| Consumer | Required winding or geometry | Current boundary |
+| --- | --- | --- |
+| Transform preparation and cantitruncate solvers | Same cycles, edge IDs and face-frame normals | Both use the operation context. The solver measures its reference inter-radius about the edge-midpoint centre. |
+| Dual | Face planes for poles, coherent vertex fans for dual cycles | Pole coordinates are invariant under reversing a planar source cycle because the normal and signed distance reverse together. The dual constructs new cycles and still uses the global output orientation helper. |
+| Attach and slice | Attach needs mating surfaces with a meaningful outside. Slice clips directed cycles and caps boundary loops | Attach explicitly orients its inputs. Open slice output preserves the repaired seed. A completed cap introduces new cycles that may need orientation. |
+| Transform output, including snub | Consistent cycles for a newly assembled shell, or source-side conventions for specifically immersed operations | Global output orientation uses a coherent per-face origin result when available, then signed volume for closed coherent components. The separate semantic branch remains a per-face origin heuristic. |
+| Render triangulation | Directed triangle mesh preserving face boundaries | Auto mode checks planarity, projected boundary self-crossings and mixed turns. Star centroid fans preserve the indexed boundary for preview. Output orientation is a display path, and its result is insufficient to determine printable material regions. |
+| Validation | Check the supplied descriptor according to the requested mode | `closed` checks edge incidence and winding plus proper self-crossings within a face. It does not test foreign-face intersections or establish that the shell is embedded. `star_ok` allows inconsistent winding. The convex check's current volume sign is aggregate, so it cannot certify every disconnected component's orientation. |
+
+The global orientation helper uses the signed volume of each closed,
+coherently wound edge component as a fallback. Coherence is necessary for
+that calculation and does not establish embedding. For example, the
+cap-seeded {7/4} antiprism has positive algebraic volume in the right-hand
+convention, so applying the helper would reverse it. The {7/6} antiprism
+can pass the current `closed` check because its caps have simple boundaries.
+
+### Enrichment follow-up
+
+The measurements that already recur are useful candidates for reuse.
+Orientation currently checks projected boundary crossings on source cycles,
+then enrichment measures them again on prepared cycles. Normal selection
+also checks crossings with a different projection and threshold. Align the
+predicates and make their tolerance and reference plane explicit before
+sharing a result. Validation measures distance from the first vertex's plane,
+whereas placement reports distance from a mean plane in rendered units.
+Those two distances should remain identifiable.
+
+Once a consumer can reuse the same facts at the same tolerance, cache its
+intrinsic projection, planarity and boundary crossing or turn measurements.
+Use those facts to select a simple convex fast path where appropriate.
+Defer building face arrangements and computing foreign-face intersections
+until the operation requests them. Keep `poly_classify()` family grouping
+independent of these geometry predicates.
+
 ## Transform contexts
 
 Transform operators may wrap an enriched snapshot in a private transform
@@ -64,17 +135,16 @@ Whenever an operation changes vertices, faces, or their index mapping, the old
 context is stale and must not be reused. The next operation must rebuild it for
 the new descriptor. Public descriptors must not acquire hidden mutable caches.
 
-The current transform migration covers truncation, rectification,
-cantellation, cantitruncation, and snub solving. Chamfer currently performs one
-base preparation and has no repeated matching consumer, so adding an eager
-enrichment there would add cost without reducing work.
+Truncation, rectification, cantellation, cantitruncation and snub solving
+share this preparation path. Chamfer builds the same context once for its
+base preparation so it follows the same cycle and frame contract.
 
 ## Boundaries and open semantics
 
 The unconditional intrinsic snapshot does not contain placement-scale values,
 transform parameters, cap/rule results, visibility or shell results,
-classification results whose meaning depends on options or tolerance, or
-validation verdicts whose meaning depends on mode or epsilon.
+family classifications, or validation verdicts whose meaning depends on mode
+or epsilon.
 
 Current component groups are derived from indexed face/vertex topology. They
 are operation-local facts: geometric crossings do not join groups, and a

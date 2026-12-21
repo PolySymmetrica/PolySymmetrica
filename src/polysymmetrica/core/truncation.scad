@@ -75,7 +75,7 @@ function _ps_override_warn_unsupported(rows, op_name, allowed_specs) =
 function _ps_is_regular_base(poly, eps=1e-6) =
     let(
         verts = poly.verts,
-        faces0 = ps_orient_all_faces_outward(verts, poly.faces),
+        faces0 = poly.faces,
         edges = _ps_edges_from_faces(faces0),
         face_sizes = [for (f = faces0) len(f)],
         edge_lens = [for (e = edges) norm(verts[e[1]] - verts[e[0]])]

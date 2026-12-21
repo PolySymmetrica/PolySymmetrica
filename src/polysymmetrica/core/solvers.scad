@@ -12,6 +12,7 @@
 
 use <funcs.scad>
 use <duals.scad>
+use <transform_util.scad>
 
 function _ps_unique_ints(a) =
     let(
@@ -140,10 +141,10 @@ function _ps_cantitruncate_edge_ids_of_pair(faces0, edges, edge_faces, n0, n1) =
 //   c_edge_by_pair = optional edge-family cantellation map
 function ps_cantitruncate_profile_rows(poly, c_by_size, default_c=0, c_edge_by_pair=undef) =
     let(
-        verts = poly.verts,
-        faces0 = ps_orient_all_faces_outward(verts, poly.faces),
-        edges = _ps_edges_from_faces(faces0),
-        edge_faces = ps_edge_faces_table(faces0, edges),
+        context = _ps_transform_context(poly),
+        faces0 = context.faces,
+        edges = context.edges,
+        edge_faces = context.edge_faces,
         face_sizes = _ps_unique_ints([for (f = faces0) len(f)]),
         face_rows = [
             for (n = face_sizes)
@@ -180,14 +181,12 @@ function ps_cantitruncate_profile_rows(poly, c_by_size, default_c=0, c_edge_by_p
 //   edge_idx = optional reference edge index
 function solve_cantitruncate_dominant(poly, dominant_size, edge_idx=undef) =
     let(
-        verts = poly.verts,
-        faces0 = ps_orient_all_faces_outward(verts, poly.faces),
-        poly0 = poly_make(verts, faces0, poly.e_over_ir),
-        edges = _ps_edges_from_faces(faces0),
-        face_sizes = [for (f = faces0) len(f)],
+        context = _ps_transform_context(poly),
+        ir = _ps_poly_ir(context.verts, context.faces, context.edges),
+        face_sizes = [for (f = context.faces) len(f)],
         size_set = _ps_unique_ints(face_sizes),
         f_idx = [for (i = [0:1:len(face_sizes)-1]) if (face_sizes[i] == dominant_size) i][0],
-        sol = solve_cantitruncate_trig(poly0, f_idx, edge_idx),
+        sol = _ps_solve_cantitruncate_trig(context, ir, f_idx, edge_idx),
         t = sol[0],
         c_dom = sol[1],
         c_by_size = [
@@ -195,7 +194,7 @@ function solve_cantitruncate_dominant(poly, dominant_size, edge_idx=undef) =
                 let(f_i = [for (i = [0:1:len(face_sizes)-1]) if (face_sizes[i] == sz) i][0])
                 (sz == dominant_size)
                     ? [sz, c_dom]
-                    : let(sol_i = solve_cantitruncate_trig(poly0, f_i, edge_idx)) [sz, sol_i[1]]
+                    : let(sol_i = _ps_solve_cantitruncate_trig(context, ir, f_i, edge_idx)) [sz, sol_i[1]]
         ]
     )
     [t, c_by_size];
@@ -260,9 +259,16 @@ function solve_cantitruncate_dominant_edges_profile_rows(poly, dominant_size, ed
 //   edge_idx = optional reference edge index
 function solve_cantitruncate_trig(poly, face_idx=0, edge_idx=undef) =
     let(
-        verts = poly.verts,
-        faces = ps_orient_all_faces_outward(verts, poly.faces),
-        f = faces[face_idx],
+        context = _ps_transform_context(poly),
+        ir = _ps_poly_ir(context.verts, context.faces, context.edges)
+    )
+    _ps_solve_cantitruncate_trig(context, ir, face_idx, edge_idx);
+
+function _ps_solve_cantitruncate_trig(context, ir, face_idx, edge_idx) =
+    let(
+        verts = context.verts,
+        edges = context.edges,
+        f = context.faces[face_idx],
         n = len(f),
         v0 = f[0],
         v_prev = f[(n-1)%n],
@@ -271,17 +277,13 @@ function solve_cantitruncate_trig(poly, face_idx=0, edge_idx=undef) =
         a1 = v_norm(verts[v_next] - verts[v0]),
         phi = acos(ps_clamp(v_dot(a0, a1), -1, 1)),
         t = 1 / (2 * (1 + sin(phi/2))),
-        edges = _ps_edges_from_faces(faces),
         ei = is_undef(edge_idx) ? ps_find_edge_index(edges, v0, v_next) : edge_idx,
-        fpair = ps_edge_faces_table(faces, edges)[ei],
-        f0 = fpair[0],
-        f1 = fpair[1],
-        n0 = ps_face_frame_normal(verts, faces[f0]),
-        n1 = ps_face_frame_normal(verts, faces[f1]),
-        // alpha is angle between outward normals
+        fpair = context.edge_faces[ei],
+        n0 = context.face_n[fpair[0]],
+        n1 = context.face_n[fpair[1]],
+        // Use the same face-frame normals as the consuming transform.
         alpha = acos(ps_clamp(v_dot(n0, n1), -1, 1)),
         a = norm(verts[v_next] - verts[v0]),
-        ir = min([for (e = edges) norm((verts[e[0]] + verts[e[1]]) / 2)]),
         // across-face distance uses sin(alpha/2); for cube alpha=90 so sin=cos
         d_f = (1 - 2*t) * a / (2 * sin(alpha/2)),
         c = abs(d_f) / ir

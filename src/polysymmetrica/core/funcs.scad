@@ -126,7 +126,8 @@ function poly_make(verts, faces, e_over_ir=undef) =
 //   .
 //   - Returns: poly descriptor with original vertices/scale and fixed face order
 //   .
-//   - Limitations/Gotchas: fixes topological consistency only; it does not prove outward orientation
+//   - Limitations/Gotchas: preserves each edge-connected component's seed direction.
+//     Boundary edges are allowed. Asserts on incompatible constraints or overfull edges.
 // Arguments:
 //   poly = poly descriptor
 function poly_fix_winding(poly) =
@@ -135,6 +136,8 @@ function poly_fix_winding(poly) =
         faces = poly.faces,
         fixed = _ps_fix_winding_all(faces)
     )
+    assert(_ps_faces_winding_consistent(fixed, allow_boundary=true),
+        "poly_fix_winding: shared edges cannot all be oppositely directed")
     _ps_poly_object(verts, fixed, poly.e_over_ir);
 
 ///////////////////////////////////////
@@ -511,7 +514,8 @@ function _ps_fix_winding_queue(faces, fixed, queue) =
 // Description:
 //   Fix winding across all connected face components.
 //   .
-//   - Returns: oriented face list with each shared edge opposite-directed
+//   - Returns: seed-oriented face list. Callers promising coherent winding
+//     must verify all edge constraints, including those outside the traversal tree.
 // Arguments:
 //   faces = face list
 //   fixed = optional in-progress oriented faces
@@ -680,7 +684,7 @@ function _ps_faces_signed_volume6_normalized_rhr(verts, faces) =
 
 // Function: _ps_faces_winding_consistent()
 // Usage:
-//   result = _ps_faces_winding_consistent(faces, strict);
+//   result = _ps_faces_winding_consistent(faces, strict, allow_boundary);
 // Description:
 //   Check whether all shared edges have opposing directed windings.
 //   .
@@ -688,7 +692,8 @@ function _ps_faces_signed_volume6_normalized_rhr(verts, faces) =
 // Arguments:
 //   faces = face list
 //   strict = when true, every undirected edge must appear exactly twice
-function _ps_faces_winding_consistent(faces, strict=true) =
+//   allow_boundary = also accept edges with one occurrence
+function _ps_faces_winding_consistent(faces, strict=true, allow_boundary=false) =
     let(
         dir_edges = [
             for (f = faces)
@@ -713,8 +718,9 @@ function _ps_faces_winding_consistent(faces, strict=true) =
                 fwd = len([for (de = dir_edges) if (de[0] == u && de[1] == v && de[2] == 1) 1]),
                 back = len([for (de = dir_edges) if (de[0] == u && de[1] == v && de[2] == -1) 1])
             )
-            strict ? ((fwd == 1 && back == 1) ? 1 : 0)
-                   : ((fwd == back && fwd > 0) ? 1 : 0)
+            (allow_boundary && fwd + back == 1) ||
+            (strict ? (fwd == 1 && back == 1) : (fwd == back && fwd > 0))
+                ? 1 : 0
     ]) == 1;
 
 // Function: _ps_faces_semantic_origin_orient()
@@ -775,8 +781,8 @@ function _ps_faces_for_indices(faces, idxs) =
 function _ps_component_oriented_face_pairs(verts, faces, comp, eps) =
     let(
         comp_faces = _ps_faces_for_indices(faces, comp),
-        vol6 = _ps_faces_signed_volume6_normalized_rhr(verts, comp_faces),
-        reverse = vol6 > eps
+        reverse = _ps_faces_winding_consistent(comp_faces)
+            && _ps_faces_signed_volume6_normalized_rhr(verts, comp_faces) > eps
     )
     [
         for (i = [0:1:len(comp)-1])
@@ -1383,6 +1389,13 @@ function _ps_polygram_source_edge_to_idx(edge_info) = edge_info["to_idx"];
 function _ps_ngon_ring(n, radius, z, phase=0) =
     [for (k = [0:1:n-1]) [radius * cos(360 * k / n + phase), radius * sin(360 * k / n + phase), z]];
 
+function _ps_edge_midpoint_center(verts, edges) =
+    let(
+        mids = [for (e = edges) (verts[e[0]] + verts[e[1]]) / 2],
+        _ok = assert(len(mids) > 0, "poly: edge-midpoint center requires at least one edge")
+    )
+    v_scale(v_sum(mids), 1 / len(mids));
+
 // Function: _ps_poly_mid_center()
 // Usage:
 //   result = _ps_poly_mid_center(verts, faces);
@@ -1394,16 +1407,11 @@ function _ps_ngon_ring(n, radius, z, phase=0) =
 //   verts = 3D vertices
 //   faces = face loops
 function _ps_poly_mid_center(verts, faces) =
-    let(
-        edges = _ps_edges_from_faces(faces),
-        mids = [for (e = edges) (verts[e[0]] + verts[e[1]]) / 2],
-        _ok = assert(len(mids) > 0, "poly: edge-midpoint center requires at least one edge")
-    )
-    v_scale(v_sum(mids), 1 / len(mids));
+    _ps_edge_midpoint_center(verts, _ps_edges_from_faces(faces));
 
 // Function: _ps_poly_ir()
 // Usage:
-//   result = _ps_poly_ir(verts, faces);
+//   result = _ps_poly_ir(verts, faces, edges);
 // Description:
 //   Compute inter-radius from minimum centered edge-midpoint radius.
 //   .
@@ -1411,12 +1419,13 @@ function _ps_poly_mid_center(verts, faces) =
 // Arguments:
 //   verts = 3D vertices
 //   faces = face loops
-function _ps_poly_ir(verts, faces) =
+//   edges = optional edge list already derived from the same faces
+function _ps_poly_ir(verts, faces, edges=undef) =
     let(
-        edges = _ps_edges_from_faces(faces),
-        center = _ps_poly_mid_center(verts, faces),
+        edges_eff = is_undef(edges) ? _ps_edges_from_faces(faces) : edges,
+        center = _ps_edge_midpoint_center(verts, edges_eff),
         verts_centered = [for (v = verts) v - center],
-        mids = [for (e = edges) norm((verts_centered[e[0]] + verts_centered[e[1]]) / 2)],
+        mids = [for (e = edges_eff) norm((verts_centered[e[0]] + verts_centered[e[1]]) / 2)],
         ir = min(mids),
         _ok = assert(ir > 0, "poly: inter-radius must be > 0")
     ) ir;
@@ -2525,12 +2534,13 @@ function ps_orient_face_outward(verts, f) =
 //   Orient all faces as an OpenSCAD LHR outward shell where a global volume
 //   direction is available.
 //   .
-//   - Returns: topology-consistent face list, possibly reversed as a whole
+//   - Returns: face list with an outward direction chosen for eligible components
 //   .
 //   - Limitations/Gotchas: keeps per-face semantic orientation when that already
 //     forms a coherent shell; otherwise repairs shared-edge winding before the
-//     global outside decision. Zero-volume/open face sets keep the repaired seed
-//     orientation.
+//     global outside decision. Volume is used on closed, coherently wound
+//     components. Open, inconsistent and zero-volume components keep the repair
+//     traversal's seed direction. This helper does not test for immersion.
 // Arguments:
 //   verts = 3D vertex list
 //   faces = face list
