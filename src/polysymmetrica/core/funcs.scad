@@ -1585,35 +1585,30 @@ function ps_face_normal(verts, f) =
         verts[f[1]] - verts[f[0]]
     ));
 
-function _ps_face_canonical_start(f, i=1, best=0) =
+function _ps_face_turn_normal(verts, f, i) =
+    let(
+        n = len(f),
+        a = verts[f[(i + n - 1) % n]],
+        b = verts[f[i]],
+        c = verts[f[(i + 1) % n]]
+    )
+    v_cross(c - b, b - a);
+
+function _ps_face_canonical_turn_index(verts, f, i=0, best=-1) =
     (i >= len(f))
         ? best
-        : _ps_face_canonical_start(f, i + 1, f[i] < f[best] ? i : best);
-
-function _ps_face_rotate(f, start) =
-    [for (i = [0:1:len(f)-1]) f[(start + i) % len(f)]];
-
-function _ps_face_first_noncollinear_normal(verts, f, i=0) =
-    (i >= len(f))
-        ? [0, 0, 0]
         : let(
-            a = verts[f[(i + len(f) - 1) % len(f)]],
-            b = verts[f[i]],
-            c = verts[f[(i + 1) % len(f)]],
-            n = v_cross(c - b, b - a)
+            turn = _ps_face_turn_normal(verts, f, i),
+            noncollinear = norm(turn) > 0,
+            better = noncollinear && (best < 0 || f[i] < f[best])
         )
-        (norm(n) > 0)
-            ? n
-            : _ps_face_first_noncollinear_normal(verts, f, i + 1);
+        _ps_face_canonical_turn_index(verts, f, i + 1, better ? i : best);
 
 function _ps_face_canonical_normal(verts, f) =
     (len(f) < 3)
         ? [0, 0, 0]
-        : let(
-            start = _ps_face_canonical_start(f),
-            canonical_f = _ps_face_rotate(f, start)
-        )
-        _ps_face_first_noncollinear_normal(verts, canonical_f);
+        : let(i = _ps_face_canonical_turn_index(verts, f))
+        (i < 0) ? [0, 0, 0] : _ps_face_turn_normal(verts, f, i);
 
 function _ps_face_drop_axis(p, axis) =
     (axis == 0) ? [p[1], p[2]] : (axis == 1) ? [p[2], p[0]] : [p[0], p[1]];
@@ -1707,7 +1702,7 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
         // of PolySymmetrica follows OpenSCAD's left-hand face winding.
         n_newell = [-nx, -ny, -nz],
         n_canonical = _ps_face_canonical_normal(verts, f),
-        n_has_area = norm(n_newell) > eps,
+        n_has_area = norm(n_newell) > 0,
         n_self_crossing = n_has_area
             ? _ps_face_has_self_crossing(verts, f, v_norm(n_newell), eps)
             : false,

@@ -483,6 +483,28 @@ module test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy() 
     assert_vec3_near(n_rigid, n, 1e-12, "cancelled self-crossing rigid rotation preserves normal");
 }
 
+module test_face_frame_normal__tiny_concave_face_keeps_newell_side() {
+    verts = [[1,1,0],[1,3,0],[0,3,0],[0,0,0],[3,0,0],[3,1,0]];
+    f = [1,2,3,4,5,0];
+    scale = 1e-7;
+    tiny_verts = [for (p = verts) p * scale];
+    n = ps_face_frame_normal(verts, f);
+    n_tiny = ps_face_frame_normal(tiny_verts, f);
+
+    assert_vec3_near(n, [0,0,-1], 1e-12, "ordinary concave face follows Newell side");
+    assert_vec3_near(n_tiny, n, 1e-12, "tiny ordinary concave face keeps Newell side");
+}
+
+module test_face_frame_normal__fallback_anchor_survives_reversal_when_lowest_is_collinear() {
+    verts = [[1,1,0],[2,2,0],[0,2,0],[2,0,0],[0,0,0]];
+    f = [0,1,2,3,4];
+    f_rev = [3,2,1,0,4];
+    n = ps_face_frame_normal(verts, f);
+    n_rev = ps_face_frame_normal(verts, f_rev);
+
+    assert(v_dot(n, n_rev) < -1 + 1e-9, "fallback anchor should preserve reversal semantics");
+}
+
 // --- _ps_edges_from_faces / ps_face_has_edge / ps_edge_faces_table ---
 module test_edges_from_faces__tetra_counts() {
     faces = [[0,1,2],[0,1,3],[0,2,3],[1,2,3]];
@@ -989,6 +1011,8 @@ module run_TestFuncs() {
     test_face_frame_normal__small_non_degenerate_face_keeps_normal();
     test_face_frame_normal__cyclic_concave_face_keeps_signed_normal();
     test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy();
+    test_face_frame_normal__tiny_concave_face_keeps_newell_side();
+    test_face_frame_normal__fallback_anchor_survives_reversal_when_lowest_is_collinear();
 
     test_edges_from_faces__tetra_counts();
     test_edges_from_faces__quad_edges();
