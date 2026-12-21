@@ -469,15 +469,18 @@ module test_face_frame_normal__cyclic_concave_face_keeps_signed_normal() {
 
 module test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy() {
     verts = [[0,0,0],[2,2,0],[0,2,0],[2,0,0]];
+    verts_rotated = [for (p = verts) [-p[0], -p[1], p[2]]];
     f = [0,1,2,3];
     f_rot = [2,3,0,1];
     f_rev = [3,2,1,0];
     n = ps_face_frame_normal(verts, f);
     n_rot = ps_face_frame_normal(verts, f_rot);
     n_rev = ps_face_frame_normal(verts, f_rev);
+    n_rigid = ps_face_frame_normal(verts_rotated, f);
 
     assert_vec3_near(n_rot, n, 1e-12, "cancelled self-crossing cyclic reindex preserves normal");
     assert_vec3_near(n_rev, -n, 1e-12, "cancelled self-crossing reversal flips normal");
+    assert_vec3_near(n_rigid, n, 1e-12, "cancelled self-crossing rigid rotation preserves normal");
 }
 
 // --- _ps_edges_from_faces / ps_face_has_edge / ps_edge_faces_table ---

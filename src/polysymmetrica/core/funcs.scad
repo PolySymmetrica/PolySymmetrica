@@ -1585,19 +1585,10 @@ function ps_face_normal(verts, f) =
         verts[f[1]] - verts[f[0]]
     ));
 
-function _ps_vec3_lex_lt(a, b) =
-    a[0] < b[0]
-    || (a[0] == b[0] && (a[1] < b[1] || (a[1] == b[1] && a[2] < b[2])));
-
-function _ps_face_canonical_start(verts, f, i=1, best=0) =
+function _ps_face_canonical_start(f, i=1, best=0) =
     (i >= len(f))
         ? best
-        : _ps_face_canonical_start(
-            verts,
-            f,
-            i + 1,
-            _ps_vec3_lex_lt(verts[f[i]], verts[f[best]]) ? i : best
-        );
+        : _ps_face_canonical_start(f, i + 1, f[i] < f[best] ? i : best);
 
 function _ps_face_rotate(f, start) =
     [for (i = [0:1:len(f)-1]) f[(start + i) % len(f)]];
@@ -1619,7 +1610,7 @@ function _ps_face_canonical_normal(verts, f) =
     (len(f) < 3)
         ? [0, 0, 0]
         : let(
-            start = _ps_face_canonical_start(verts, f),
+            start = _ps_face_canonical_start(f),
             canonical_f = _ps_face_rotate(f, start)
         )
         _ps_face_first_noncollinear_normal(verts, canonical_f);
@@ -1674,10 +1665,10 @@ function _ps_face_has_self_crossing(verts, f, normal, eps) =
 //   - Limitations/Gotchas: uses Newell-style best-fit normal for non-planar faces
 //     and follows the project/OpenSCAD LHR winding convention. The Newell
 //     result is used directly for ordinary faces, so cyclic reindexing cannot
-//     change its sign. Self-crossing cycles use a canonical geometric start and
-//     first non-collinear turn for their deterministic side policy, including
-//     when signed area cancels; this does not infer inside/outside for that
-//     cycle.
+//     change its sign. Self-crossing cycles use the lowest stable vertex index
+//     as a canonical start and the first non-collinear turn for their
+//     deterministic side policy, including when signed area cancels; this does
+//     not infer inside/outside for that cycle.
 // Arguments:
 //   verts = 3D vertex list
 //   f = face index loop
