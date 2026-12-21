@@ -239,14 +239,18 @@ function _ps_ls_choose_bridge_pair(outer, hole, eps=1e-8, used_outer_points=[], 
     let(
         pairs = [
             for (oi = [0:1:len(outer)-1])
-                if (len([for (used = used_outer_points) if (norm(outer[oi] - used) <= eps) 1]) == 0)
-                    for (hi = [0:1:len(hole)-1]) [norm(outer[oi] - hole[hi]), oi, hi]
+                for (hi = [0:1:len(hole)-1]) [norm(outer[oi] - hole[hi]), oi, hi]
         ],
         valid = [
             for (pair = pairs)
                 if (_ps_ls_bridge_candidate_valid(outer, hole, pair[1], pair[2], eps, all_holes, used_bridges)) pair
         ],
-        source = len(valid) > 0 ? valid : pairs,
+        valid_unused = [
+            for (pair = valid)
+                if (len([for (used = used_outer_points) if (norm(outer[pair[1]] - used) <= eps) 1]) == 0) pair
+        ],
+        _bridge_ok = assert(len(valid) > 0, "loop-shell hole bridge could not be constructed"),
+        source = len(valid_unused) > 0 ? valid_unused : valid,
         best = min([for (pair = source) pair[0]])
     )
     [
@@ -345,8 +349,8 @@ function _ps_ls_bridge_one(outer_reference, current, hole, eps=1e-8, used_outer_
         hole_oriented = _ps_ls_poly_area2(hole) * _ps_ls_poly_area2(outer_reference) < 0
             ? hole
             : _ps_ls_reverse_loop(hole),
-        pair = _ps_ls_choose_bridge_pair(outer_reference, hole_oriented, eps, used_outer_points, all_holes, used_bridges),
-        outer_point = outer_reference[pair[0]],
+        pair = _ps_ls_choose_bridge_pair(current, hole_oriented, eps, used_outer_points, all_holes, used_bridges),
+        outer_point = current[pair[0]],
         current_idx = _ps_ls_first_point_idx(current, outer_point, eps),
         _idx = assert(!is_undef(current_idx), "loop-shell hole bridge could not locate outer vertex")
     )
@@ -364,8 +368,8 @@ function _ps_ls_bridge_holes(outer, holes, eps=1e-8, hi=0, current=undef, used_o
         hole_oriented = _ps_ls_poly_area2(holes[hi]) * _ps_ls_poly_area2(outer) < 0
             ? holes[hi]
             : _ps_ls_reverse_loop(holes[hi]),
-        pair = _ps_ls_choose_bridge_pair(outer, hole_oriented, eps, used_outer_points, holes, used_bridges),
-        bridge_outer_point = outer[pair[0]],
+        pair = _ps_ls_choose_bridge_pair(base, hole_oriented, eps, used_outer_points, holes, used_bridges),
+        bridge_outer_point = base[pair[0]],
         bridge_segment = [bridge_outer_point, hole_oriented[pair[1]]]
     )
     _ps_ls_bridge_holes(

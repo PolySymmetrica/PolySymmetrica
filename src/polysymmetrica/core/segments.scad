@@ -336,6 +336,47 @@ function _ps_seg_cycle_probe_candidates(poly, eps=1e-9) =
     )
     [for (i = idxs) cands[i]];
 
+// Add samples in the gap between a parent cycle and a direct child cycle.
+// Fixed inward offsets are unreliable when the child nearly fills the parent.
+function _ps_seg_cycle_gap_probe_candidates(parent, child, eps=1e-9) =
+    let(
+        n = len(parent),
+        area = _ps_seg_poly_area2(parent),
+        sgn = area >= 0 ? 1 : -1,
+        probes = [
+            for (i = [0:1:n-1])
+                let(
+                    a = parent[i],
+                    b = parent[(i + 1) % n],
+                    delta = b - a,
+                    length = norm(delta),
+                    midpoint = (a + b) / 2,
+                    direction = length <= eps ? undef : sgn * [-delta[1], delta[0]] / length,
+                    distances = is_undef(direction) ? [] : [
+                        for (j = [0:1:len(child)-1])
+                            let(hit = _ps_face_cut_ray_segment_distance(
+                                midpoint,
+                                direction,
+                                child[j],
+                                child[(j + 1) % len(child)],
+                                eps
+                            ))
+                            if (!is_undef(hit)) hit
+                    ],
+                    distance = len(distances) == 0 ? undef : min(distances),
+                    probe = is_undef(distance) || distance <= 2 * eps
+                        ? undef
+                        : midpoint + direction * distance / 2
+                )
+                if (!is_undef(probe)
+                        && _ps_seg_point_in_poly_evenodd(probe, parent, eps)
+                        && !_ps_seg_point_in_poly_evenodd(probe, child, eps)
+                        && !_ps_seg_point_on_poly_boundary(probe, parent, 10 * eps)
+                        && !_ps_seg_point_on_poly_boundary(probe, child, 10 * eps)) probe
+        ]
+    )
+    probes;
+
 // Pick a robust interior sample for a cycle.
 function _ps_seg_cycle_probe_point(poly, eps=1e-9) =
     let(
@@ -1948,8 +1989,15 @@ function _ps_scl_record_exposures(candidate, candidates, partition, eps=1e-8) =
                 for (other = candidates)
                     if (other.parent_idx == candidate.record.cell_idx) other.record
             ],
+            gap_probes = [
+                for (child = direct_children)
+                    each _ps_seg_cycle_gap_probe_candidates(candidate.record.cell[0], child.cell[0], eps)
+            ],
             probes = [
-                for (probe = _ps_seg_cycle_probe_candidates(candidate.record.cell[0], eps))
+                for (probe = concat(
+                    _ps_seg_cycle_probe_candidates(candidate.record.cell[0], eps),
+                    gap_probes
+                ))
                     if (len([
                         for (child = direct_children)
                             if (_ps_seg_point_in_poly_evenodd(probe, child.cell[0], eps)) 1

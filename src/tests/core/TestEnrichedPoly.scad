@@ -716,6 +716,49 @@ module test_material_exposure_policy__signed_shell_supports_multiple_holes() {
     }
 }
 
+module test_loop_shells__supports_more_holes_than_outer_vertices() {
+    outer = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    holes = [for (x = [1, 2.5, 4, 5.5, 7]) [[x, 1], [x + 1, 1], [x + 1, 2], [x, 2]]];
+    shell = ps_loop_shell_from_projected_lines_with_holes(
+        [for (i = [0:1:len(outer)-1]) [outer[i], outer[(i + 1) % len(outer)] - outer[i]]],
+        [for (i = [0:1:len(outer)-1]) [outer[i], outer[(i + 1) % len(outer)] - outer[i]]],
+        [for (hole = holes) [for (i = [0:1:len(hole)-1]) [hole[i], hole[(i + 1) % len(hole)] - hole[i]]]],
+        [for (hole = holes) [for (i = [0:1:len(hole)-1]) [hole[i], hole[(i + 1) % len(hole)] - hole[i]]]],
+        0,
+        1
+    );
+    triangles = _test_shell_bottom_triangles(shell, 0);
+    hole_centers = [for (hole = holes) ps_centroid2d(hole)];
+    cap_area = ps_sum([for (triangle = triangles) abs(_ps_ls_poly_area2(triangle))]);
+
+    assert(abs(cap_area - 95) <= 1e-8, "five-hole cap preserves the net area");
+    assert(len([for (center = hole_centers, triangle = triangles)
+        if (_test_point_in_triangle_2d(center, triangle)) 1]) == 0,
+        "five-hole cap leaves every cavity open");
+    assert(len([for (triangle = triangles) if (_test_point_in_triangle_2d([8, 8], triangle)) 1]) > 0,
+        "five-hole cap retains material");
+    assert(poly_valid(
+        _ps_poly_object(ps_loop_shell_points(shell), ps_loop_shell_faces(shell), 1),
+        "closed"
+    ), "five-hole shell is closed");
+}
+
+module test_material_exposure_policy__narrow_nested_gap_probes() {
+    parent = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    child = [[-0.99999, -0.99999], [0.99999, -0.99999], [0.99999, 0.99999], [-0.99999, 0.99999]];
+    fixed_probes = _ps_seg_cycle_probe_candidates(parent, 1e-8);
+    gap_probes = _ps_seg_cycle_gap_probe_candidates(parent, child, 1e-8);
+
+    assert(len(fixed_probes) > 0 && min([for (probe = fixed_probes)
+        _ps_seg_point_in_poly_evenodd(probe, child, 1e-8) ? 1 : 0]) == 1,
+        "fixed probes fall into the narrow child");
+    assert(len(gap_probes) == 4, "gap probes sample each narrow nested side");
+    assert(min([for (probe = gap_probes)
+        _ps_seg_point_in_poly_evenodd(probe, parent, 1e-8)
+            && !_ps_seg_point_in_poly_evenodd(probe, child, 1e-8) ? 1 : 0]) == 1,
+        "gap probes remain in the parent and outside the child");
+}
+
 module test_material_exposure_policy__signed_shell_preserves_buried_island_topology() {
     cube = hexahedron();
     count = len(cube.verts);
@@ -1103,6 +1146,8 @@ module run_TestEnrichedPoly() {
     test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans();
     test_material_exposure_policy__signed_shell_preserves_nested_cavity_clearance();
     test_material_exposure_policy__signed_shell_supports_multiple_holes();
+    test_loop_shells__supports_more_holes_than_outer_vertices();
+    test_material_exposure_policy__narrow_nested_gap_probes();
     test_material_exposure_policy__signed_shell_preserves_buried_island_topology();
     test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells();
     test_cantitruncate__translation_preserves_geometry();
