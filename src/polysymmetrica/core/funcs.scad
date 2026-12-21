@@ -1585,30 +1585,105 @@ function ps_face_normal(verts, f) =
         verts[f[1]] - verts[f[0]]
     ));
 
-// Function: ps_face_frame_normal()
-// Usage:
-//   result = ps_face_frame_normal(verts, f, eps);
-// Description:
-//   Compute placement frame normal for a face.
-//   .
-//   - Returns: unit normal direction aligned with `ps_face_normal(...)`
-//   .
-//   - Limitations/Gotchas: uses Newell-style best-fit normal for non-planar faces
-//     and follows the project/OpenSCAD LHR winding convention even when the
-//     first three vertices are collinear.
-// Arguments:
-//   verts = 3D vertex list
-//   f = face index loop
-//   eps = degeneracy tolerance
-function ps_face_frame_normal(verts, f, eps=1e-12) =
+function _ps_face_turn_normal(verts, f, i) =
+    let(
+        n = len(f),
+        a = verts[f[(i + n - 1) % n]],
+        b = verts[f[i]],
+        c = verts[f[(i + 1) % n]]
+    )
+    v_cross(c - b, b - a);
+
+function _ps_face_turn_is_noncollinear(verts, f, i, eps) =
+    let(
+        n = len(f),
+        a = verts[f[(i + n - 1) % n]],
+        b = verts[f[i]],
+        c = verts[f[(i + 1) % n]],
+        turn = _ps_face_turn_normal(verts, f, i),
+        scale = norm(b - a) * norm(c - b)
+    )
+    norm(turn) > eps * scale;
+
+function _ps_face_canonical_turn_index(verts, f, eps, i=0, best=-1) =
+    (i >= len(f))
+        ? best
+        : let(
+            noncollinear = _ps_face_turn_is_noncollinear(verts, f, i, eps),
+            better = noncollinear && (best < 0 || f[i] < f[best])
+        )
+        _ps_face_canonical_turn_index(verts, f, eps, i + 1, better ? i : best);
+
+function _ps_face_canonical_normal(verts, f, eps) =
+    (len(f) < 3)
+        ? [0, 0, 0]
+        : let(i = _ps_face_canonical_turn_index(verts, f, eps))
+        (i < 0) ? [0, 0, 0] : _ps_face_turn_normal(verts, f, i);
+
+function _ps_face_drop_axis(p, axis) =
+    (axis == 0) ? [p[1], p[2]] : (axis == 1) ? [p[2], p[0]] : [p[0], p[1]];
+
+function _ps_face_turn_area_scale(verts, f) =
+    (len(f) < 3)
+        ? 0
+        : max([
+            for (i = [0:1:len(f)-1])
+                norm(_ps_face_turn_normal(verts, f, i))
+        ]);
+
+function _ps_face_orient2(a, b, c) =
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+function _ps_face_orient2_sign(a, b, c, eps) =
+    let(
+        orient = _ps_face_orient2(a, b, c),
+        scale = norm(b - a) * norm(c - a),
+        tol = eps * scale
+    )
+    abs(orient) <= tol ? 0 : (orient > 0 ? 1 : -1);
+
+function _ps_face_proper_crossing2(a, b, c, d, eps) =
+    let(
+        o1 = _ps_face_orient2_sign(a, b, c, eps),
+        o2 = _ps_face_orient2_sign(a, b, d, eps),
+        o3 = _ps_face_orient2_sign(c, d, a, eps),
+        o4 = _ps_face_orient2_sign(c, d, b, eps)
+    )
+    o1 != 0 && o2 != 0 && o3 != 0 && o4 != 0
+    && o1 != o2 && o3 != o4;
+
+function _ps_face_has_self_crossing(verts, f, normal, eps) =
+    (len(f) < 4)
+        ? false
+        : let(
+            axis = (abs(normal[0]) >= abs(normal[1]) && abs(normal[0]) >= abs(normal[2]))
+                ? 0
+                : ((abs(normal[1]) >= abs(normal[2])) ? 1 : 2),
+            pts = [for (vi = f) _ps_face_drop_axis(verts[vi], axis)]
+        )
+        len([
+            for (i = [0:1:len(f)-1])
+                for (j = [i+1:1:len(f)-1])
+                    if (abs(i - j) > 1 && !(i == 0 && j == len(f) - 1))
+                        if (_ps_face_proper_crossing2(
+                            pts[i],
+                            pts[(i + 1) % len(f)],
+                            pts[j],
+                            pts[(j + 1) % len(f)],
+                            eps
+                        ))
+                            1
+        ]) > 0;
+
+function _ps_face_newell_vector(verts, f, origin=[0,0,0]) =
     let(
         n = len(f),
         nx = (n < 3) ? 0 : ps_sum([
             for (i = [0:1:n-1])
                 let(
                     j = (i + 1) % n,
-                    pi = verts[f[i]],
-                    pj = verts[f[j]]
+                    pi = verts[f[i]] - origin,
+                    pj = verts[f[j]] - origin
                 )
                 (pi[1] - pj[1]) * (pi[2] + pj[2])
         ]),
@@ -1616,8 +1691,8 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
             for (i = [0:1:n-1])
                 let(
                     j = (i + 1) % n,
-                    pi = verts[f[i]],
-                    pj = verts[f[j]]
+                    pi = verts[f[i]] - origin,
+                    pj = verts[f[j]] - origin
                 )
                 (pi[2] - pj[2]) * (pi[0] + pj[0])
         ]),
@@ -1625,19 +1700,70 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
             for (i = [0:1:n-1])
                 let(
                     j = (i + 1) % n,
-                    pi = verts[f[i]],
-                    pj = verts[f[j]]
+                    pi = verts[f[i]] - origin,
+                    pj = verts[f[j]] - origin
                 )
                 (pi[0] - pj[0]) * (pi[1] + pj[1])
-        ]),
+        ])
+    )
+    [-nx, -ny, -nz];
+
+// Function: ps_face_frame_normal()
+// Usage:
+//   result = ps_face_frame_normal(verts, f, eps);
+// Description:
+//   Compute placement frame normal for a face.
+//   .
+//   - Returns: unit normal direction following the directed face cycle
+//   .
+//   - Limitations/Gotchas: uses Newell-style best-fit normal for non-planar faces
+//     and follows the project/OpenSCAD LHR winding convention. The Newell
+//     result is used directly for ordinary faces, so cyclic reindexing cannot
+//     change its sign. Self-crossing cycles use the lowest stable vertex index
+//     as a canonical start and the first non-collinear turn for their
+//     deterministic side policy, including when signed area cancels; this does
+//     not infer inside/outside for that cycle.
+// Arguments:
+//   verts = 3D vertex list
+//   f = face index loop
+//   eps = degeneracy tolerance
+function ps_face_frame_normal(verts, f, eps=1e-12) =
+    let(
+        n = len(f),
+        // Newell's formula is translation-invariant mathematically, but its
+        // absolute-coordinate products can lose the small residual that
+        // distinguishes a real face from cancellation when a small face is
+        // far from the origin.  Work in face-local coordinates before both
+        // the Newell sum and its area-scale comparison.
+        face_origin = (n == 0) ? [0,0,0] : verts[f[0]],
         // Newell's formula gives the conventional right-hand normal. The rest
         // of PolySymmetrica follows OpenSCAD's left-hand face winding.
-        n_newell = [-nx, -ny, -nz],
-        n_topo = ps_face_normal(verts, f),
-        n_raw = (norm(n_newell) > eps) ? n_newell : n_topo,
-        n_aligned = (v_dot(n_raw, n_topo) < 0) ? [-n_raw[0], -n_raw[1], -n_raw[2]] : n_raw
+        n_newell = _ps_face_newell_vector(verts, f, face_origin),
+        n_newell_abs = _ps_face_newell_vector(verts, f),
+        n_canonical = _ps_face_canonical_normal(verts, f, eps),
+        // Compare Newell's area vector with a local turn-area scale rather
+        // than the square of the longest edge.  The latter rejects genuinely
+        // skinny faces whose area is small only relative to their aspect
+        // ratio, while a local turn remains the correct scale for both those
+        // faces and cancellation residuals.
+        face_turn_area_scale = _ps_face_turn_area_scale(verts, f),
+        n_has_area = norm(n_newell) > eps * face_turn_area_scale,
+        // Preserve the established value when the absolute-coordinate sum
+        // agrees within the requested tolerance; use the recentered result
+        // when it does not, which is the case for translation noise.
+        n_output = norm(n_newell_abs - n_newell) <= eps * face_turn_area_scale
+            ? n_newell_abs
+            : n_newell,
+        n_self_crossing = n_has_area
+            ? _ps_face_has_self_crossing(verts, f, v_norm(n_output), eps)
+            : false,
+        n_raw = !n_has_area
+            ? n_canonical
+            : (n_self_crossing && v_dot(n_output, n_canonical) < 0)
+                ? -n_output
+                : n_output
     )
-    v_norm(n_aligned);
+    v_norm(n_raw);
 
 // Function: _ps_any_perp()
 // Usage:

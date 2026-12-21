@@ -117,6 +117,47 @@ module test_ps_placement_base__small_collinear_face_preserves_normal() {
     assert(norm(actual - expected) < 1e-9, "placement keeps its historical normal tolerance");
 }
 
+function _test_l_prism_faces(bottom) =
+    let(
+        top = [for (i = [len(bottom) - 1:-1:0]) bottom[i] + 6],
+        side_faces = [
+            for (i = [0:1:len(bottom)-1])
+                let(a = bottom[i], b = bottom[(i + 1) % len(bottom)])
+                [a, a + 6, b + 6, b]
+        ]
+    )
+    concat([bottom, top], side_faces);
+
+function _test_l_prism(bottom) =
+    _ps_poly_object(
+        [[0,0,0],[3,0,0],[3,1,0],[1,1,0],[1,3,0],[0,3,0],
+         [0,0,1],[3,0,1],[3,1,1],[1,1,1],[1,3,1],[0,3,1]],
+        _test_l_prism_faces(bottom),
+        1
+    );
+
+module test_ps_face_sites__cyclic_concave_face_preserves_frame_normal() {
+    f = [0,1,2,3,4,5];
+    f_rot = [2,3,4,5,0,1];
+    p = _test_l_prism(f);
+    p_rot = _test_l_prism(f_rot);
+    site = ps_face_sites(p)[0];
+    site_rot = ps_face_sites(p_rot)[0];
+
+    assert_vec3_near(
+        ps_face_site_ez(site),
+        [0,0,-1],
+        1e-12,
+        "public face site keeps the concave face normal"
+    );
+    assert_vec3_near(
+        ps_face_site_ez(site_rot),
+        ps_face_site_ez(site),
+        1e-12,
+        "public face site preserves normal under cyclic reindex"
+    );
+}
+
 module test_ps_placement_base__is_named_record() {
     p = hexahedron();
     base = _ps_placement_base(p, inter_radius = 3);
@@ -1231,6 +1272,7 @@ module run_TestPlacement() {
     test_place_on_faces__auto_classify_matches_precomputed();
     test_ps_placement_frame__accessors_and_matrix_match_raw_frame();
     test_ps_placement_base__small_collinear_face_preserves_normal();
+    test_ps_face_sites__cyclic_concave_face_preserves_frame_normal();
     test_ps_placement_base__is_named_record();
     test_ps_placement_frame_describe_str__summary_and_formatter();
     test_ps_target_local_poly_context__accessors_and_default_center();

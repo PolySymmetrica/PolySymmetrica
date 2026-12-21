@@ -161,6 +161,23 @@ module test_ps_face_arrangement__7_3_15_star_has_stable_structure() {
     );
 }
 
+module test_ps_face_frame_normal__anti_and_retro_caps_are_cyclic_invariant() {
+    anti = poly_truncate(tetrahedron(), t = -1);
+    retro = poly_antiprism(7, 4);
+
+    for (poly = [anti, retro])
+        for (f = poly_faces(poly))
+            let(
+                rotated = [for (i = [0:1:len(f)-1]) f[(2 + i) % len(f)]],
+                n = ps_face_frame_normal(poly_verts(poly), f),
+                n_rotated = ps_face_frame_normal(poly_verts(poly), rotated),
+                n_reversed = ps_face_frame_normal(poly_verts(poly), _ps_reverse(f))
+            ) {
+                assert(v_dot(n, n_rotated) > 1 - 1e-9, "shape face normal should survive cyclic reindexing");
+                assert(v_dot(n, n_reversed) < -1 + 1e-9, "shape face normal should flip on cycle reversal");
+            }
+}
+
 module test_ps_face_boundary_model__7_3_15_star_has_true_nonzero_boundary() {
     site = _test_face_site(_test_punch_poly(), STAR_FACE_IDX);
     face_pts3d_local = ps_face_site_pts3d_local(site);
@@ -1754,6 +1771,7 @@ module test_place_on_face_boundary_spans__kind_filter_exposes_generated_seams() 
 
 module run_TestSelfCrossing() {
     test_ps_face_arrangement__7_3_15_star_has_stable_structure();
+    test_ps_face_frame_normal__anti_and_retro_caps_are_cyclic_invariant();
     test_ps_face_boundary_model__7_3_15_star_has_true_nonzero_boundary();
     test_ps_face_boundary_span_sites__classifies_full_and_partial_source_spans();
     test_ps_face_filled_boundary_source_edges__7_3_15_star_groups_surviving_spans();
