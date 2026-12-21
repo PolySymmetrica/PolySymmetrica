@@ -284,13 +284,19 @@ module test_material_exposure_fixtures__topology_does_not_choose_policy() {
 
 module test_material_exposure_fixtures__nested_reversed_shell_is_component_local() {
     outer = hexahedron();
-    nested = _test_material_shell_pair(outer, outer, [0, 0, 0], true);
+    inner = _ps_poly_object(
+        [for (v = outer.verts) v * 0.4],
+        [for (f = outer.faces) _ps_reverse(f)],
+        outer.e_over_ir
+    );
+    nested = _test_material_shell_pair(outer, inner);
     components = _ps_face_components(nested.faces);
     outer_faces = _test_material_component_faces(nested.faces, components[0]);
     inner_faces = _test_material_component_faces(nested.faces, components[1]);
 
     assert(len(components) == 2, "nested shells have two edge components");
     assert(_test_material_components_are_closed(nested.faces, components), "nested shells are individually coherent");
+    assert(max([for (v = inner.verts) norm(v)]) < min([for (v = outer.verts) norm(v)]), "nested inner shell is smaller than the outer shell");
     assert(
         _ps_faces_signed_volume6_rhr(nested.verts, outer_faces)
             * _ps_faces_signed_volume6_rhr(nested.verts, inner_faces) < 0,
