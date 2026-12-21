@@ -505,6 +505,25 @@ module test_face_frame_normal__fallback_anchor_survives_reversal_when_lowest_is_
     assert(v_dot(n, n_rev) < -1 + 1e-9, "fallback anchor should preserve reversal semantics");
 }
 
+module test_face_frame_normal__cancellation_residual_uses_corner_plane() {
+    verts = [[0,0,0],[2,2,0.6],[0,2,0.4],[2,0,0.2]];
+    f = [0,1,2,3];
+    n = ps_face_frame_normal(verts, f);
+
+    assert(_ps_face_planarity_err(verts, f, 1e-12) < 1e-9, "cancelled Newell residual should not tilt the face plane");
+    assert(v_len(n) > 0.99, "cancelled Newell residual should retain a unit corner normal");
+}
+
+module test_face_frame_normal__crossing_side_is_scale_invariant() {
+    verts = [[0,0,0],[3,2,0],[0,2,0],[2,0,0]];
+    f = [0,1,2,3];
+    scale = 1e-7;
+    n = ps_face_frame_normal(verts, f);
+    n_scaled = ps_face_frame_normal([for (p = verts) p * scale], f);
+
+    assert_vec3_near(n_scaled, n, 1e-12, "self-crossing side should survive uniform scaling");
+}
+
 // --- _ps_edges_from_faces / ps_face_has_edge / ps_edge_faces_table ---
 module test_edges_from_faces__tetra_counts() {
     faces = [[0,1,2],[0,1,3],[0,2,3],[1,2,3]];
@@ -1013,6 +1032,8 @@ module run_TestFuncs() {
     test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy();
     test_face_frame_normal__tiny_concave_face_keeps_newell_side();
     test_face_frame_normal__fallback_anchor_survives_reversal_when_lowest_is_collinear();
+    test_face_frame_normal__cancellation_residual_uses_corner_plane();
+    test_face_frame_normal__crossing_side_is_scale_invariant();
 
     test_edges_from_faces__tetra_counts();
     test_edges_from_faces__quad_edges();

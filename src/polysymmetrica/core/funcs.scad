@@ -1613,18 +1613,35 @@ function _ps_face_canonical_normal(verts, f) =
 function _ps_face_drop_axis(p, axis) =
     (axis == 0) ? [p[1], p[2]] : (axis == 1) ? [p[2], p[0]] : [p[0], p[1]];
 
+function _ps_face_edge_scale2(verts, f) =
+    (len(f) < 2)
+        ? 0
+        : max([
+            for (i = [0:1:len(f)-1])
+                let(d = verts[f[(i + 1) % len(f)]] - verts[f[i]])
+                v_dot(d, d)
+        ]);
+
 function _ps_face_orient2(a, b, c) =
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 
+function _ps_face_orient2_sign(a, b, c, eps) =
+    let(
+        orient = _ps_face_orient2(a, b, c),
+        scale = norm(b - a) * norm(c - a),
+        tol = eps * scale
+    )
+    abs(orient) <= tol ? 0 : (orient > 0 ? 1 : -1);
+
 function _ps_face_proper_crossing2(a, b, c, d, eps) =
     let(
-        o1 = _ps_face_orient2(a, b, c),
-        o2 = _ps_face_orient2(a, b, d),
-        o3 = _ps_face_orient2(c, d, a),
-        o4 = _ps_face_orient2(c, d, b)
+        o1 = _ps_face_orient2_sign(a, b, c, eps),
+        o2 = _ps_face_orient2_sign(a, b, d, eps),
+        o3 = _ps_face_orient2_sign(c, d, a, eps),
+        o4 = _ps_face_orient2_sign(c, d, b, eps)
     )
-    ((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps))
-    && ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps));
+    o1 != 0 && o2 != 0 && o3 != 0 && o4 != 0
+    && o1 != o2 && o3 != o4;
 
 function _ps_face_has_self_crossing(verts, f, normal, eps) =
     (len(f) < 4)
@@ -1702,7 +1719,8 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
         // of PolySymmetrica follows OpenSCAD's left-hand face winding.
         n_newell = [-nx, -ny, -nz],
         n_canonical = _ps_face_canonical_normal(verts, f),
-        n_has_area = norm(n_newell) > 0,
+        face_scale2 = _ps_face_edge_scale2(verts, f),
+        n_has_area = norm(n_newell) > eps * face_scale2,
         n_self_crossing = n_has_area
             ? _ps_face_has_self_crossing(verts, f, v_norm(n_newell), eps)
             : false,
