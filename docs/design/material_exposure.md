@@ -76,12 +76,14 @@ information for cavity-aware use.
 
 ## Proposed implementation boundary
 
-The enrichment layer should provide per-edge-connected-component incidence,
-winding coherence, and geometric intersection facts. A material classifier can
-then select a policy and evaluate cells against the same component facts.
+The enrichment layer now provides per-edge-connected-component incidence,
+closure, source/prepared winding coherence, per-face planarity, and signed
+volume facts. A material classifier can use these facts rather than rebuilding
+component membership from raw face lists.
 
-The first implementation step should support signed-shell occupancy for several
-coherent closed components without changing the default behavior of intentional
+The next implementation step should add the corresponding geometric
+intersection facts and support signed-shell occupancy for several coherent
+closed components without changing the default behavior of intentional
 compounds. Union occupancy and explicit raw-compound handling should remain
 separate policy choices. Touching, coincident, or unresolved ray hits must be
 reported as indeterminate rather than resolved by an arbitrary fallback.

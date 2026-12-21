@@ -275,11 +275,16 @@ module test_material_exposure_fixtures__topology_does_not_choose_policy() {
     compound = poly_prism(6, 2);
     disjoint_components = _ps_face_components(disjoint.faces);
     compound_components = _ps_face_components(compound.faces);
+    disjoint_facts = _ps_enriched_poly_edge_component_facts(_ps_enriched_poly(disjoint));
+    compound_facts = _ps_enriched_poly_edge_component_facts(_ps_enriched_poly(compound));
 
     assert(len(disjoint_components) == 2, "disjoint cubes have two edge components");
     assert(len(compound_components) == 2, "{6/2} prism has two edge components");
     assert(_test_material_components_are_closed(disjoint.faces, disjoint_components), "disjoint cubes are coherent shell components");
     assert(_test_material_components_are_closed(compound.faces, compound_components), "{6/2} components are coherent shell components");
+    assert(len(disjoint_facts) == 2 && len(compound_facts) == 2, "enrichment preserves both shell component fact sets");
+    assert(min([for (fact = disjoint_facts) fact.closed && fact.source_winding_consistent ? 1 : 0]) == 1, "disjoint shell facts are closed and coherent");
+    assert(min([for (fact = compound_facts) fact.closed && fact.source_winding_consistent ? 1 : 0]) == 1, "compound shell facts are closed and coherent");
 }
 
 module test_material_exposure_fixtures__nested_reversed_shell_is_component_local() {
@@ -293,9 +298,11 @@ module test_material_exposure_fixtures__nested_reversed_shell_is_component_local
     components = _ps_face_components(nested.faces);
     outer_faces = _test_material_component_faces(nested.faces, components[0]);
     inner_faces = _test_material_component_faces(nested.faces, components[1]);
+    facts = _ps_enriched_poly_edge_component_facts(_ps_enriched_poly(nested));
 
     assert(len(components) == 2, "nested shells have two edge components");
     assert(_test_material_components_are_closed(nested.faces, components), "nested shells are individually coherent");
+    assert(min([for (fact = facts) fact.closed && fact.source_winding_consistent ? 1 : 0]) == 1, "nested shell facts retain component coherence");
     assert(max([for (v = inner.verts) norm(v)]) < min([for (v = outer.verts) norm(v)]), "nested inner shell is smaller than the outer shell");
     assert(
         _ps_faces_signed_volume6_rhr(nested.verts, outer_faces)
