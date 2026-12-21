@@ -1623,13 +1623,12 @@ function _ps_face_canonical_normal(verts, f, eps) =
 function _ps_face_drop_axis(p, axis) =
     (axis == 0) ? [p[1], p[2]] : (axis == 1) ? [p[2], p[0]] : [p[0], p[1]];
 
-function _ps_face_edge_scale2(verts, f) =
-    (len(f) < 2)
+function _ps_face_turn_area_scale(verts, f) =
+    (len(f) < 3)
         ? 0
         : max([
             for (i = [0:1:len(f)-1])
-                let(d = verts[f[(i + 1) % len(f)]] - verts[f[i]])
-                v_dot(d, d)
+                norm(_ps_face_turn_normal(verts, f, i))
         ]);
 
 function _ps_face_orient2(a, b, c) =
@@ -1729,8 +1728,13 @@ function ps_face_frame_normal(verts, f, eps=1e-12) =
         // of PolySymmetrica follows OpenSCAD's left-hand face winding.
         n_newell = [-nx, -ny, -nz],
         n_canonical = _ps_face_canonical_normal(verts, f, eps),
-        face_scale2 = _ps_face_edge_scale2(verts, f),
-        n_has_area = norm(n_newell) > eps * face_scale2,
+        // Compare Newell's area vector with a local turn-area scale rather
+        // than the square of the longest edge.  The latter rejects genuinely
+        // skinny faces whose area is small only relative to their aspect
+        // ratio, while a local turn remains the correct scale for both those
+        // faces and cancellation residuals.
+        face_turn_area_scale = _ps_face_turn_area_scale(verts, f),
+        n_has_area = norm(n_newell) > eps * face_turn_area_scale,
         n_self_crossing = n_has_area
             ? _ps_face_has_self_crossing(verts, f, v_norm(n_newell), eps)
             : false,

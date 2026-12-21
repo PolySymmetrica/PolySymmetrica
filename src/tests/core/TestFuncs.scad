@@ -453,6 +453,14 @@ module test_face_frame_normal__small_non_degenerate_face_keeps_normal() {
     assert_vec3_near(n, [0,0,-1], 1e-12, "small non-degenerate face should retain its LHR normal");
 }
 
+module test_face_frame_normal__skinny_non_degenerate_face_keeps_normal() {
+    verts = [[0,0,0],[10000,0,0],[20000,1e-6,0]];
+    n = ps_face_frame_normal(verts, [0,1,2], 1e-9);
+
+    assert(v_len(n) > 0.99, "skinny non-degenerate face normal should remain unit length");
+    assert_vec3_near(n, [0,0,-1], 1e-12, "skinny non-degenerate face should retain its LHR normal");
+}
+
 module test_face_frame_normal__cyclic_concave_face_keeps_signed_normal() {
     verts = [[0,0,0],[3,0,0],[3,1,0],[1,1,0],[1,3,0],[0,3,0]];
     f = [0,1,2,3,4,5];
@@ -1035,6 +1043,7 @@ module run_TestFuncs() {
     test_face_frame_normal__nonplanar_is_unit_and_oriented();
     test_face_frame_normal__first_three_collinear_follows_lhr_winding();
     test_face_frame_normal__small_non_degenerate_face_keeps_normal();
+    test_face_frame_normal__skinny_non_degenerate_face_keeps_normal();
     test_face_frame_normal__cyclic_concave_face_keeps_signed_normal();
     test_face_frame_normal__cancelled_self_crossing_has_cyclic_side_policy();
     test_face_frame_normal__tiny_concave_face_keeps_newell_side();
