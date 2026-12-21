@@ -1945,8 +1945,11 @@ function _ps_seg_material_ray_faces(verts, faces, eps, material_policy="single_s
                 && min([
                     for (fact = component_facts)
                         fact.closed
-                            && fact.source_winding_consistent
-                            && fact.all_faces_planar
+                            && (
+                                material_policy == "signed_shell"
+                                    ? fact.source_winding_consistent
+                                    : fact.winding_consistent
+                            )
                             ? 1
                             : 0
                 ]) == 1,
@@ -2050,9 +2053,20 @@ function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_
         cuts = ps_face_geom_cut_entries(pts, fi, faces, verts, eps, filter_parent, enriched),
         target_sign = _ps_seg_fill_target_sign_for_face_pts(pts, eps),
         cells = len(cuts) == 0 ? [] : _ps_face_cut_split_cells_from_cuts(pts, [for (entry = cuts) entry[0]], eps),
+        // Signed-shell winding is the one policy whose source orientation is
+        // semantic. Prepared cycles remain the placement/frame view used by
+        // the cut geometry and by the default single-shell policy.
         ray_faces = len(cells) == 0
             ? undef
-            : _ps_seg_material_ray_faces(verts, faces, eps, material_policy, component_facts)
+            : _ps_seg_material_ray_faces(
+                verts,
+                material_policy == "signed_shell" && !is_undef(enriched)
+                    ? _ps_enriched_poly_faces(enriched)
+                    : faces,
+                eps,
+                material_policy,
+                component_facts
+            )
     )
     object(cut_entries=cuts, target_sign=target_sign, has_material_rule=!is_undef(ray_faces),
         cells=len(cells) == 0 ? [] : _ps_seg_cut_cell_material(cells, target_sign, ray_faces, fi, eps));
@@ -2718,7 +2732,7 @@ function _ps_face_seam_segment_sites_from_context(
             ? undef
             : _ps_enriched_poly_faces_material(enriched),
         material_faces_idx = is_undef(material_faces0) ? poly_faces_idx : material_faces0,
-        material_partition = include_foreign
+        material_partition = include_foreign || (include_crossings && material_policy == "signed_shell")
             ? _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched, material_policy)
             : undef,
         boundary_sites = include_boundary

@@ -352,6 +352,110 @@ module test_material_exposure_policy__signed_shell_is_explicit() {
     );
 }
 
+module test_material_exposure_policy__signed_shell_uses_source_cycles_in_placement() {
+    outer = hexahedron();
+    inner = _ps_poly_object(
+        [for (v = outer.verts) v * 0.4],
+        [for (f = outer.faces) _ps_reverse(f)],
+        outer.e_over_ir
+    );
+    nested = _test_material_shell_pair(outer, inner);
+
+    place_on_faces(nested, indices = 6) {
+        enriched = ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context);
+        partition = _ps_face_cut_material_partition(
+            $ps_face_local_context,
+            1e-8,
+            true,
+            enriched,
+            "signed_shell"
+        );
+
+        assert(partition.has_material_rule, "nested placement accepts signed-shell material rule");
+        assert(
+            len([for (record = partition.cells) if (record.exposure_sign == -1) 1]) > 0,
+            "nested placement exposes the cavity wall on the material side"
+        );
+        assert(
+            len([for (record = partition.cells) if (is_undef(record.exposure_sign)) 1]) == 0,
+            "nested placement classifies every cavity cell"
+        );
+    }
+}
+
+module test_material_exposure_policy__default_uses_repaired_cycles() {
+    source = hexahedron();
+    faces = poly_faces(source);
+    miswound = _ps_poly_object(
+        poly_verts(source),
+        concat([_ps_reverse(faces[0])], [for (i = [1:1:len(faces)-1]) faces[i]]),
+        poly_e_over_ir(source)
+    );
+    enriched = _ps_enriched_poly(miswound);
+    facts = _ps_enriched_poly_edge_component_facts(enriched);
+    repaired = _ps_enriched_poly_faces_oriented(enriched);
+    ray_faces = _ps_seg_material_ray_faces(
+        miswound.verts,
+        repaired,
+        1e-8,
+        "single_shell",
+        facts
+    );
+
+    assert(len(ray_faces) == len(repaired), "default material policy accepts repaired winding");
+}
+
+module test_material_exposure_policy__crossing_only_still_partitions_signed_shell() {
+    outer = hexahedron();
+    overlap = _ps_poly_object(
+        concat(outer.verts, [for (v = outer.verts) v + [0.25, 0.33, 0.4]]),
+        concat(outer.faces, [for (f = outer.faces) [for (i = f) i + len(outer.verts)]]),
+        outer.e_over_ir
+    );
+
+    place_on_faces(overlap, indices = 0) {
+        enriched = ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context);
+        partition = _ps_face_cut_material_partition(
+            $ps_face_local_context,
+            1e-8,
+            true,
+            enriched,
+            "signed_shell"
+        );
+        signed_sites = ps_face_seam_segment_sites(
+            $ps_face_local_context,
+            1e-8,
+            "generated_cut",
+            false,
+            false,
+            true,
+            true,
+            true,
+            "signed_shell"
+        );
+        raw_sites = ps_face_seam_segment_sites(
+            $ps_face_local_context,
+            1e-8,
+            "generated_cut",
+            false,
+            false,
+            true,
+            true,
+            true,
+            "raw_compound"
+        );
+        signed_supports = [for (site = signed_sites) if (ps_seam_site_is_support_candidate(site)) site];
+        raw_supports = [for (site = raw_sites) if (ps_seam_site_is_support_candidate(site)) site];
+
+        assert(partition.has_material_rule, "crossing-only signed-shell request builds material partition");
+        assert(len(signed_sites) > 0, "crossing-only signed-shell request retains crossing sites");
+        assert(
+            len(signed_supports) < len(raw_supports),
+            "crossing-only signed-shell request filters buried support spans"
+        );
+    }
+}
+
 module test_cantitruncate__translation_preserves_geometry() {
     source = hexahedron();
     shift = [10, 7, -5];
@@ -646,6 +750,9 @@ module run_TestEnrichedPoly() {
     test_material_exposure_fixtures__nested_reversed_shell_is_component_local();
     test_material_exposure_fixtures__overlap_is_not_a_topology_fact();
     test_material_exposure_policy__signed_shell_is_explicit();
+    test_material_exposure_policy__signed_shell_uses_source_cycles_in_placement();
+    test_material_exposure_policy__default_uses_repaired_cycles();
+    test_material_exposure_policy__crossing_only_still_partitions_signed_shell();
     test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
     test_enriched_poly_material_winding__atut_preserves_face_sides();
