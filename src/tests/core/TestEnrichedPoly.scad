@@ -320,6 +320,38 @@ module test_material_exposure_fixtures__overlap_is_not_a_topology_fact() {
     assert(_test_material_components_are_closed(overlap.faces, components), "overlapping cubes retain coherent shell components");
 }
 
+module test_material_exposure_policy__signed_shell_is_explicit() {
+    outer = hexahedron();
+    inner = _ps_poly_object(
+        [for (v = outer.verts) v * 0.4],
+        [for (f = outer.faces) _ps_reverse(f)],
+        outer.e_over_ir
+    );
+    nested = _test_material_shell_pair(outer, inner);
+    enriched = _ps_enriched_poly(nested);
+    facts = _ps_enriched_poly_edge_component_facts(enriched);
+    signed_faces = _ps_seg_material_ray_faces(
+        nested.verts,
+        nested.faces,
+        1e-8,
+        "signed_shell",
+        facts
+    );
+
+    assert(
+        len(signed_faces) == len(nested.faces),
+        "signed-shell policy accepts multiple coherent shell components"
+    );
+    assert(
+        is_undef(_ps_seg_material_ray_faces(nested.verts, nested.faces, 1e-8, "single_shell", facts)),
+        "single-shell policy rejects multiple components"
+    );
+    assert(
+        is_undef(_ps_seg_material_ray_faces(nested.verts, nested.faces, 1e-8, "raw_compound", facts)),
+        "raw-compound policy disables material winding"
+    );
+}
+
 module test_cantitruncate__translation_preserves_geometry() {
     source = hexahedron();
     shift = [10, 7, -5];
@@ -613,6 +645,7 @@ module run_TestEnrichedPoly() {
     test_material_exposure_fixtures__topology_does_not_choose_policy();
     test_material_exposure_fixtures__nested_reversed_shell_is_component_local();
     test_material_exposure_fixtures__overlap_is_not_a_topology_fact();
+    test_material_exposure_policy__signed_shell_is_explicit();
     test_cantitruncate__translation_preserves_geometry();
     test_enriched_poly_repaired_closed_input__orientation_is_seed_independent();
     test_enriched_poly_material_winding__atut_preserves_face_sides();

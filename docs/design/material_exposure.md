@@ -88,6 +88,21 @@ compounds. Union occupancy and explicit raw-compound handling should remain
 separate policy choices. Touching, coincident, or unresolved ray hits must be
 reported as indeterminate rather than resolved by an arbitrary fallback.
 
+The seam-clearance and seam-segment APIs now accept an explicit
+`material_policy` at their final optional argument:
+
+- `"single_shell"` is the default and retains the existing one-component
+  material rule;
+- `"signed_shell"` permits several closed, coherent, planar edge components
+  and evaluates their aggregate oriented winding;
+- `"raw_compound"` disables material winding so the caller retains the
+  directional/raw-compound fallback.
+
+The signed-shell policy is intentionally narrow. It does not perform a mesh
+union, classify a touching or coincident surface as material, or change proxy
+replay topology. Those decisions require the inter-component geometric facts
+and ambiguity statuses described above.
+
 This document does not define a printable boolean-union operation. It defines
 the semantic boundary needed by placement, seam-support, proxy, and visibility
 consumers before such an operation could be considered.

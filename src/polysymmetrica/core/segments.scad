@@ -1930,8 +1930,33 @@ function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_ver
 function _ps_scl_cut_edge_count(cell) =
     len([for (kind = cell[3]) if (kind == "cut") 1]);
 
-function _ps_seg_material_ray_faces(verts, faces, eps) =
-    len(_ps_face_components(faces)) != 1 || !_ps_faces_winding_consistent(faces) ? undef :
+function _ps_seg_material_ray_faces(verts, faces, eps, material_policy="single_shell", component_facts=undef) =
+    let(
+        _policy_ok = assert(
+            material_policy == "single_shell"
+                || material_policy == "signed_shell"
+                || material_policy == "raw_compound",
+            "material policy must be single_shell, signed_shell, or raw_compound"
+        ),
+        components = _ps_face_components(faces),
+        facts_ok = is_undef(component_facts)
+            ? _ps_faces_winding_consistent(faces)
+            : len(component_facts) > 0
+                && min([
+                    for (fact = component_facts)
+                        fact.closed
+                            && fact.source_winding_consistent
+                            && fact.all_faces_planar
+                            ? 1
+                            : 0
+                ]) == 1,
+        policy_ok = material_policy == "signed_shell"
+            ? facts_ok
+            : material_policy == "single_shell"
+                ? len(components) == 1 && facts_ok
+                : false
+    )
+    !policy_ok ? undef :
     let(
         ray_faces = [
             for (f = faces)
@@ -2011,7 +2036,7 @@ function _ps_seg_cut_cell_material(cells, target_sign, ray_faces, face_idx, eps)
                 object(cell_idx=ci, cell=cell, windings=w, exposure_sign=_ps_seg_cut_cell_exposure(w))
     ];
 
-function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_override=undef) =
+function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_override=undef, material_policy="single_shell") =
     let(
         pts = ps_face_local_context_pts2d(face_ctx),
         fi = ps_face_local_context_idx(face_ctx),
@@ -2019,10 +2044,15 @@ function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_
         verts = ps_face_local_context_poly_verts_local(face_ctx),
         enriched0 = ps_face_local_context_target_local_poly_context(face_ctx).enriched_poly,
         enriched = is_undef(enriched_override) ? enriched0 : enriched_override,
+        component_facts = is_undef(enriched)
+            ? undef
+            : _ps_enriched_poly_edge_component_facts(enriched),
         cuts = ps_face_geom_cut_entries(pts, fi, faces, verts, eps, filter_parent, enriched),
         target_sign = _ps_seg_fill_target_sign_for_face_pts(pts, eps),
         cells = len(cuts) == 0 ? [] : _ps_face_cut_split_cells_from_cuts(pts, [for (entry = cuts) entry[0]], eps),
-        ray_faces = len(cells) == 0 ? undef : _ps_seg_material_ray_faces(verts, faces, eps)
+        ray_faces = len(cells) == 0
+            ? undef
+            : _ps_seg_material_ray_faces(verts, faces, eps, material_policy, component_facts)
     )
     object(cut_entries=cuts, target_sign=target_sign, has_material_rule=!is_undef(ray_faces),
         cells=len(cells) == 0 ? [] : _ps_seg_cut_cell_material(cells, target_sign, ray_faces, fi, eps));
@@ -2159,14 +2189,15 @@ function _ps_face_cut_site_material_spans(partition, segment2d, split_material_s
 function ps_face_seam_clearance_loops(
     face_ctx,
     eps=1e-8,
-    filter_parent=true
+    filter_parent=true,
+    material_policy="single_shell"
 ) =
     let(
         _ctx = assert(!is_undef(face_ctx), "ps_face_seam_clearance_loops: face_ctx must be defined"),
         face_idx = ps_face_local_context_idx(face_ctx),
         poly_faces_idx = ps_face_local_context_poly_faces_idx(face_ctx),
         poly_verts_local = ps_face_local_context_poly_verts_local(face_ctx),
-        partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent),
+        partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent, undef, material_policy),
         selected = [
             for (record = partition.cells)
                 let(
@@ -2290,7 +2321,8 @@ function ps_face_seam_clearance_shells(
     clearance=0,
     eps=1e-8,
     filter_parent=true,
-    max_slope_offset=undef
+    max_slope_offset=undef,
+    material_policy="single_shell"
 ) =
     let(
         _ctx = assert(!is_undef(face_ctx), "ps_face_seam_clearance_shells: face_ctx must be defined"),
@@ -2298,7 +2330,7 @@ function ps_face_seam_clearance_shells(
         _z1 = assert(!is_undef(z1), "ps_face_seam_clearance_shells: z1 must be defined"),
         _clearance = assert(clearance >= 0, "ps_face_seam_clearance_shells: clearance must be >= 0"),
         _slope_limit = assert(is_undef(max_slope_offset) || max_slope_offset >= 0, "ps_face_seam_clearance_shells: max_slope_offset must be >= 0"),
-        loops = ps_face_seam_clearance_loops(face_ctx, eps, filter_parent)
+        loops = ps_face_seam_clearance_loops(face_ctx, eps, filter_parent, material_policy)
     )
     [
         for (li = [0:1:len(loops)-1])
@@ -2320,9 +2352,9 @@ function ps_face_seam_clearance_shells(
 // Arguments:
 //   eps = foreign cut controls
 //   filter_parent = foreign cut controls
-module place_on_face_seam_clearance_loops(eps=1e-8, filter_parent=true) {
+module place_on_face_seam_clearance_loops(eps=1e-8, filter_parent=true, material_policy="single_shell") {
     assert(!is_undef($ps_face_local_context), "place_on_face_seam_clearance_loops: requires place_on_faces context ($ps_face_local_context)");
-    loops = ps_face_seam_clearance_loops($ps_face_local_context, eps, filter_parent);
+    loops = ps_face_seam_clearance_loops($ps_face_local_context, eps, filter_parent, material_policy);
 
     for (li = [0:1:len(loops)-1]) {
         loop = loops[li];
@@ -2353,9 +2385,9 @@ module place_on_face_seam_clearance_loops(eps=1e-8, filter_parent=true) {
 //   eps = see `ps_face_seam_clearance_shells`
 //   filter_parent = see `ps_face_seam_clearance_shells`
 //   max_slope_offset = see `ps_face_seam_clearance_shells`
-module place_on_face_seam_clearance_shells(z0, z1, clearance=0, eps=1e-8, filter_parent=true, max_slope_offset=undef) {
+module place_on_face_seam_clearance_shells(z0, z1, clearance=0, eps=1e-8, filter_parent=true, max_slope_offset=undef, material_policy="single_shell") {
     assert(!is_undef($ps_face_local_context), "place_on_face_seam_clearance_shells: requires place_on_faces context ($ps_face_local_context)");
-    shells = ps_face_seam_clearance_shells($ps_face_local_context, z0, z1, clearance, eps, filter_parent, max_slope_offset);
+    shells = ps_face_seam_clearance_shells($ps_face_local_context, z0, z1, clearance, eps, filter_parent, max_slope_offset, material_policy);
 
     for (si = [0:1:len(shells)-1]) {
         shell = shells[si];
@@ -2655,7 +2687,8 @@ function _ps_face_seam_segment_sites_from_context(
     include_foreign=true,
     filter_parent=true,
     include_crossings=true,
-    split_material_spans=false
+    split_material_spans=false,
+    material_policy="single_shell"
 ) =
     let(
         face_pts3d_local = ps_face_local_context_pts3d_local(face_ctx),
@@ -2686,7 +2719,7 @@ function _ps_face_seam_segment_sites_from_context(
             : _ps_enriched_poly_faces_material(enriched),
         material_faces_idx = is_undef(material_faces0) ? poly_faces_idx : material_faces0,
         material_partition = include_foreign
-            ? _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched)
+            ? _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched, material_policy)
             : undef,
         boundary_sites = include_boundary
             ? _ps_face_boundary_span_sites(
@@ -2863,7 +2896,8 @@ function ps_face_seam_segment_sites(
     include_foreign=true,
     filter_parent=true,
     include_crossings=true,
-    split_material_spans=false
+    split_material_spans=false,
+    material_policy="single_shell"
 ) =
     _ps_face_seam_segment_sites_from_context(
         face_ctx,
@@ -2873,7 +2907,8 @@ function ps_face_seam_segment_sites(
         include_foreign,
         filter_parent,
         include_crossings,
-        split_material_spans
+        split_material_spans,
+        material_policy
     );
 
 function _ps_seg_optional_idx_selected(idx, indices) =
@@ -2911,7 +2946,8 @@ module place_on_face_seam_segments(
     filter_parent=true,
     foreign_indices=undef,
     support_only=false,
-    include_crossings=true
+    include_crossings=true,
+    material_policy="single_shell"
 ) {
     assert(!is_undef($ps_face_pts3d_local), "place_on_face_seam_segments: requires place_on_faces context ($ps_face_pts3d_local)");
     assert(!is_undef($ps_face_pts2d), "place_on_face_seam_segments: requires place_on_faces context ($ps_face_pts2d)");
@@ -2928,7 +2964,8 @@ module place_on_face_seam_segments(
         include_foreign,
         filter_parent,
         include_crossings,
-        support_only
+        support_only,
+        material_policy
     );
     sites = [
         for (site = all_sites)
