@@ -297,6 +297,26 @@ function _ps_seg_point_on_poly_boundary(pt, poly, eps=1e-9) =
 
 // Clip one segment into its positive-length intervals strictly inside a face
 // cycle. Boundary-only overlap and tangency produce no interval.
+function _ps_seg_clip_intersection_t(a, b, c, d, eps=1e-8) =
+    let(
+        r = b - a,
+        s = d - c,
+        r_len = norm(r),
+        s_len = norm(s),
+        den = _ps_seg_cross2(r, s),
+        parallel_eps = eps * max(r_len, s_len, eps),
+        ta_eps = eps / max(r_len, eps),
+        tb_eps = eps / max(s_len, eps),
+        qmp = c - a,
+        ta = abs(den) <= parallel_eps ? undef : _ps_seg_cross2(qmp, s) / den,
+        tb = abs(den) <= parallel_eps ? undef : _ps_seg_cross2(qmp, r) / den
+    )
+    !is_undef(ta) && !is_undef(tb)
+            && ta > ta_eps && ta < 1 - ta_eps
+            && tb > tb_eps && tb < 1 - tb_eps
+        ? ta
+        : undef;
+
 function _ps_seg_clip_to_poly_interior(segment, poly, eps=1e-8) =
     let(
         a = segment[0],
@@ -308,17 +328,11 @@ function _ps_seg_clip_to_poly_interior(segment, poly, eps=1e-8) =
                 let(
                     c = poly[i],
                     d = poly[(i + 1) % len(poly)],
-                    hit = _ps_seg_proper_intersection(
-                        [a[0], a[1], 0],
-                        [b[0], b[1], 0],
-                        [c[0], c[1], 0],
-                        [d[0], d[1], 0],
-                        eps
-                    ),
+                    hit_t = _ps_seg_clip_intersection_t(a, b, c, d, eps),
                     tc = _ps_seg_point_param_on_segment(c, a, b, eps),
                     td = _ps_seg_point_param_on_segment(d, a, b, eps)
                 ) each concat(
-                    is_undef(hit) ? [] : [hit[0]],
+                    is_undef(hit_t) ? [] : [hit_t],
                     !is_undef(tc) && tc > param_eps && tc < 1 - param_eps ? [tc] : [],
                     !is_undef(td) && td > param_eps && td < 1 - param_eps ? [td] : []
                 )

@@ -456,6 +456,13 @@ module test_face_seam_segments__clip_strictly_to_face_interiors() {
         "crossing segment is clipped to target interior"
     );
     assert(
+        let(long_clip = _ps_seg_clip_to_poly_interior([[-1.000001, 0], [999, 0]], square))
+        len(long_clip) == 1
+            && norm(long_clip[0][0] - [-1, 0]) < 1e-8
+            && norm(long_clip[0][1] - [1, 0]) < 1e-8,
+        "long segment uses spatial clipping tolerance"
+    );
+    assert(
         _ps_seg_clip_to_poly_interior([[-1, -1], [1, -1]], square) == [],
         "segment coincident with face edge is omitted"
     );
