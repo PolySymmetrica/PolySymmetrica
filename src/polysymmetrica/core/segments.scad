@@ -226,6 +226,8 @@ function _ps_seg_point_in_poly_evenodd(pt, poly, eps=1e-9) =
     (ps_sum(hits) % 2) == 1;
 
 // Non-zero winding-number containment for self-intersecting loops.
+// `eps` is a spatial tolerance; each edge's orientation threshold scales by
+// its length so the cross-product comparison stays in squared-length units.
 // Returns true when point is inside under non-zero winding rule.
 function _ps_seg_point_in_poly_nonzero(pt, poly, eps=1e-9) =
     let(
@@ -239,12 +241,13 @@ function _ps_seg_point_in_poly_nonzero(pt, poly, eps=1e-9) =
                     a = poly[i],
                     b = poly[j],
                     ay = a[1], by = b[1],
+                    orient_eps = eps * norm(b - a),
                     up = (ay <= y) && (by > y),
                     down = (ay > y) && (by <= y),
                     is_left = _ps_seg_orient2(a, b, [x, y])
                 )
-                up ? ((is_left > eps) ? 1 : 0) :
-                down ? ((is_left < -eps) ? -1 : 0) :
+                up ? ((is_left > orient_eps) ? 1 : 0) :
+                down ? ((is_left < -orient_eps) ? -1 : 0) :
                 0
         ])
     )
