@@ -207,6 +207,23 @@ module anti_interference_volume() {
     );
 }
 
+// Experimental 2D cell mask retained for comparison with the positive
+// anti-interference volume. The supported arbitrary-geometry path is proxy replay.
+module _probe_visible_cell_mask(face_thk, z_pad=0.2, eps=1e-8, filter_parent=true) {
+    visible = ps_face_visible_segments(
+        $ps_face_pts2d,
+        $ps_face_idx,
+        $ps_poly_faces_idx,
+        $ps_poly_verts_local,
+        eps,
+        filter_parent
+    );
+    linear_extrude(height = face_thk + 2 * z_pad, center = true)
+        union()
+            for (cell = visible)
+                polygon(points = cell[0]);
+}
+
 // Module: printable_keep_body()
 // Usage:
 //   printable_keep_body();
@@ -219,7 +236,7 @@ module anti_interference_volume() {
 module printable_keep_body() {
     intersection() {
         face_material_slab();
-        ps_face_visible_mask(FACE_THK, z_pad = 0.04, filter_parent = FILTER_PARENT_CUTS);
+        _probe_visible_cell_mask(FACE_THK, z_pad = 0.04, filter_parent = FILTER_PARENT_CUTS);
         anti_interference_volume();
     }
 }

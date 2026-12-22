@@ -46,6 +46,47 @@ function _seg_centroid2d(pts) =
 function _seg_mid2d(seg) =
     [ (seg[0][0] + seg[1][0]) / 2, (seg[0][1] + seg[1][1]) / 2 ];
 
+module _demo_cut_strip(seg2d, face_thk, kerf=0.2, extend=0.5, z_pad=0.2, eps=1e-8) {
+    a = seg2d[0];
+    b = seg2d[1];
+    dx = b[0] - a[0];
+    dy = b[1] - a[1];
+    length = norm([dx, dy]);
+    if (length > eps) {
+        ux = dx / length;
+        uy = dy / length;
+        nx = -uy;
+        ny = ux;
+        half_kerf = kerf / 2;
+        a2 = [a[0] - ux * extend, a[1] - uy * extend];
+        b2 = [b[0] + ux * extend, b[1] + uy * extend];
+        pts = [
+            [a2[0] + nx * half_kerf, a2[1] + ny * half_kerf],
+            [b2[0] + nx * half_kerf, b2[1] + ny * half_kerf],
+            [b2[0] - nx * half_kerf, b2[1] - ny * half_kerf],
+            [a2[0] - nx * half_kerf, a2[1] - ny * half_kerf]
+        ];
+        linear_extrude(height = face_thk + 2 * z_pad, center = true)
+            polygon(points = pts);
+    }
+}
+
+// Diagnostic stencil for visualizing where other face planes cross this plate.
+// This is a 2D segment approximation; printable punch-through uses proxy replay.
+module _demo_face_cut_stencil(face_thk, kerf=0.2, extend=0.5, z_pad=0.2, eps=1e-8, filter_parent=true) {
+    cuts = ps_face_geom_cut_segments(
+        $ps_face_pts2d,
+        $ps_face_idx,
+        $ps_poly_faces_idx,
+        $ps_poly_verts_local,
+        eps,
+        filter_parent
+    );
+    union()
+        for (cut = cuts)
+            _demo_cut_strip(cut, face_thk, kerf, extend, z_pad, eps);
+}
+
 module _face_polygon_fill(poly, ir=IR, thk=0.02) {
     place_on_faces(poly, ir) {
         place_on_face_segments() {
@@ -91,7 +132,7 @@ module _face_geom_cut_stencil(poly, ir=IR, thk=0.4) {
                 difference() {
                     linear_extrude(height=thk, center=true)
                         polygon(points = $ps_face_pts2d);
-                    ps_face_cut_stencil(face_thk=thk, kerf=1.6, extend=0.6, z_pad=0.2, eps=1e-8, filter_parent=true);
+                    _demo_face_cut_stencil(face_thk=thk, kerf=1.6, extend=0.6, z_pad=0.2, eps=1e-8, filter_parent=true);
                 }
             place_on_face_geom_cut_segments(eps=1e-8, filter_parent=true) {
                 color("black")
