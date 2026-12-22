@@ -32,6 +32,40 @@ function _test_material_shell_pair(poly0, poly1, offset=[0, 0, 0], reverse1=fals
     )
     _ps_poly_object(concat(verts0, verts1), concat(faces0, faces1), poly_e_over_ir(poly0));
 
+function _test_unit_cube() =
+    let(base = hexahedron())
+    _ps_poly_object(
+        [for (v = base.verts) [v[0] < 0 ? -1 : 1, v[1] < 0 ? -1 : 1, v[2] < 0 ? -1 : 1]],
+        base.faces,
+        base.e_over_ir
+    );
+
+function _test_shared_vertex_count(poly, split_idx, eps=1e-8) =
+    len([
+        for (i = [0:1:split_idx-1])
+            if (len([
+                    for (j = [split_idx:1:len(poly.verts)-1])
+                        if (norm(poly.verts[i] - poly.verts[j]) <= eps) 1
+                ]) > 0)
+                poly.verts[i]
+    ]);
+
+function _test_cube_positive_x_face_idx(poly) =
+    [
+        for (fi = [0:1:len(poly.faces)-1])
+            if (min([for (vi = poly.faces[fi]) poly.verts[vi][0]]) > 0)
+                fi
+    ][0];
+
+function _test_segment_has_interior_sample(segment, polygon, eps=1e-8) =
+    len([
+        for (t = [0.25, 0.5, 0.75])
+            let(pt = segment[0] * (1 - t) + segment[1] * t)
+            if (_ps_seg_point_in_poly_nonzero(pt, polygon, eps)
+                    && !_ps_seg_point_on_poly_boundary(pt, polygon, eps))
+                1
+    ]) > 0;
+
 function _test_material_shell_triple(poly) =
     let(
         verts = poly_verts(poly),
@@ -386,6 +420,129 @@ module test_material_exposure_policy__signed_shell_is_explicit() {
     );
 }
 
+module test_material_exposure_contact_fixtures__preserve_separate_shells() {
+    cube = _test_unit_cube();
+    face_touch = _test_material_shell_pair(cube, cube, [2, 0, 0]);
+    edge_touch = _test_material_shell_pair(cube, cube, [2, 2, 0]);
+    vertex_touch = _test_material_shell_pair(cube, cube, [2, 2, 2]);
+    coincident = _test_material_shell_pair(cube, cube);
+
+    for (fixture = [face_touch, edge_touch, vertex_touch, coincident])
+        assert(len(_ps_face_components(fixture.faces)) == 2, "contact fixtures preserve separate edge components");
+
+    assert(_test_shared_vertex_count(face_touch, len(cube.verts)) == 4, "face contact shares four geometric vertices");
+    assert(_test_shared_vertex_count(edge_touch, len(cube.verts)) == 2, "edge contact shares two geometric vertices");
+    assert(_test_shared_vertex_count(vertex_touch, len(cube.verts)) == 1, "vertex contact shares one geometric vertex");
+    assert(_test_shared_vertex_count(coincident, len(cube.verts)) == 8, "coincident shells share all geometric vertices");
+}
+
+module test_material_exposure_contact_fixtures__ray_hits_are_ambiguous_on_boundaries() {
+    square = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    above = object(pts=square, normal=[0, 0, 1], offset=1);
+    coincident = object(pts=square, normal=[0, 0, 1], offset=0);
+
+    assert(!is_undef(_ps_seg_material_ray_hit([0, 0], above, 1e-8)), "interior ray hit is classifiable");
+    assert(is_undef(_ps_seg_material_ray_hit([0, 1], above, 1e-8)), "edge ray hit is ambiguous");
+    assert(is_undef(_ps_seg_material_ray_hit([1, 1], above, 1e-8)), "vertex ray hit is ambiguous");
+    assert(is_undef(_ps_seg_material_ray_hit([0, 0], coincident, 1e-8)), "coincident ray hit is ambiguous");
+}
+
+module test_face_seam_segments__clip_strictly_to_face_interiors() {
+    square = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    concave = [[0, 0], [3, 0], [3, 3], [2, 3], [2, 1], [1, 1], [1, 3], [0, 3]];
+
+    assert(
+        _ps_seg_clip_to_poly_interior([[-2, 0], [2, 0]], square) == [[[-1, 0], [1, 0]]],
+        "crossing segment is clipped to target interior"
+    );
+    assert(
+        let(long_clip = _ps_seg_clip_to_poly_interior([[-1.000001, 0], [999, 0]], square))
+        len(long_clip) == 1
+            && norm(long_clip[0][0] - [-1, 0]) < 1e-8
+            && norm(long_clip[0][1] - [1, 0]) < 1e-8,
+        "long segment uses spatial clipping tolerance"
+    );
+    small_square = [[-1e-5, -1e-5], [1e-5, -1e-5], [1e-5, 1e-5], [-1e-5, 1e-5]];
+    assert(
+        _ps_seg_clip_to_poly_interior([[-5e-6, 0], [5e-6, 0]], small_square)
+            == [[[-5e-6, 0], [5e-6, 0]]],
+        "small interior segment uses spatial midpoint tolerance"
+    );
+    diagonal_clip = _ps_seg_clip_to_poly_interior([[-2e-5, -2e-5], [2e-5, 2e-5]], small_square);
+    assert(
+        len(diagonal_clip) == 1
+            && norm(diagonal_clip[0][0] - [-1e-5, -1e-5]) < 1e-8
+            && norm(diagonal_clip[0][1] - [1e-5, 1e-5]) < 1e-8,
+        "short segment is clipped at face-vertex intersections"
+    );
+    assert(
+        _ps_seg_clip_to_poly_interior([[-5e-6, -1e-5], [5e-6, -1e-5]], small_square) == [],
+        "short boundary-overlap segment is omitted"
+    );
+    assert(
+        _ps_seg_clip_to_poly_interior([[-1, -1], [1, -1]], square) == [],
+        "segment coincident with face edge is omitted"
+    );
+    assert(
+        _ps_seg_clip_to_poly_interior([[2, -1], [2, 1]], square) == [],
+        "outside segment tangent to face edge is omitted"
+    );
+    assert(
+        _ps_seg_clip_to_poly_interior([[-1, 2], [4, 2]], concave)
+            == [[[0, 2], [1, 2]], [[2, 2], [3, 2]]],
+        "concave target emits each separate interior span"
+    );
+}
+
+module test_material_exposure_contacts__public_consumers_omit_unsupported_geometry() {
+    cube = _test_unit_cube();
+    fixtures = [
+        _test_material_shell_pair(cube, cube, [2, 0, 0]),
+        _test_material_shell_pair(cube, cube, [2, 2, 0]),
+        _test_material_shell_pair(cube, cube, [2, 2, 2]),
+        _test_material_shell_pair(cube, cube)
+    ];
+    target_face = _test_cube_positive_x_face_idx(cube);
+
+    for (fixture_idx = [0:1:len(fixtures)-1])
+        let(fixture = fixtures[fixture_idx])
+        place_on_faces(fixture, indices=target_face) {
+            loops = ps_face_seam_clearance_loops(
+                $ps_face_local_context,
+                material_policy="signed_shell"
+            );
+            sites = ps_face_seam_segment_sites(
+                $ps_face_local_context,
+                include_boundary=false,
+                include_foreign=true,
+                include_crossings=true,
+                material_policy="signed_shell"
+            );
+            supports = [for (site = sites) if (ps_seam_site_is_support_candidate(site)) site];
+            face_pts = ps_face_local_context_pts2d($ps_face_local_context);
+            segments_outside_face = [
+                for (site = sites)
+                    if (!_test_segment_has_interior_sample(
+                            ps_seam_site_segment2d_local(site),
+                            face_pts
+                        ))
+                        site
+            ];
+            in_face_supports = [
+                for (site = supports)
+                    if (_test_segment_has_interior_sample(
+                            ps_seam_site_segment2d_local(site),
+                            face_pts
+                        ))
+                        site
+            ];
+
+            assert(len(loops) == 0, "contact creates no material-aware clearance loop");
+            assert(len(segments_outside_face) == 0, "foreign and crossing seam sites cross target face interior");
+            assert(len(in_face_supports) == 0, "contact creates no support span inside target material");
+        }
+}
+
 module test_material_exposure_policy__signed_shell_uses_source_cycles_in_placement() {
     outer = hexahedron();
     inner = _ps_poly_object(
@@ -467,26 +624,11 @@ module test_material_exposure_policy__crossing_only_still_partitions_signed_shel
             true,
             "signed_shell"
         );
-        raw_sites = ps_face_seam_segment_sites(
-            $ps_face_local_context,
-            1e-8,
-            "generated_cut",
-            false,
-            false,
-            true,
-            true,
-            true,
-            "raw_compound"
-        );
         signed_supports = [for (site = signed_sites) if (ps_seam_site_is_support_candidate(site)) site];
-        raw_supports = [for (site = raw_sites) if (ps_seam_site_is_support_candidate(site)) site];
 
         assert(partition.has_material_rule, "crossing-only signed-shell request builds material partition");
         assert(len(signed_sites) > 0, "crossing-only signed-shell request retains crossing sites");
-        assert(
-            len(signed_supports) < len(raw_supports),
-            "crossing-only signed-shell request filters buried support spans"
-        );
+        assert(len(signed_supports) == 3, "crossing-only signed-shell retains three in-face support spans");
     }
 }
 
@@ -532,7 +674,7 @@ module test_material_exposure_policy__public_seams_preserve_source_shell_signs()
         raw_supports = [for (site = raw_sites) if (ps_seam_site_is_support_candidate(site)) site];
 
         assert(len(signed_supports) == 3, "reversed overlapping shell signed support count");
-        assert(len(raw_supports) == 8, "raw compound support count remains directional");
+        assert(len(raw_supports) == 3, "raw compound support retains the three in-face spans");
     }
 }
 
@@ -1305,6 +1447,10 @@ module run_TestEnrichedPoly() {
     test_material_exposure_fixtures__nested_reversed_shell_is_component_local();
     test_material_exposure_fixtures__overlap_is_not_a_topology_fact();
     test_material_exposure_policy__signed_shell_is_explicit();
+    test_material_exposure_contact_fixtures__preserve_separate_shells();
+    test_material_exposure_contact_fixtures__ray_hits_are_ambiguous_on_boundaries();
+    test_face_seam_segments__clip_strictly_to_face_interiors();
+    test_material_exposure_contacts__public_consumers_omit_unsupported_geometry();
     test_material_exposure_policy__signed_shell_uses_source_cycles_in_placement();
     test_material_exposure_policy__default_uses_repaired_cycles();
     test_material_exposure_policy__crossing_only_still_partitions_signed_shell();

@@ -15,6 +15,7 @@ and move feature-specific design notes to `docs/`.
   - `docs/developer_guide.md`
   - `docs/reference/placement_data_model.md`
   - `docs/design/segments.md`
+  - `docs/design/material_exposure.md`
   - `docs/design/face_regions.md`
   - `docs/design/proxy_interaction.md`
   - `docs/guides/construction.md`
@@ -80,6 +81,15 @@ the repo root. Do not commit `.tmp/` artifacts.
   than raw field bundles.
 - If classification matters, compute it once and reuse the same `cls` through
   placement and override code to avoid family-id drift.
+
+## Model And Rendering Geometry
+
+Poly transforms produce reusable model descriptors. Preserve their geometric
+and topological correctness so later transforms can consume them safely.
+Rendering helpers may simplify derived clearances, proxies, or display geometry
+at their working tolerance, but must not change the source poly. Model and
+rendering tolerances have distinct roles; the API assumes no universal physical
+scale. See `docs/design/material_exposure.md`.
 
 ## Testing
 
