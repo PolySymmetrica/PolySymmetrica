@@ -273,7 +273,7 @@ function _ps_seg_point_seg_dist(pt, a, b, eps=1e-12) =
         ab = [b[0] - a[0], b[1] - a[1]],
         ap = [pt[0] - a[0], pt[1] - a[1]],
         den = ab[0]*ab[0] + ab[1]*ab[1],
-        t = (den <= eps) ? 0 : max(0, min(1, (ap[0]*ab[0] + ap[1]*ab[1]) / den)),
+        t = (den <= eps * eps) ? 0 : max(0, min(1, (ap[0]*ab[0] + ap[1]*ab[1]) / den)),
         q = [a[0] + t * ab[0], a[1] + t * ab[1]]
     )
     norm([pt[0] - q[0], pt[1] - q[1]]);
@@ -286,10 +286,11 @@ function _ps_seg_point_param_on_segment(pt, a, b, eps=1e-9) =
         apx = pt[0] - a[0],
         apy = pt[1] - a[1],
         cross = abs(apx * dy - apy * dx),
-        t = (den <= eps) ? undef : ((apx * dx + apy * dy) / den),
-        L = sqrt(max(den, 0))
+        L = sqrt(max(den, 0)),
+        param_eps = eps / max(L, eps),
+        t = (L <= eps) ? undef : ((apx * dx + apy * dy) / den)
     )
-    (is_undef(t) || cross > eps * max(1, L) || t < -eps || t > 1 + eps) ? undef : t;
+    (is_undef(t) || cross > eps * L || t < -param_eps || t > 1 + param_eps) ? undef : t;
 
 function _ps_seg_point_on_poly_boundary(pt, poly, eps=1e-9) =
     max([

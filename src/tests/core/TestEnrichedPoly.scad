@@ -468,6 +468,17 @@ module test_face_seam_segments__clip_strictly_to_face_interiors() {
             == [[[-5e-6, 0], [5e-6, 0]]],
         "small interior segment uses spatial midpoint tolerance"
     );
+    diagonal_clip = _ps_seg_clip_to_poly_interior([[-2e-5, -2e-5], [2e-5, 2e-5]], small_square);
+    assert(
+        len(diagonal_clip) == 1
+            && norm(diagonal_clip[0][0] - [-1e-5, -1e-5]) < 1e-8
+            && norm(diagonal_clip[0][1] - [1e-5, 1e-5]) < 1e-8,
+        "short segment is clipped at face-vertex intersections"
+    );
+    assert(
+        _ps_seg_clip_to_poly_interior([[-5e-6, -1e-5], [5e-6, -1e-5]], small_square) == [],
+        "short boundary-overlap segment is omitted"
+    );
     assert(
         _ps_seg_clip_to_poly_interior([[-1, -1], [1, -1]], square) == [],
         "segment coincident with face edge is omitted"
