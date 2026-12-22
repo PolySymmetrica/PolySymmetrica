@@ -82,9 +82,10 @@ while their seam and proxy behavior remains part of the public examples.
 
 ## Reference fixtures
 
-These fixtures define the questions the implementation and tests must answer.
+These fixtures define the policy distinctions covered by the implementation
+and tests.
 
-| Fixture | Signed-shell expectation | Union expectation | Initial consumer policy |
+| Fixture | Signed-shell expectation | Union expectation | Consumer policy |
 | --- | --- | --- | --- |
 | Two disjoint closed cubes | Each cube has its own outside; unrelated cells remain empty | Same local result | Either policy is equivalent locally; retain signed-shell facts per component |
 | Overlapping closed cubes | Oriented winding identifies cells covered by one or both shells; cancellation must be explicit | Any covered cell is occupied | Require an explicit choice; do not infer union from topology |
@@ -96,19 +97,13 @@ compound demonstrates that topology and material interpretation are separate,
 while the nested shells demonstrate that winding orientation carries semantic
 information for cavity-aware use.
 
-## Proposed implementation boundary
+## Implementation boundary
 
 The enrichment layer now provides per-edge-connected-component incidence,
 closure, source/prepared winding coherence, per-face planarity, and signed
-volume facts. A material classifier can use these facts rather than rebuilding
-component membership from raw face lists.
-
-The next implementation step should add the corresponding geometric
-intersection facts and support signed-shell occupancy for several coherent
-closed components without changing the default behavior of intentional
-compounds. Union occupancy and explicit raw-compound handling should remain
-separate policy choices. Touching, coincident, or unresolved ray hits must be
-reported as indeterminate rather than resolved by an arbitrary fallback.
+volume facts. Signed-shell occupancy reuses these facts rather than rebuilding
+component membership from raw face lists. Union occupancy remains a separate
+policy concept; this implementation does not perform a boolean mesh union.
 
 The seam-clearance and seam-segment APIs now accept an explicit
 `material_policy` at their final optional argument:
@@ -122,8 +117,8 @@ The seam-clearance and seam-segment APIs now accept an explicit
 
 The signed-shell policy is intentionally narrow. It does not perform a mesh
 union, classify a touching or coincident surface as material, or change proxy
-replay topology. Those decisions require the inter-component geometric facts
-and ambiguity statuses described above.
+replay topology. Explicit contact and ambiguous-ray behavior is tracked in
+[#388](https://github.com/PolySymmetrica/PolySymmetrica/issues/388).
 
 This document does not define a printable boolean-union operation. It defines
 the semantic boundary needed by placement, seam-support, proxy, and visibility
