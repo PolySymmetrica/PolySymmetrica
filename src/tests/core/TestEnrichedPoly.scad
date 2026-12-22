@@ -783,6 +783,29 @@ module test_seam_clearance_shells__drops_collapsed_holes() {
     ), "collapsed-hole shell remains closed");
 }
 
+module test_seam_clearance_shells__prunes_collapsed_bevel() {
+    outer_pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    hole_pts = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.09], [0.09, 0.1], [-0.1, 0.1]];
+    outer_cell = [outer_pts, [], [0, 1, 2, 3], ["parent", "parent", "parent", "parent"]];
+    hole_cell = [hole_pts, [], [0, 1, 2, 3, 4], ["parent", "parent", "parent", "parent", "parent"]];
+    loop = _ps_scl_record(0, 0, outer_cell, [], [_ps_scl_record(1, 1, hole_cell, [])]);
+    clearance = 0.04;
+    raw_lines = _ps_scl_offset_lines(hole_pts, [undef, undef, undef, undef, undef], 0, clearance, 0, 1e-8, -1);
+    offset_lines = _ps_scl_prune_collapsed_offset_lines(raw_lines, 1e-8);
+    offset_hole = ps_loop_shell_projected_loop(offset_lines, 1e-8);
+    shell = _ps_scl_shell(loop, [undef, undef, undef, undef], 0, 1, clearance, 0, 1e-8);
+    shell_triangles = _test_shell_bottom_triangles(shell, 0);
+
+    assert(len(offset_hole) == 4, "collapsed bevel is removed from the offset boundary");
+    assert(abs(abs(_ps_seg_poly_area2(offset_hole)) - 0.12 * 0.12) <= 1e-8,
+        "bevel-collapsed hole retains the expected square area");
+    assert(len([for (triangle = shell_triangles)
+        if (_test_point_in_triangle_2d([0, 0], triangle)) 1]) == 0,
+        "bevel-collapsed offset preserves the cavity");
+    assert(poly_valid(_ps_poly_object(ps_loop_shell_points(shell), ps_loop_shell_faces(shell), 1), "closed"),
+        "bevel-collapsed hole shell remains closed");
+}
+
 module test_material_exposure_policy__signed_shell_preserves_buried_island_topology() {
     cube = hexahedron();
     count = len(cube.verts);
@@ -1173,6 +1196,7 @@ module run_TestEnrichedPoly() {
     test_loop_shells__supports_more_holes_than_outer_vertices();
     test_material_exposure_policy__narrow_nested_gap_probes();
     test_seam_clearance_shells__drops_collapsed_holes();
+    test_seam_clearance_shells__prunes_collapsed_bevel();
     test_material_exposure_policy__signed_shell_preserves_buried_island_topology();
     test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells();
     test_cantitruncate__translation_preserves_geometry();

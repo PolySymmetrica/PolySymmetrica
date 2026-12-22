@@ -6,6 +6,28 @@ single global outside. A simple face boundary can belong to an immersed shell,
 and a face region can have a different material relationship from another
 region of the same indexed face.
 
+## Poly geometry and rendering geometry
+
+Poly transforms produce descriptors that become input to later transforms.
+Their vertices, face cycles, and topology must therefore remain geometrically
+and topologically correct at the model level. A tolerance must not silently
+change a poly transform into a different topology merely to make a render
+easier.
+
+Rendering helpers answer a different question. They partition faces, construct
+clearance shells, and place proxy geometry so the result is practical to
+render or print. Those operations may simplify features that collapse at their
+working tolerance, provided the simplification is deterministic and does not
+claim that the source poly itself was changed. They should handle such
+degeneracies cleanly rather than fail on ordinary offsets.
+
+The API does not assume a universal physical scale. Model coordinates may
+describe centimetre-scale objects with sub-millimetre details or metre-scale
+objects with larger features. Geometry-level tolerances govern numerical
+validity. Rendering and clearance tolerances govern the practical detail that
+their derived geometry can preserve. Keep those roles explicit at each
+consumer, and do not use a rendering tolerance to rewrite a reusable poly.
+
 ## Current implementation boundary
 
 The material-aware face partition in `segments.scad` uses oriented ray winding
@@ -106,3 +128,12 @@ and ambiguity statuses described above.
 This document does not define a printable boolean-union operation. It defines
 the semantic boundary needed by placement, seam-support, proxy, and visibility
 consumers before such an operation could be considered.
+
+## Clearance offset collapse
+
+Clearance shells are derived rendering geometry and can simplify features at
+their working tolerance. For a strictly convex hole, if inward offsetting
+collapses a short boundary edge, the shell builder prunes that edge and
+rebuilds the offset loop. If the whole loop collapses, the hole is omitted
+from both cap and wall construction. These choices do not alter the source
+poly or its topology.

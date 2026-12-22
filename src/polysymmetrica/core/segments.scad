@@ -2547,15 +2547,28 @@ function _ps_scl_offset_lines(loop_pts2d, edge_dihedrals, z=0, clearance=0, max_
             [p, dir, false, i]
     ];
 
+function _ps_scl_prune_collapsed_offset_lines(lines, eps=1e-8, depth=0) =
+    len(lines) < 3 || depth > len(lines) ? [] :
+    let(
+        loop = ps_loop_shell_projected_loop(lines, eps),
+        collapsed = [
+            for (i = [0:1:len(lines)-1])
+                if (v_dot(loop[(i + 1) % len(lines)] - loop[i], lines[i][1]) <= eps)
+                    i
+        ],
+        kept = [for (i = [0:1:len(lines)-1]) if (!_ps_list_contains(collapsed, i)) lines[i]]
+    )
+    len(collapsed) == 0
+        ? (abs(_ps_seg_poly_area2(loop)) > eps && len(_ps_ls_loop_self_hits(loop, eps)) == 0 ? lines : [])
+        : _ps_scl_prune_collapsed_offset_lines(kept, eps, depth + 1);
+
 // An inward offset can pass through a convex hole and produce an apparently
 // valid loop on the wrong side of its source boundaries.  The directed line
 // order is a topology invariant: each projected edge must still advance in
 // the direction of its source offset line.  Concave holes retain the existing
 // offset behavior until their more general topology is handled.
-function _ps_scl_offset_loop_valid(source_pts, lines, eps=1e-8) =
+function _ps_scl_offset_source_is_strictly_convex(source_pts, eps=1e-8) =
     let(
-        loop = ps_loop_shell_projected_loop(lines, eps),
-        n = len(lines),
         turns = len(source_pts) < 3 ? [] : [
             for (i = [0:1:len(source_pts)-1])
                 _ps_seg_cross2(
@@ -2566,18 +2579,19 @@ function _ps_scl_offset_loop_valid(source_pts, lines, eps=1e-8) =
         convex = len(turns) > 0
             && len(_ps_ls_loop_self_hits(source_pts, eps)) == 0
             && min([for (turn = turns) abs(turn)]) > eps
-            && (min(turns) >= -eps || max(turns) <= eps),
-        edge_progress = n < 3 || len(loop) != n ? [] : [
-            for (i = [0:1:n-1])
-                v_dot(loop[(i + 1) % n] - loop[i], lines[i][1])
-        ]
+            && (min(turns) >= -eps || max(turns) <= eps)
     )
-    !convex || (n >= 3
-        && len(loop) == n
+    convex;
+
+function _ps_scl_offset_loop_valid(source_pts, lines, eps=1e-8) =
+    let(
+        convex = _ps_scl_offset_source_is_strictly_convex(source_pts, eps),
+        convex_lines = convex ? _ps_scl_prune_collapsed_offset_lines(lines, eps) : lines,
+        loop = ps_loop_shell_projected_loop(convex_lines, eps)
+    )
+    !convex || (len(convex_lines) >= 3
         && abs(_ps_seg_poly_area2(loop)) > eps
-        && len(_ps_ls_loop_self_hits(loop, eps)) == 0
-        && len(edge_progress) == n
-        && min(edge_progress) > eps);
+        && len(_ps_ls_loop_self_hits(loop, eps)) == 0);
 
 // A cut shared by two hidden cells lies inside the clearance region. Moving
 // their shared wall in opposite directions can leave a thin strip of material.
@@ -2621,7 +2635,7 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
                         eps,
                         -1
                     ),
-                    hole_lines0 = _ps_scl_offset_lines(
+                    raw_hole_lines0 = _ps_scl_offset_lines(
                         ps_seam_clearance_loop_pts2d(hole),
                         ps_seam_clearance_loop_edge_dihedrals(hole),
                         z0,
@@ -2630,7 +2644,7 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
                         eps,
                         -1
                     ),
-                    hole_lines1 = _ps_scl_offset_lines(
+                    raw_hole_lines1 = _ps_scl_offset_lines(
                         ps_seam_clearance_loop_pts2d(hole),
                         ps_seam_clearance_loop_edge_dihedrals(hole),
                         z1,
@@ -2638,7 +2652,13 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
                         max_slope_offset,
                         eps,
                         -1
-                    )
+                    ),
+                    hole_lines0 = _ps_scl_offset_source_is_strictly_convex(ps_seam_clearance_loop_pts2d(hole), eps)
+                        ? _ps_scl_prune_collapsed_offset_lines(raw_hole_lines0, eps)
+                        : raw_hole_lines0,
+                    hole_lines1 = _ps_scl_offset_source_is_strictly_convex(ps_seam_clearance_loop_pts2d(hole), eps)
+                        ? _ps_scl_prune_collapsed_offset_lines(raw_hole_lines1, eps)
+                        : raw_hole_lines1
                 )
                 object(
                     hole=hole,
