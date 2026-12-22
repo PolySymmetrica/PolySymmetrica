@@ -490,7 +490,7 @@ module ps_intrusion_describe(record, detail=0, kvpair_to_str=undef, field_sep=",
     echo(ps_intrusion_describe_str(record, detail, kvpair_to_str, field_sep));
 }
 
-function _ps_scl_record(idx, source_cell_idx, cell, cut_entries) =
+function _ps_scl_record(idx, source_cell_idx, cell, cut_entries, holes=[]) =
     object(
         record_kind="seam_clearance_loop",
         idx=idx,
@@ -498,11 +498,25 @@ function _ps_scl_record(idx, source_cell_idx, cell, cut_entries) =
         edge_ids=cell[2],
         edge_kinds=cell[3],
         source_cell_idx=source_cell_idx,
-        area=_ps_seg_poly_area2(cell[0]),
+        holes=holes,
+        area=_ps_seg_poly_area2(cell[0]) + ps_sum([for (hole = holes) hole.area]),
         edge_dihedrals=[
             for (ei = [0:1:len(cell[3])-1])
                 cell[3][ei] == "cut" ? cut_entries[cell[2][ei]][2] : undef
         ]
+    );
+
+function _ps_scl_reindex(loop, idx) =
+    object(
+        record_kind=loop.record_kind,
+        idx=idx,
+        pts2d=loop.pts2d,
+        edge_ids=loop.edge_ids,
+        edge_kinds=loop.edge_kinds,
+        source_cell_idx=loop.source_cell_idx,
+        holes=loop.holes,
+        area=loop.area,
+        edge_dihedrals=loop.edge_dihedrals
     );
 
 // Function: ps_seam_clearance_loop_kind()
@@ -592,6 +606,17 @@ function ps_seam_clearance_loop_area(loop) = loop["area"];
 // Arguments:
 //   loop = from `ps_face_seam_clearance_loops(...)`
 function ps_seam_clearance_loop_edge_dihedrals(loop) = loop["edge_dihedrals"];
+
+// Function: ps_seam_clearance_loop_holes()
+// Usage:
+//   result = ps_seam_clearance_loop_holes(loop);
+// Description:
+//   Get nested exposed boundary records carried as holes by a buried loop.
+//   .
+//   - Returns: seam-clearance loop records for holes, usually empty
+// Arguments:
+//   loop = from `ps_face_seam_clearance_loops(...)`
+function ps_seam_clearance_loop_holes(loop) = loop["holes"];
 
 function _ps_face_seam_segment_site(
     site_idx,

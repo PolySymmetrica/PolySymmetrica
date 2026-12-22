@@ -623,6 +623,33 @@ place_on_faces(poly, indices = 0)
         ps_loop_shell_describe($ps_loop_shell_record, detail = 1);
 ```
 
+## Seam-Clearance Loop Metadata
+
+`place_on_face_seam_clearance_loops(...)` exposes the current derived loop
+through the usual `$ps_seam_clearance_loop_*` variables, including:
+
+| Variable | Meaning |
+| --- | --- |
+| `$ps_seam_clearance_loop` | Complete seam-clearance loop record. |
+| `$ps_seam_clearance_loop_idx` | Zero-based loop index. |
+| `$ps_seam_clearance_loop_count` | Number of loops for the current face. |
+| `$ps_seam_clearance_loop_pts2d` | Ordered loop boundary in current face-local XY coordinates. |
+| `$ps_seam_clearance_loop_edge_ids` | Source edge ids aligned with the boundary. |
+| `$ps_seam_clearance_loop_edge_kinds` | Boundary kinds such as `"parent"` and `"cut"`. |
+| `$ps_seam_clearance_loop_edge_dihedrals` | Per-edge cut dihedral metadata, or `undef` for non-cut edges. |
+| `$ps_seam_clearance_loop_source_cell_idx` | Arrangement cell from which the loop was derived. |
+| `$ps_seam_clearance_loop_area` | Signed face-local area, including carried hole areas. |
+| `$ps_seam_clearance_loop_holes` | List of exposed child-boundary records carried as holes; `[]` when there are none. |
+
+The hole list is metadata for the cap and shell builders; it does not add
+topology by itself. Each hole record is a seam-clearance loop record with the
+same semantic fields and accessors as its enclosing loop, including ordered
+face-local points, source edge lineage, edge kinds, edge dihedrals, source cell
+index, and signed area. Hole records represent exposed nested boundaries, so a
+buried enclosing loop can retain its cavity without turning the cavity into a
+filled clearance region. Consumers should use
+`ps_seam_clearance_loop_holes(loop)` rather than positional record access.
+
 ## Arrangement And Boundary-Model Composites
 
 The following helper outputs are structurally important but are not yet treated

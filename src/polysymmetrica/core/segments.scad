@@ -295,9 +295,11 @@ function _ps_seg_point_on_poly_boundary(pt, poly, eps=1e-9) =
             (_ps_seg_point_seg_dist(pt, a, b, eps) <= eps) ? 1 : 0
     ]) == 1;
 
-// Pick a robust interior sample for a cycle (works for concave simple polygons):
-// try centroid first, then inward-offset probes from each edge midpoint.
-function _ps_seg_cycle_probe_point(poly, eps=1e-9) =
+// Return robust interior samples for a cycle (works for concave simple
+// polygons): try centroid first, then inward-offset probes from each edge
+// midpoint. Callers that need a material classification should inspect all
+// candidates; the centroid can fall inside a nested hole.
+function _ps_seg_cycle_probe_candidates(poly, eps=1e-9) =
     let(
         n = len(poly),
         cx = ps_sum([for (p = poly) p[0]]) / n,
@@ -332,7 +334,57 @@ function _ps_seg_cycle_probe_point(poly, eps=1e-9) =
                     i
         ]
     )
-    (len(idxs) > 0) ? cands[idxs[0]] : centroid;
+    [for (i = idxs) cands[i]];
+
+// Add samples in the gap between a parent cycle and a direct child cycle.
+// Fixed inward offsets are unreliable when the child nearly fills the parent.
+function _ps_seg_cycle_gap_probe_candidates(parent, child, eps=1e-9) =
+    let(
+        n = len(parent),
+        area = _ps_seg_poly_area2(parent),
+        sgn = area >= 0 ? 1 : -1,
+        probes = [
+            for (i = [0:1:n-1])
+                let(
+                    a = parent[i],
+                    b = parent[(i + 1) % n],
+                    delta = b - a,
+                    length = norm(delta),
+                    midpoint = (a + b) / 2,
+                    direction = length <= eps ? undef : sgn * [-delta[1], delta[0]] / length,
+                    distances = is_undef(direction) ? [] : [
+                        for (j = [0:1:len(child)-1])
+                            let(hit = _ps_face_cut_ray_segment_distance(
+                                midpoint,
+                                direction,
+                                child[j],
+                                child[(j + 1) % len(child)],
+                                eps
+                            ))
+                            if (!is_undef(hit)) hit
+                    ],
+                    distance = len(distances) == 0 ? undef : min(distances),
+                    probe = is_undef(distance) || distance <= 2 * eps
+                        ? undef
+                        : midpoint + direction * distance / 2
+                )
+                if (!is_undef(probe)
+                        && _ps_seg_point_in_poly_evenodd(probe, parent, eps)
+                        && !_ps_seg_point_in_poly_evenodd(probe, child, eps)
+                        && !_ps_seg_point_on_poly_boundary(probe, parent, 10 * eps)
+                        && !_ps_seg_point_on_poly_boundary(probe, child, 10 * eps)) probe
+        ]
+    )
+    probes;
+
+// Pick a robust interior sample for a cycle.
+function _ps_seg_cycle_probe_point(poly, eps=1e-9) =
+    let(
+        candidates = _ps_seg_cycle_probe_candidates(poly, eps),
+        n = len(poly),
+        centroid = [ps_sum([for (p = poly) p[0]]) / n, ps_sum([for (p = poly) p[1]]) / n]
+    )
+    len(candidates) > 0 ? candidates[0] : centroid;
 
 function _ps_seg_node_kind(node3d, face_pts3d_local, eps=1e-9) =
     max([
@@ -1930,8 +1982,83 @@ function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_ver
 function _ps_scl_cut_edge_count(cell) =
     len([for (kind = cell[3]) if (kind == "cut") 1]);
 
-function _ps_seg_material_ray_faces(verts, faces, eps) =
-    len(_ps_face_components(faces)) != 1 || !_ps_faces_winding_consistent(faces) ? undef :
+function _ps_scl_record_exposures(candidate, candidates, partition, eps=1e-8) =
+    partition.has_material_rule
+        ? let(
+            direct_children = [
+                for (other = candidates)
+                    if (other.parent_idx == candidate.record.cell_idx) other.record
+            ],
+            gap_probes = [
+                for (child = direct_children)
+                    each _ps_seg_cycle_gap_probe_candidates(candidate.record.cell[0], child.cell[0], eps)
+            ],
+            probes = [
+                for (probe = concat(
+                    _ps_seg_cycle_probe_candidates(candidate.record.cell[0], eps),
+                    gap_probes
+                ))
+                    if (len([
+                        for (child = direct_children)
+                            if (_ps_seg_point_in_poly_evenodd(probe, child.cell[0], eps)) 1
+                    ]) == 0) probe
+            ]
+        )
+        _ps_seg_sort_uniq([
+            for (probe = probes)
+                let(exposure = _ps_seg_cut_cell_exposure(
+                    _ps_seg_material_windings_at(probe, partition.ray_faces, partition.face_idx, eps)
+                ))
+                if (!is_undef(exposure)) exposure
+        ], eps)
+        : [];
+
+function _ps_scl_candidate_parent_idx(candidate, candidates, eps=1e-8) =
+    let(
+        probe = _ps_seg_cycle_probe_point(candidate.record.cell[0], eps),
+        containers = [
+            for (other = candidates)
+                if (other.record.cell_idx != candidate.record.cell_idx
+                        && abs(_ps_seg_poly_area2(other.record.cell[0]))
+                            > abs(_ps_seg_poly_area2(candidate.record.cell[0])) + eps
+                        && _ps_seg_point_in_poly_evenodd(probe, other.record.cell[0], eps))
+                    [abs(_ps_seg_poly_area2(other.record.cell[0])), other.record.cell_idx]
+        ]
+    )
+    len(containers) == 0 ? undef
+        : [for (container = containers)
+            if (container[0] == min([for (c = containers) c[0]])) container[1]][0];
+
+function _ps_seg_material_ray_faces(verts, faces, eps, material_policy="single_shell", component_facts=undef) =
+    let(
+        _policy_ok = assert(
+            material_policy == "single_shell"
+                || material_policy == "signed_shell"
+                || material_policy == "raw_compound",
+            "material policy must be single_shell, signed_shell, or raw_compound"
+        ),
+        components = _ps_face_components(faces),
+        facts_ok = is_undef(component_facts)
+            ? _ps_faces_winding_consistent(faces)
+            : len(component_facts) > 0
+                && min([
+                    for (fact = component_facts)
+                        fact.closed
+                            && (
+                                material_policy == "signed_shell"
+                                    ? fact.source_winding_consistent
+                                    : fact.winding_consistent
+                            )
+                            ? 1
+                            : 0
+                ]) == 1,
+        policy_ok = material_policy == "signed_shell"
+            ? facts_ok
+            : material_policy == "single_shell"
+                ? len(components) == 1 && facts_ok
+                : false
+    )
+    !policy_ok ? undef :
     let(
         ray_faces = [
             for (f = faces)
@@ -2002,16 +2129,16 @@ function _ps_seg_cut_cell_exposure(windings) =
 
 // Keep the indexed cell (including its parent/cut edge lineage) so both
 // printable plates and their clearance cutters can consume this partition.
-function _ps_seg_cut_cell_material(cells, target_sign, ray_faces, face_idx, eps) =
+function _ps_seg_cut_cell_material(cells, target_sign, ray_faces, face_idx, eps, target_only=true) =
     [
         for (ci = [0:len(cells)-1])
             let(cell = cells[ci])
-            if (_ps_seg_poly_area2(cell[0]) * target_sign < -eps)
+            if (!target_only || _ps_seg_poly_area2(cell[0]) * target_sign < -eps)
                 let(w = is_undef(ray_faces) ? undef : _ps_seg_material_windings_for_cell(cell[0], ray_faces, face_idx, eps))
                 object(cell_idx=ci, cell=cell, windings=w, exposure_sign=_ps_seg_cut_cell_exposure(w))
     ];
 
-function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_override=undef) =
+function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_override=undef, material_policy="single_shell") =
     let(
         pts = ps_face_local_context_pts2d(face_ctx),
         fi = ps_face_local_context_idx(face_ctx),
@@ -2019,18 +2146,48 @@ function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_
         verts = ps_face_local_context_poly_verts_local(face_ctx),
         enriched0 = ps_face_local_context_target_local_poly_context(face_ctx).enriched_poly,
         enriched = is_undef(enriched_override) ? enriched0 : enriched_override,
+        component_facts = is_undef(enriched)
+            ? undef
+            : _ps_enriched_poly_edge_component_facts(enriched),
         cuts = ps_face_geom_cut_entries(pts, fi, faces, verts, eps, filter_parent, enriched),
         target_sign = _ps_seg_fill_target_sign_for_face_pts(pts, eps),
         cells = len(cuts) == 0 ? [] : _ps_face_cut_split_cells_from_cuts(pts, [for (entry = cuts) entry[0]], eps),
-        ray_faces = len(cells) == 0 ? undef : _ps_seg_material_ray_faces(verts, faces, eps)
+        // Signed-shell winding is the one policy whose source orientation is
+        // semantic. Prepared cycles remain the placement/frame view used by
+        // the cut geometry and by the default single-shell policy.
+        ray_faces = len(cells) == 0
+            ? undef
+            : _ps_seg_material_ray_faces(
+                verts,
+                material_policy == "signed_shell" && !is_undef(enriched)
+                    ? _ps_enriched_poly_faces(enriched)
+                    : faces,
+                eps,
+                material_policy,
+                component_facts
+            ),
+        material_cells = len(cells) == 0
+            ? []
+            : _ps_seg_cut_cell_material(cells, target_sign, ray_faces, fi, eps, false),
+        target_cells = [
+            for (record = material_cells)
+                if (_ps_seg_poly_area2(record.cell[0]) * target_sign < -eps)
+                    record
+        ]
     )
     object(cut_entries=cuts, target_sign=target_sign, has_material_rule=!is_undef(ray_faces),
-        cells=len(cells) == 0 ? [] : _ps_seg_cut_cell_material(cells, target_sign, ray_faces, fi, eps));
+        cells=target_cells,
+        support_cells=material_cells,
+        ray_faces=ray_faces,
+        face_idx=fi);
+
+function _ps_face_cut_support_cells(partition) =
+    is_undef(partition.support_cells) ? partition.cells : partition.support_cells;
 
 function _ps_face_cut_entry_material_exposures(partition, cut_idx) =
     let(
         raw = [
-            for (record = partition.cells)
+            for (record = _ps_face_cut_support_cells(partition))
                 for (ei = [0:1:len(record.cell[2])-1])
                     if (record.cell[3][ei] == "cut" && record.cell[2][ei] == cut_idx
                             && !is_undef(record.exposure_sign))
@@ -2083,6 +2240,128 @@ function _ps_face_cut_support_material_exposures(partition, segment2d, eps=1e-8)
     len(exact) > 0 ? exact[0] :
     _ps_face_cut_entry_material_exposures(partition, cut_idx);
 
+function _ps_face_cut_ray_segment_distance(origin, direction, a, b, eps=1e-8) =
+    let(
+        edge = b - a,
+        delta = a - origin,
+        denominator = _ps_seg_cross2(direction, edge),
+        distance = abs(denominator) <= eps
+            ? undef
+            : _ps_seg_cross2(delta, edge) / denominator,
+        edge_t = abs(denominator) <= eps
+            ? undef
+            : _ps_seg_cross2(delta, direction) / denominator
+    )
+    is_undef(distance) || is_undef(edge_t)
+        || distance <= eps
+        || edge_t < -eps
+        || edge_t > 1 + eps
+        ? undef
+        : distance;
+
+function _ps_face_cut_ray_boundary_distance(origin, direction, arrangement_cells, eps=1e-8) =
+    let(
+        distances = [
+            for (record = arrangement_cells)
+                for (i = [0:1:len(record.cell[0])-1])
+                    let(
+                        a = record.cell[0][i],
+                        b = record.cell[0][(i + 1) % len(record.cell[0])],
+                        distance = _ps_face_cut_ray_segment_distance(origin, direction, a, b, eps)
+                    )
+                    if (!is_undef(distance)) distance
+        ]
+    )
+    len(distances) == 0 ? undef : min(distances);
+
+// A crossing cut can bound two arrangement cells with the same winding pair:
+// the cell partition still describes the buried loop correctly, but it cannot
+// identify the exposed side of the cut.  First identify the arrangement cell
+// immediately beside each side, then accept a winding sample only while it
+// remains inside that same cell.
+function _ps_face_cut_direct_side_exposures(partition, segment2d, arrangement_cells, eps=1e-8) =
+    is_undef(partition) || is_undef(partition.ray_faces) || len(arrangement_cells) == 0
+        ? []
+        : let(
+            delta = segment2d[1] - segment2d[0],
+            length = norm(delta),
+            midpoint = (segment2d[0] + segment2d[1]) / 2,
+            perpendicular = length <= eps ? undef : [-delta[1], delta[0]] / length,
+            adjacent_amount = length <= eps ? 0 : max(eps * 2, length * 1e-8),
+            adjacent_probes = length <= eps
+                ? []
+                : [
+                    for (side = [-1, 1])
+                        midpoint + perpendicular * adjacent_amount * side
+                ],
+            adjacent_hits = [
+                for (probe = adjacent_probes)
+                    [
+                        for (record = arrangement_cells)
+                            if (_ps_seg_point_in_poly_evenodd(probe, record.cell[0], eps)
+                                    && !_ps_seg_point_on_poly_boundary(probe, record.cell[0], eps))
+                                record
+                    ]
+            ],
+            boundary_distances = [
+                for (side = [-1, 1])
+                    _ps_face_cut_ray_boundary_distance(
+                        midpoint,
+                        perpendicular * side,
+                        arrangement_cells,
+                        eps
+                    )
+            ],
+            attempts = length <= eps
+                ? []
+                : [
+                    for (factor = [1e-4, 1e-5, 1e-6, 1e-7, 1e-8])
+                        let(
+                            amount = max(eps * 2, length * factor),
+                            probes = [
+                                for (side = [-1, 1])
+                                    midpoint + perpendicular * amount * side
+                            ],
+                            cell_hits = [
+                                for (pi = [0:1])
+                                    [
+                                        for (record = adjacent_hits[pi])
+                                            if (_ps_seg_point_in_poly_evenodd(probes[pi], record.cell[0], eps)
+                                                    && !_ps_seg_point_on_poly_boundary(probes[pi], record.cell[0], eps))
+                                                record
+                                    ]
+                            ],
+                            windings = [
+                                for (probe = probes)
+                                    _ps_seg_material_windings_at(
+                                        probe,
+                                        partition.ray_faces,
+                                        partition.face_idx,
+                                        eps
+                                    )
+                            ]
+                        )
+                        if (len(adjacent_hits) == 2
+                                && min([for (hits = adjacent_hits) len(hits) > 0 ? 1 : 0]) == 1
+                                && min([
+                                    for (pi = [0:1])
+                                        !is_undef(boundary_distances[pi])
+                                            && amount < boundary_distances[pi] - eps
+                                            ? 1
+                                            : 0
+                                ]) == 1
+                                && min([for (hits = cell_hits) len(hits) > 0 ? 1 : 0]) == 1
+                                && _ps_index_of_undef(windings) < 0)
+                            windings
+                ],
+            windings = len(attempts) == 0 ? [] : attempts[0]
+        )
+        _ps_seg_sort_uniq([
+            for (windings = windings)
+                let(exposure = _ps_seg_cut_cell_exposure(windings))
+                if (!is_undef(exposure)) exposure
+        ], eps);
+
 // Return the material exposure intervals along one geometric cut.  The
 // arrangement may split a cut several times, and a whole-cut aggregate is not
 // sufficient for support selection: a support bar must not span a buried or
@@ -2095,7 +2374,7 @@ function _ps_face_cut_support_material_spans(partition, segment2d, eps=1e-8) =
             edge_spans = is_undef(cut_idx)
                 ? []
                 : [
-                    for (record = partition.cells)
+                    for (record = _ps_face_cut_support_cells(partition))
                         for (ei = [0:1:len(record.cell[2])-1])
                             if (record.cell[3][ei] == "cut" && record.cell[2][ei] == cut_idx)
                                 let(
@@ -2121,15 +2400,28 @@ function _ps_face_cut_support_material_spans(partition, segment2d, eps=1e-8) =
                     t0 = ts[k],
                     t1 = ts[k + 1],
                     tm = (t0 + t1) / 2,
-                    exposures = _ps_seg_sort_uniq([
+                    span_segment = [
+                        _ps_seg_interp2(segment2d[0], segment2d[1], t0),
+                        _ps_seg_interp2(segment2d[0], segment2d[1], t1)
+                    ],
+                    edge_exposures = _ps_seg_sort_uniq([
                         for (span = edge_spans)
                             if (tm > span[0] - eps && tm < span[1] + eps && !is_undef(span[2]))
                                 span[2]
-                    ], eps)
+                    ], eps),
+                    direct_exposures = _ps_face_cut_direct_side_exposures(
+                        partition,
+                        span_segment,
+                        _ps_face_cut_support_cells(partition),
+                        eps
+                    ),
+                    exposures = len([for (exposure = edge_exposures) if (exposure != 0) 1]) > 0
+                        ? edge_exposures
+                        : _ps_seg_sort_uniq(concat(edge_exposures, direct_exposures), eps)
                 )
                 if (t1 - t0 > eps)
-                    [_ps_seg_interp2(segment2d[0], segment2d[1], t0),
-                     _ps_seg_interp2(segment2d[0], segment2d[1], t1),
+                    [span_segment[0],
+                     span_segment[1],
                      exposures]
         ];
 
@@ -2148,8 +2440,8 @@ function _ps_face_cut_site_material_spans(partition, segment2d, split_material_s
 // Description:
 //   Build ordered seam-clearance loop records for a face.
 //   .
-//   - Returns: seam-clearance loop records for buried cut cells on a closed,
-//     planar component
+//   - Returns: seam-clearance loop records for buried cut regions on a closed,
+//     planar component; an exposed nested boundary is carried as a hole record
 //   .
 //   - Limitations/Gotchas: open, inconsistently wound, nonplanar, and compound inputs still use directional visibility
 // Arguments:
@@ -2159,30 +2451,70 @@ function _ps_face_cut_site_material_spans(partition, segment2d, split_material_s
 function ps_face_seam_clearance_loops(
     face_ctx,
     eps=1e-8,
-    filter_parent=true
+    filter_parent=true,
+    material_policy="single_shell"
 ) =
     let(
         _ctx = assert(!is_undef(face_ctx), "ps_face_seam_clearance_loops: face_ctx must be defined"),
         face_idx = ps_face_local_context_idx(face_ctx),
         poly_faces_idx = ps_face_local_context_poly_faces_idx(face_ctx),
         poly_verts_local = ps_face_local_context_poly_verts_local(face_ctx),
-        partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent),
-        selected = [
+        partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent, undef, material_policy),
+        raw_candidates = [
             for (record = partition.cells)
-                let(
-                    cell = record.cell,
-                    buried = partition.has_material_rule
-                        ? record.exposure_sign == 0
-                        : _ps_seg_pt_occluded(_ps_seg_cycle_probe_point(cell[0], eps), face_idx, poly_faces_idx, poly_verts_local, eps)
+                object(record=record)
+        ],
+        parented_candidates = [
+            for (candidate = raw_candidates)
+                object(
+                    record=candidate.record,
+                    parent_idx=_ps_scl_candidate_parent_idx(candidate, raw_candidates, eps)
                 )
-                if (buried && _ps_scl_cut_edge_count(cell) > 0)
-                    [record.cell_idx, _ps_seg_orient_cell(cell, partition.target_sign, eps)]
+        ],
+        candidates = [
+            for (candidate = parented_candidates)
+                let(
+                    exposures = partition.has_material_rule
+                        ? _ps_scl_record_exposures(candidate, parented_candidates, partition, eps)
+                        : [],
+                    buried = partition.has_material_rule
+                        ? len([for (exposure = exposures) if (exposure == 0) 1]) > 0
+                        : _ps_seg_pt_occluded(_ps_seg_cycle_probe_point(candidate.record.cell[0], eps), face_idx, poly_faces_idx, poly_verts_local, eps)
+                )
+                object(record=candidate.record, parent_idx=candidate.parent_idx, exposures=exposures, buried=buried)
+        ],
+        selected = [
+            for (candidate = candidates)
+                let(
+                    record = candidate.record,
+                    cell = record.cell,
+                    holes = partition.has_material_rule
+                        ? [
+                            for (hole_candidate = candidates)
+                                if (!hole_candidate.buried
+                                        && _ps_scl_candidate_parent_idx(hole_candidate, candidates, eps)
+                                            == record.cell_idx)
+                                _ps_scl_record(
+                                    hole_candidate.record.cell_idx,
+                                    hole_candidate.record.cell_idx,
+                                    _ps_seg_orient_cell(hole_candidate.record.cell, -partition.target_sign, eps),
+                                    partition.cut_entries
+                                )
+                        ]
+                        : [],
+                    loop = _ps_scl_record(
+                        record.cell_idx,
+                        record.cell_idx,
+                        _ps_seg_orient_cell(cell, partition.target_sign, eps),
+                        partition.cut_entries,
+                        holes
+                    )
+                )
+                if (candidate.buried && _ps_scl_cut_edge_count(cell) > 0)
+                    loop
         ]
     )
-    [
-        for (li = [0:1:len(selected)-1])
-            _ps_scl_record(li, selected[li][0], selected[li][1], partition.cut_entries)
-    ];
+    [for (li = [0:1:len(selected)-1]) _ps_scl_reindex(selected[li], li)];
 
 function _ps_scl_edge_z_offset(z, dihedral=undef, max_slope_offset=undef, eps=1e-8) =
     is_undef(dihedral) ? 0 :
@@ -2192,7 +2524,7 @@ function _ps_scl_edge_z_offset(z, dihedral=undef, max_slope_offset=undef, eps=1e
     )
     is_undef(limit) ? raw : ps_clamp(raw, -limit, limit);
 
-function _ps_scl_offset_lines(loop_pts2d, edge_dihedrals, z=0, clearance=0, max_slope_offset=undef, eps=1e-8) =
+function _ps_scl_offset_lines(loop_pts2d, edge_dihedrals, z=0, clearance=0, max_slope_offset=undef, eps=1e-8, offset_sign=1) =
     let(
         n = len(loop_pts2d),
         area = _ps_seg_poly_area2(loop_pts2d),
@@ -2209,11 +2541,68 @@ function _ps_scl_offset_lines(loop_pts2d, edge_dihedrals, z=0, clearance=0, max_
                 dir = d / len_d,
                 left = [-dir[1], dir[0]],
                 dihedral = is_undef(edge_dihedrals) ? undef : edge_dihedrals[i],
-                outward_offset = clearance + _ps_scl_edge_z_offset(z, dihedral, max_slope_offset, eps),
+                outward_offset = offset_sign * (clearance + _ps_scl_edge_z_offset(z, dihedral, max_slope_offset, eps)),
                 p = a + left * (-area_sign * outward_offset)
             )
             [p, dir, false, i]
     ];
+
+function _ps_scl_prune_collapsed_offset_lines(lines, eps=1e-8, depth=0) =
+    len(lines) < 3 || depth > len(lines) ? [] :
+    let(
+        loop = ps_loop_shell_projected_loop(lines, eps),
+        collapsed = [
+            for (i = [0:1:len(lines)-1])
+                if (v_dot(loop[(i + 1) % len(lines)] - loop[i], lines[i][1]) <= eps)
+                    i
+        ],
+        kept = [for (i = [0:1:len(lines)-1]) if (!_ps_list_contains(collapsed, i)) lines[i]]
+    )
+    len(collapsed) == 0
+        ? (abs(_ps_seg_poly_area2(loop)) > eps && len(_ps_ls_loop_self_hits(loop, eps)) == 0 ? lines : [])
+        : _ps_scl_prune_collapsed_offset_lines(kept, eps, depth + 1);
+
+function _ps_scl_shared_offset_lines(lines0, lines1) =
+    let(
+        source_ids0 = [for (line = lines0) line[3]],
+        source_ids1 = [for (line = lines1) line[3]],
+        shared_ids = [for (id = source_ids0) if (_ps_list_contains(source_ids1, id)) id]
+    )
+    [
+        [for (line = lines0) if (_ps_list_contains(shared_ids, line[3])) line],
+        [for (line = lines1) if (_ps_list_contains(shared_ids, line[3])) line]
+    ];
+
+// An inward offset can pass through a convex hole and produce an apparently
+// valid loop on the wrong side of its source boundaries.  The directed line
+// order is a topology invariant: each projected edge must still advance in
+// the direction of its source offset line.  Concave holes retain the existing
+// offset behavior until their more general topology is handled.
+function _ps_scl_offset_source_is_strictly_convex(source_pts, eps=1e-8) =
+    let(
+        turns = len(source_pts) < 3 ? [] : [
+            for (i = [0:1:len(source_pts)-1])
+                _ps_seg_cross2(
+                    source_pts[(i + 1) % len(source_pts)] - source_pts[i],
+                    source_pts[(i + 2) % len(source_pts)] - source_pts[(i + 1) % len(source_pts)]
+                )
+        ],
+        convex = len(turns) > 0
+            && len(_ps_ls_loop_self_hits(source_pts, eps)) == 0
+            && min([for (turn = turns) abs(turn)]) > eps
+            && (min(turns) >= -eps || max(turns) <= eps)
+    )
+    convex;
+
+function _ps_scl_offset_loop_valid(source_pts, lines, eps=1e-8) =
+    let(
+        convex = _ps_scl_offset_source_is_strictly_convex(source_pts, eps),
+        convex_lines = convex ? _ps_scl_prune_collapsed_offset_lines(lines, eps) : lines,
+        loop = ps_loop_shell_projected_loop(convex_lines, eps)
+    )
+    !convex || (len(convex_lines) >= 3
+        && abs(_ps_seg_poly_area2(loop)) > eps
+        && len(_ps_ls_loop_self_hits(loop, eps)) == 0);
 
 // A cut shared by two hidden cells lies inside the clearance region. Moving
 // their shared wall in opposite directions can leave a thin strip of material.
@@ -2245,18 +2634,83 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
     let(
         lines0 = _ps_scl_offset_lines(ps_seam_clearance_loop_pts2d(loop), edge_dihedrals, z0, clearance, max_slope_offset, eps),
         lines1 = _ps_scl_offset_lines(ps_seam_clearance_loop_pts2d(loop), edge_dihedrals, z1, clearance, max_slope_offset, eps),
+        hole_offsets = [
+            for (hole = ps_seam_clearance_loop_holes(loop))
+                let(
+                    clearance_lines = _ps_scl_offset_lines(
+                        ps_seam_clearance_loop_pts2d(hole),
+                        ps_seam_clearance_loop_edge_dihedrals(hole),
+                        0,
+                        clearance,
+                        0,
+                        eps,
+                        -1
+                    ),
+                    raw_hole_lines0 = _ps_scl_offset_lines(
+                        ps_seam_clearance_loop_pts2d(hole),
+                        ps_seam_clearance_loop_edge_dihedrals(hole),
+                        z0,
+                        clearance,
+                        max_slope_offset,
+                        eps,
+                        -1
+                    ),
+                    raw_hole_lines1 = _ps_scl_offset_lines(
+                        ps_seam_clearance_loop_pts2d(hole),
+                        ps_seam_clearance_loop_edge_dihedrals(hole),
+                        z1,
+                        clearance,
+                        max_slope_offset,
+                        eps,
+                        -1
+                    ),
+                    hole_lines0 = _ps_scl_offset_source_is_strictly_convex(ps_seam_clearance_loop_pts2d(hole), eps)
+                        ? _ps_scl_prune_collapsed_offset_lines(raw_hole_lines0, eps)
+                        : raw_hole_lines0,
+                    hole_lines1 = _ps_scl_offset_source_is_strictly_convex(ps_seam_clearance_loop_pts2d(hole), eps)
+                        ? _ps_scl_prune_collapsed_offset_lines(raw_hole_lines1, eps)
+                        : raw_hole_lines1,
+                    shared_hole_lines = _ps_scl_offset_source_is_strictly_convex(ps_seam_clearance_loop_pts2d(hole), eps)
+                        ? _ps_scl_shared_offset_lines(hole_lines0, hole_lines1)
+                        : [hole_lines0, hole_lines1],
+                    matched_hole_lines0 = shared_hole_lines[0],
+                    matched_hole_lines1 = shared_hole_lines[1],
+                    lines_valid = len(matched_hole_lines0) >= 3 && len(matched_hole_lines1) >= 3
+                )
+                object(
+                    hole=hole,
+                    lines0=matched_hole_lines0,
+                    lines1=matched_hole_lines1,
+                    shell_valid=lines_valid,
+                    clearance_valid=lines_valid && _ps_scl_offset_loop_valid(
+                        ps_seam_clearance_loop_pts2d(hole),
+                        clearance_lines,
+                        eps
+                    )
+                )
+        ],
+        valid_hole_offsets = [
+            for (offset = hole_offsets)
+                if (offset.clearance_valid && offset.shell_valid) offset
+        ],
+        holes = [for (offset = valid_hole_offsets) offset.hole],
+        hole_lines0 = [for (offset = valid_hole_offsets) offset.lines0],
+        hole_lines1 = [for (offset = valid_hole_offsets) offset.lines1],
         lineage = [
-            for (i = [0:1:len(ps_seam_clearance_loop_edge_kinds(loop))-1])
-                [
-                    ps_seam_clearance_loop_source_cell_idx(loop),
-                    ps_seam_clearance_loop_edge_ids(loop)[i],
-                    ps_seam_clearance_loop_edge_kinds(loop)[i]
-                ]
+            for (boundary = concat([loop], holes))
+                for (i = [0:1:len(ps_seam_clearance_loop_edge_kinds(boundary))-1])
+                    [
+                        ps_seam_clearance_loop_source_cell_idx(boundary),
+                        ps_seam_clearance_loop_edge_ids(boundary)[i],
+                        ps_seam_clearance_loop_edge_kinds(boundary)[i]
+                    ]
         ]
     )
-    ps_loop_shell_from_projected_lines(
+    ps_loop_shell_from_projected_lines_with_holes(
         lines0,
         lines1,
+        hole_lines0,
+        hole_lines1,
         z0,
         z1,
         "seam_clearance",
@@ -2274,7 +2728,8 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
 //   .
 //   - Returns: list of `ps_loop_shell` records
 //   .
-//   - Limitations/Gotchas: one shell per hidden ordered cut-cell loop; this is loop-region clearance, not per-segment corridor geometry
+//   - Limitations/Gotchas: one shell per hidden ordered cut-cell region; nested
+//     exposed boundaries remain open in the shell cap
 // Arguments:
 //   face_ctx = face-local context
 //   z0 = cap Z planes
@@ -2290,7 +2745,8 @@ function ps_face_seam_clearance_shells(
     clearance=0,
     eps=1e-8,
     filter_parent=true,
-    max_slope_offset=undef
+    max_slope_offset=undef,
+    material_policy="single_shell"
 ) =
     let(
         _ctx = assert(!is_undef(face_ctx), "ps_face_seam_clearance_shells: face_ctx must be defined"),
@@ -2298,7 +2754,7 @@ function ps_face_seam_clearance_shells(
         _z1 = assert(!is_undef(z1), "ps_face_seam_clearance_shells: z1 must be defined"),
         _clearance = assert(clearance >= 0, "ps_face_seam_clearance_shells: clearance must be >= 0"),
         _slope_limit = assert(is_undef(max_slope_offset) || max_slope_offset >= 0, "ps_face_seam_clearance_shells: max_slope_offset must be >= 0"),
-        loops = ps_face_seam_clearance_loops(face_ctx, eps, filter_parent)
+        loops = ps_face_seam_clearance_loops(face_ctx, eps, filter_parent, material_policy)
     )
     [
         for (li = [0:1:len(loops)-1])
@@ -2320,9 +2776,9 @@ function ps_face_seam_clearance_shells(
 // Arguments:
 //   eps = foreign cut controls
 //   filter_parent = foreign cut controls
-module place_on_face_seam_clearance_loops(eps=1e-8, filter_parent=true) {
+module place_on_face_seam_clearance_loops(eps=1e-8, filter_parent=true, material_policy="single_shell") {
     assert(!is_undef($ps_face_local_context), "place_on_face_seam_clearance_loops: requires place_on_faces context ($ps_face_local_context)");
-    loops = ps_face_seam_clearance_loops($ps_face_local_context, eps, filter_parent);
+    loops = ps_face_seam_clearance_loops($ps_face_local_context, eps, filter_parent, material_policy);
 
     for (li = [0:1:len(loops)-1]) {
         loop = loops[li];
@@ -2335,6 +2791,7 @@ module place_on_face_seam_clearance_loops(eps=1e-8, filter_parent=true) {
         $ps_seam_clearance_loop_edge_dihedrals = ps_seam_clearance_loop_edge_dihedrals(loop);
         $ps_seam_clearance_loop_source_cell_idx = ps_seam_clearance_loop_source_cell_idx(loop);
         $ps_seam_clearance_loop_area = ps_seam_clearance_loop_area(loop);
+        $ps_seam_clearance_loop_holes = ps_seam_clearance_loop_holes(loop);
         children();
     }
 }
@@ -2353,9 +2810,9 @@ module place_on_face_seam_clearance_loops(eps=1e-8, filter_parent=true) {
 //   eps = see `ps_face_seam_clearance_shells`
 //   filter_parent = see `ps_face_seam_clearance_shells`
 //   max_slope_offset = see `ps_face_seam_clearance_shells`
-module place_on_face_seam_clearance_shells(z0, z1, clearance=0, eps=1e-8, filter_parent=true, max_slope_offset=undef) {
+module place_on_face_seam_clearance_shells(z0, z1, clearance=0, eps=1e-8, filter_parent=true, max_slope_offset=undef, material_policy="single_shell") {
     assert(!is_undef($ps_face_local_context), "place_on_face_seam_clearance_shells: requires place_on_faces context ($ps_face_local_context)");
-    shells = ps_face_seam_clearance_shells($ps_face_local_context, z0, z1, clearance, eps, filter_parent, max_slope_offset);
+    shells = ps_face_seam_clearance_shells($ps_face_local_context, z0, z1, clearance, eps, filter_parent, max_slope_offset, material_policy);
 
     for (si = [0:1:len(shells)-1]) {
         shell = shells[si];
@@ -2371,7 +2828,7 @@ module place_on_face_seam_clearance_shells(z0, z1, clearance=0, eps=1e-8, filter
 
 // Module: ps_face_seam_clearance_volume()
 // Usage:
-//   ps_face_seam_clearance_volume(z0, z1, clearance, eps, filter_parent, max_slope_offset, convexity);
+//   ps_face_seam_clearance_volume(z0, z1, clearance, eps, filter_parent, max_slope_offset, convexity, material_policy);
 // Description:
 //   Render seam-clearance shells for the current placed face.
 //   .
@@ -2384,9 +2841,10 @@ module place_on_face_seam_clearance_shells(z0, z1, clearance=0, eps=1e-8, filter
 //   filter_parent = see `ps_face_seam_clearance_shells`
 //   max_slope_offset = see `ps_face_seam_clearance_shells`
 //   convexity = OpenSCAD hint
-module ps_face_seam_clearance_volume(z0, z1, clearance=0, eps=1e-8, filter_parent=true, max_slope_offset=undef, convexity=6) {
+//   material_policy = see `ps_face_seam_clearance_shells`
+module ps_face_seam_clearance_volume(z0, z1, clearance=0, eps=1e-8, filter_parent=true, max_slope_offset=undef, convexity=6, material_policy="single_shell") {
     assert(!is_undef($ps_face_local_context), "ps_face_seam_clearance_volume: requires place_on_faces context ($ps_face_local_context)");
-    shells = ps_face_seam_clearance_shells($ps_face_local_context, z0, z1, clearance, eps, filter_parent, max_slope_offset);
+    shells = ps_face_seam_clearance_shells($ps_face_local_context, z0, z1, clearance, eps, filter_parent, max_slope_offset, material_policy);
 
     for (shell = shells)
         ps_loop_shell(shell, convexity);
@@ -2655,7 +3113,8 @@ function _ps_face_seam_segment_sites_from_context(
     include_foreign=true,
     filter_parent=true,
     include_crossings=true,
-    split_material_spans=false
+    split_material_spans=false,
+    material_policy="single_shell"
 ) =
     let(
         face_pts3d_local = ps_face_local_context_pts3d_local(face_ctx),
@@ -2685,8 +3144,8 @@ function _ps_face_seam_segment_sites_from_context(
             ? undef
             : _ps_enriched_poly_faces_material(enriched),
         material_faces_idx = is_undef(material_faces0) ? poly_faces_idx : material_faces0,
-        material_partition = include_foreign
-            ? _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched)
+        material_partition = include_foreign || (include_crossings && material_policy == "signed_shell")
+            ? _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched, material_policy)
             : undef,
         boundary_sites = include_boundary
             ? _ps_face_boundary_span_sites(
@@ -2863,7 +3322,8 @@ function ps_face_seam_segment_sites(
     include_foreign=true,
     filter_parent=true,
     include_crossings=true,
-    split_material_spans=false
+    split_material_spans=false,
+    material_policy="single_shell"
 ) =
     _ps_face_seam_segment_sites_from_context(
         face_ctx,
@@ -2873,7 +3333,8 @@ function ps_face_seam_segment_sites(
         include_foreign,
         filter_parent,
         include_crossings,
-        split_material_spans
+        split_material_spans,
+        material_policy
     );
 
 function _ps_seg_optional_idx_selected(idx, indices) =
@@ -2911,7 +3372,8 @@ module place_on_face_seam_segments(
     filter_parent=true,
     foreign_indices=undef,
     support_only=false,
-    include_crossings=true
+    include_crossings=true,
+    material_policy="single_shell"
 ) {
     assert(!is_undef($ps_face_pts3d_local), "place_on_face_seam_segments: requires place_on_faces context ($ps_face_pts3d_local)");
     assert(!is_undef($ps_face_pts2d), "place_on_face_seam_segments: requires place_on_faces context ($ps_face_pts2d)");
@@ -2928,7 +3390,8 @@ module place_on_face_seam_segments(
         include_foreign,
         filter_parent,
         include_crossings,
-        support_only
+        support_only,
+        material_policy
     );
     sites = [
         for (site = all_sites)

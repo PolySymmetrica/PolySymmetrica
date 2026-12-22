@@ -85,6 +85,49 @@ function _ps_enriched_poly_face_topology_ids_from_components(faces, components) 
             ][0]
     ];
 
+function _ps_enriched_poly_build_edge_component_facts(
+    verts,
+    source_faces,
+    oriented_faces,
+    edges,
+    edge_faces,
+    components,
+    eps
+) =
+    [
+        for (ci = [0:1:len(components)-1])
+            let(
+                face_idxs = components[ci],
+                source_component_faces = [for (fi = face_idxs) source_faces[fi]],
+                oriented_component_faces = [for (fi = face_idxs) oriented_faces[fi]],
+                edge_idxs = [
+                    for (ei = [0:1:len(edges)-1])
+                        if (len([
+                            for (fi = edge_faces[ei])
+                                if (_ps_list_contains(face_idxs, fi)) fi
+                        ]) > 0)
+                            ei
+                ],
+                closed = len(edge_idxs) > 0
+                    && min([for (ei = edge_idxs) len(edge_faces[ei]) == 2 ? 1 : 0]) == 1,
+                source_winding_consistent = _ps_faces_winding_consistent(source_component_faces),
+                winding_consistent = _ps_faces_winding_consistent(oriented_component_faces),
+                all_faces_planar = len(face_idxs) > 0
+                    && max([for (fi = face_idxs) _ps_face_planarity_err(verts, source_faces[fi], eps)]) <= eps
+            )
+            object(
+                component_idx=ci,
+                face_idxs=face_idxs,
+                edge_idxs=edge_idxs,
+                closed=closed,
+                source_winding_consistent=source_winding_consistent,
+                winding_consistent=winding_consistent,
+                all_faces_planar=all_faces_planar,
+                source_signed_volume6_rhr=_ps_faces_signed_volume6_rhr(verts, source_component_faces),
+                signed_volume6_rhr=_ps_faces_signed_volume6_rhr(verts, oriented_component_faces)
+            )
+    ];
+
 function _ps_enriched_poly_face_facts(verts, faces, topology_component_ids, self_crossing_counts, eps, normal_eps) =
     [
         for (fi = [0:1:len(faces)-1])
@@ -213,7 +256,10 @@ function _ps_enriched_poly_record(
     crossing_frame_eps=undef,
     topology_components=undef,
     face_topology_component_ids=undef,
-    structural_facts=undef
+    structural_facts=undef,
+    edge_components=undef,
+    face_edge_component_ids=undef,
+    edge_component_facts=undef
 ) =
     let(
         _poly_ok = assert(is_object(poly), "_ps_enriched_poly_record: poly must be an object")
@@ -240,7 +286,10 @@ function _ps_enriched_poly_record(
         crossing_frame_eps=crossing_frame_eps,
         topology_components=topology_components,
         face_topology_component_ids=face_topology_component_ids,
-        structural_facts=structural_facts
+        structural_facts=structural_facts,
+        edge_components=edge_components,
+        face_edge_component_ids=face_edge_component_ids,
+        edge_component_facts=edge_component_facts
     );
 
 // Function: _ps_enriched_poly_with_crossings()
@@ -262,7 +311,10 @@ function _ps_enriched_poly_with_crossings(
     crossing_frame_eps=undef,
     topology_components=undef,
     face_topology_component_ids=undef,
-    structural_facts=undef
+    structural_facts=undef,
+    edge_components=undef,
+    face_edge_component_ids=undef,
+    edge_component_facts=undef
 ) =
     _ps_enriched_poly_record(
         poly=_ps_enriched_poly_poly(enriched),
@@ -288,7 +340,16 @@ function _ps_enriched_poly_with_crossings(
             : face_topology_component_ids,
         structural_facts=is_undef(structural_facts)
             ? _ps_enriched_poly_structural_facts(enriched)
-            : structural_facts
+            : structural_facts,
+        edge_components=is_undef(edge_components)
+            ? _ps_enriched_poly_edge_components(enriched)
+            : edge_components,
+        face_edge_component_ids=is_undef(face_edge_component_ids)
+            ? _ps_enriched_poly_face_edge_component_ids(enriched)
+            : face_edge_component_ids,
+        edge_component_facts=is_undef(edge_component_facts)
+            ? _ps_enriched_poly_edge_component_facts(enriched)
+            : edge_component_facts
     );
 
 // Function: _ps_enriched_poly()
@@ -326,6 +387,8 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
         vertex_edges = _ps_enriched_poly_build_vertex_edges(edges, len(verts)),
         topology_components = _ps_enriched_poly_face_vertex_components(faces_oriented),
         face_topology_component_ids = _ps_enriched_poly_face_topology_ids_from_components(faces_oriented, topology_components),
+        edge_components = _ps_face_components(faces_oriented),
+        face_edge_component_ids = _ps_enriched_poly_face_topology_ids_from_components(faces_oriented, edge_components),
         face_geometry = _ps_enriched_poly_face_facts(
             verts,
             faces_oriented,
@@ -336,7 +399,16 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
         ),
         edge_geometry = _ps_enriched_poly_edge_facts(verts, edges, edge_faces, face_geometry),
         vertex_geometry = _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges, edge_faces),
-        structural_facts = _ps_enriched_poly_build_structural_facts(faces, edge_faces)
+        structural_facts = _ps_enriched_poly_build_structural_facts(faces, edge_faces),
+        edge_component_facts = _ps_enriched_poly_build_edge_component_facts(
+            verts,
+            faces,
+            faces_oriented,
+            edges,
+            edge_faces,
+            edge_components,
+            eps
+        )
     )
     _ps_enriched_poly_record(
         poly,
@@ -353,7 +425,10 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
         faces_material,
         topology_components=topology_components,
         face_topology_component_ids=face_topology_component_ids,
-        structural_facts=structural_facts
+        structural_facts=structural_facts,
+        edge_components=edge_components,
+        face_edge_component_ids=face_edge_component_ids,
+        edge_component_facts=edge_component_facts
     );
 
 // Function: _ps_enriched_poly_is_record()
@@ -441,6 +516,34 @@ function _ps_enriched_poly_topology_components(enriched) = enriched["topology_co
 // Arguments:
 //   enriched = enriched-poly record
 function _ps_enriched_poly_face_topology_component_ids(enriched) = enriched["face_topology_component_ids"];
+
+// Function: _ps_enriched_poly_edge_components()
+// Usage:
+//   result = _ps_enriched_poly_edge_components(enriched);
+// Description:
+//   Return face-index groups connected through shared indexed edges.
+// Arguments:
+//   enriched = enriched-poly record
+function _ps_enriched_poly_edge_components(enriched) = enriched["edge_components"];
+
+// Function: _ps_enriched_poly_face_edge_component_ids()
+// Usage:
+//   result = _ps_enriched_poly_face_edge_component_ids(enriched);
+// Description:
+//   Return edge-connected component labels aligned with source faces.
+// Arguments:
+//   enriched = enriched-poly record
+function _ps_enriched_poly_face_edge_component_ids(enriched) = enriched["face_edge_component_ids"];
+
+// Function: _ps_enriched_poly_edge_component_facts()
+// Usage:
+//   result = _ps_enriched_poly_edge_component_facts(enriched);
+// Description:
+//   Return closure, winding, planarity and signed-volume facts for each
+//   edge-connected component.
+// Arguments:
+//   enriched = enriched-poly record
+function _ps_enriched_poly_edge_component_facts(enriched) = enriched["edge_component_facts"];
 
 // Function: _ps_enriched_poly_edges()
 // Usage:

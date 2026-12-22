@@ -18,6 +18,8 @@ The intrinsic layer currently carries:
   vertex-to-face/edge incidence;
 - face groups and per-face group labels derived from indexed face/vertex
   topology;
+- edge-connected shell components with face/edge membership, closure, source
+  and prepared winding coherence, per-face planarity, and signed-volume facts;
 - per-face, per-edge, and per-vertex intrinsic geometry facts;
 - geometric face-crossing events when a consumer has populated them.
 
@@ -151,11 +153,16 @@ transform parameters, cap/rule results, visibility or shell results,
 family classifications, or validation verdicts whose meaning depends on mode
 or epsilon.
 
-Current component groups are derived from indexed face/vertex topology. They
-are operation-local facts: geometric crossings do not join groups, and a
+Current topology component groups are derived from indexed face/vertex
+incidence. The separate edge-connected shell component groups are derived from
+shared indexed edges and include closure and winding facts. Both are
+operation-local facts: geometric crossings do not join groups, and a
 self-crossing face remains one group. Component labels are not stored on
-public descriptors and do not represent historical provenance. The derivation
-and its placement consumers are tracked in [#356](https://github.com/PolySymmetrica/PolySymmetrica/issues/356).
+public descriptors and do not represent historical provenance. A material
+consumer must choose which component relation it needs rather than treating
+these two groupings as interchangeable. The derivation and its placement
+consumers are tracked in [#356](https://github.com/PolySymmetrica/PolySymmetrica/issues/356)
+and [#378](https://github.com/PolySymmetrica/PolySymmetrica/issues/378).
 
 Construction helpers are deliberately selective about enrichment. The #357
 audit found no current migration that justifies paying for the full intrinsic
