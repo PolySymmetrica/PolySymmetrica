@@ -759,6 +759,30 @@ module test_material_exposure_policy__narrow_nested_gap_probes() {
         "gap probes remain in the parent and outside the child");
 }
 
+module test_seam_clearance_shells__drops_collapsed_holes() {
+    outer_pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    hole_pts = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [-0.1, 0.1]];
+    outer_cell = [outer_pts, [], [0, 1, 2, 3], ["parent", "parent", "parent", "parent"]];
+    hole_cell = [hole_pts, [], [0, 1, 2, 3], ["parent", "parent", "parent", "parent"]];
+    loop = _ps_scl_record(0, 0, outer_cell, [], [_ps_scl_record(1, 1, hole_cell, [])]);
+
+    retained = _ps_scl_shell(loop, [undef, undef, undef, undef], 0, 1, 0.09, 0, 1e-8);
+    collapsed = _ps_scl_shell(loop, [undef, undef, undef, undef], 0, 1, 0.15, 0, 1e-8);
+    retained_triangles = _test_shell_bottom_triangles(retained, 0);
+    collapsed_triangles = _test_shell_bottom_triangles(collapsed, 0);
+
+    assert(len([for (triangle = retained_triangles)
+        if (_test_point_in_triangle_2d([0, 0], triangle)) 1]) == 0,
+        "subcritical clearance retains the cavity hole");
+    assert(len([for (triangle = collapsed_triangles)
+        if (_test_point_in_triangle_2d([0, 0], triangle)) 1]) > 0,
+        "collapsed clearance removes the cavity hole");
+    assert(poly_valid(
+        _ps_poly_object(ps_loop_shell_points(collapsed), ps_loop_shell_faces(collapsed), 1),
+        "closed"
+    ), "collapsed-hole shell remains closed");
+}
+
 module test_material_exposure_policy__signed_shell_preserves_buried_island_topology() {
     cube = hexahedron();
     count = len(cube.verts);
@@ -1148,6 +1172,7 @@ module run_TestEnrichedPoly() {
     test_material_exposure_policy__signed_shell_supports_multiple_holes();
     test_loop_shells__supports_more_holes_than_outer_vertices();
     test_material_exposure_policy__narrow_nested_gap_probes();
+    test_seam_clearance_shells__drops_collapsed_holes();
     test_material_exposure_policy__signed_shell_preserves_buried_island_topology();
     test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells();
     test_cantitruncate__translation_preserves_geometry();
