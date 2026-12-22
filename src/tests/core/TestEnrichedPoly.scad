@@ -821,6 +821,41 @@ module test_loop_shells__concave_hole_uses_interior_bridge_probe() {
         "the concave cavity builds a closed loop shell");
 }
 
+module test_loop_shells__disjoint_holes_bridge_to_outer_boundary() {
+    outer = [[0, 0], [100, 0], [100, 100], [0, 100]];
+    hole0 = [[28, 43], [42, 43], [42, 55], [28, 55]];
+    hole1 = [[17, 17], [23, 17], [23, 22], [17, 22]];
+    outer_lines = [
+        for (i = [0:1:len(outer)-1])
+            let(d = outer[(i + 1) % len(outer)] - outer[i]) [outer[i], d / norm(d), false, i]
+    ];
+    hole_lines0 = [
+        for (i = [0:1:len(hole0)-1])
+            let(d = hole0[(i + 1) % len(hole0)] - hole0[i]) [hole0[i], d / norm(d), false, i]
+    ];
+    hole_lines1 = [
+        for (i = [0:1:len(hole1)-1])
+            let(d = hole1[(i + 1) % len(hole1)] - hole1[i]) [hole1[i], d / norm(d), false, i]
+    ];
+    shell = ps_loop_shell_from_projected_lines_with_holes(
+        outer_lines,
+        outer_lines,
+        [hole_lines0, hole_lines1],
+        [hole_lines0, hole_lines1],
+        0,
+        1
+    );
+    poly = _ps_poly_object(ps_loop_shell_points(shell), ps_loop_shell_faces(shell), 1);
+    triangles = _test_shell_bottom_triangles(shell, 0);
+
+    assert(poly_valid(poly, "closed"),
+        "two disjoint rectangular cavities produce a closed shell");
+    assert(len([for (triangle = triangles)
+        if (_test_point_in_triangle_2d([35, 49], triangle)
+                || _test_point_in_triangle_2d([20, 19.5], triangle)) 1]) == 0,
+        "both rectangular cavities remain open");
+}
+
 module test_seam_clearance_shells__prunes_collapsed_bevel() {
     outer_pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     hole_pts = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.09], [0.09, 0.1], [-0.1, 0.1]];
@@ -1281,6 +1316,7 @@ module run_TestEnrichedPoly() {
     test_material_exposure_policy__narrow_nested_gap_probes();
     test_seam_clearance_shells__drops_collapsed_holes();
     test_loop_shells__concave_hole_uses_interior_bridge_probe();
+    test_loop_shells__disjoint_holes_bridge_to_outer_boundary();
     test_seam_clearance_shells__prunes_collapsed_bevel();
     test_seam_clearance_shells__sloped_bevel_keeps_cap_correspondence();
     test_material_exposure_policy__signed_shell_preserves_buried_island_topology();

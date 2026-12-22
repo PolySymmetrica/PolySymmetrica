@@ -267,7 +267,18 @@ function _ps_ls_bridge_candidate_valid(outer, hole, oi, hi, eps=1e-8, all_holes=
     )
     bridge_clear && hole_clear && !bridge_crosses && len(_ps_ls_loop_self_hits(bridge, eps)) == 0;
 
-function _ps_ls_choose_bridge_pair(outer, hole, eps=1e-8, used_outer_points=[], all_holes=[], used_bridges=[]) =
+// Prefer independent slits from the original outer boundary when it has
+// enough vertices for every hole. For larger hole sets, chained bridges
+// remain available so valid shells are not limited by the outer vertex count.
+function _ps_ls_choose_bridge_pair(
+    outer,
+    hole,
+    eps=1e-8,
+    used_outer_points=[],
+    all_holes=[],
+    used_bridges=[],
+    preferred_points=[]
+) =
     let(
         pairs = [
             for (oi = [0:1:len(outer)-1])
@@ -281,8 +292,21 @@ function _ps_ls_choose_bridge_pair(outer, hole, eps=1e-8, used_outer_points=[], 
             for (pair = valid)
                 if (len([for (used = used_outer_points) if (norm(outer[pair[1]] - used) <= eps) 1]) == 0) pair
         ],
+        valid_preferred = [
+            for (pair = valid)
+                if (len(all_holes) <= len(preferred_points)
+                        && len([for (point = preferred_points) if (norm(outer[pair[1]] - point) <= eps) 1]) > 0)
+                    pair
+        ],
+        valid_preferred_unused = [
+            for (pair = valid_preferred)
+                if (len([for (used = used_outer_points) if (norm(outer[pair[1]] - used) <= eps) 1]) == 0) pair
+        ],
         _bridge_ok = assert(len(valid) > 0, "loop-shell hole bridge could not be constructed"),
-        source = len(valid_unused) > 0 ? valid_unused : valid,
+        source = len(valid_preferred_unused) > 0 ? valid_preferred_unused
+            : len(valid_preferred) > 0 ? valid_preferred
+            : len(valid_unused) > 0 ? valid_unused
+            : valid,
         best = min([for (pair = source) pair[0]])
     )
     [
@@ -381,7 +405,15 @@ function _ps_ls_bridge_one(outer_reference, current, hole, eps=1e-8, used_outer_
         hole_oriented = _ps_ls_poly_area2(hole) * _ps_ls_poly_area2(outer_reference) < 0
             ? hole
             : _ps_ls_reverse_loop(hole),
-        pair = _ps_ls_choose_bridge_pair(current, hole_oriented, eps, used_outer_points, all_holes, used_bridges),
+        pair = _ps_ls_choose_bridge_pair(
+            current,
+            hole_oriented,
+            eps,
+            used_outer_points,
+            all_holes,
+            used_bridges,
+            outer_reference
+        ),
         outer_point = current[pair[0]],
         current_idx = _ps_ls_first_point_idx(current, outer_point, eps),
         _idx = assert(!is_undef(current_idx), "loop-shell hole bridge could not locate outer vertex")
@@ -400,7 +432,15 @@ function _ps_ls_bridge_holes(outer, holes, eps=1e-8, hi=0, current=undef, used_o
         hole_oriented = _ps_ls_poly_area2(holes[hi]) * _ps_ls_poly_area2(outer) < 0
             ? holes[hi]
             : _ps_ls_reverse_loop(holes[hi]),
-        pair = _ps_ls_choose_bridge_pair(base, hole_oriented, eps, used_outer_points, holes, used_bridges),
+        pair = _ps_ls_choose_bridge_pair(
+            base,
+            hole_oriented,
+            eps,
+            used_outer_points,
+            holes,
+            used_bridges,
+            outer
+        ),
         bridge_outer_point = base[pair[0]],
         bridge_segment = [bridge_outer_point, hole_oriented[pair[1]]]
     )
