@@ -1,17 +1,29 @@
 # Face Arrangement and Boundary Models
 
-This note defines the intended next layer for self-crossing face work.
+This note describes the arrangement and boundary-model data layer for
+self-crossing faces. The root APIs `ps_face_arrangement(...)`,
+`ps_face_boundary_model(...)`, and `ps_face_segments(...)` are implemented in
+`segments.scad`. The explicit `ps_face_cells(...)` and `ps_face_atoms(...)`
+interfaces described later remain proposals and are not current APIs.
 
-It sits one level below the current `segments.scad` user-facing APIs and is
-meant to separate four ideas that are currently too entangled:
+For the supported rendering path that consumes these products, see
+[rendering_pipeline.md](rendering_pipeline.md).
+
+The current `segments.scad` flow is arrangement extraction, boundary
+reconstruction, filled simple cells through `ps_face_segments(...)`, then
+optional visibility filtering through `ps_face_visible_segments(...)`.
+`ps_face_atoms(...)` and the explicit cell API remain possible future layers.
+Use [segments.md](segments.md) for the current record shapes and semantics.
+
+The proposed extensions below would separate four ideas more explicitly:
 
 - arrangement extraction
 - filled-boundary reconstruction
 - filled simple cells
 - convex atoms used for clipping/CSG
 
-The goal is to make self-crossing faces behave like analyzable data first,
-before any later printing or punch-through logic consumes them.
+These extensions are design notes. They are not required by the current
+positive-region and proxy-replay printing path.
 
 ## Definitions
 
@@ -44,7 +56,7 @@ before any later printing or punch-through logic consumes them.
   A filled cell, or later an atom, that remains visible after face-local
   occlusion/cut filtering.
 
-## Intended Layering
+## Proposed Layering
 
 The intended progression is:
 
@@ -75,8 +87,9 @@ Roughly:
 - `ps_face_visible_segments(...)`
   is a later visibility-stage result, not the canonical base layer
 
-So this new arrangement/boundary-model layer is not meant to replace the
-current segment APIs immediately. It is meant to give them a clearer foundation.
+The current segment APIs already use the arrangement and boundary products.
+The proposed `ps_face_cells(...)` and `ps_face_atoms(...)` would refine that
+interface; they are not prerequisites for current rendering consumers.
 
 ## Proposed Root Data Products
 

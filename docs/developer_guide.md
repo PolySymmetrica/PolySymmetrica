@@ -399,12 +399,10 @@ from those boundary spans:
 - `ps_face_region_loop_shells(...)`
 - `ps_face_region_loop_volume(...)`
 
-See [face_arrangement.md](design/face_arrangement.md) for the planned next layer:
-
-- `ps_face_arrangement(...)`
-- `ps_face_boundary_model(...)`
-- `ps_face_cells(...)`
-- `ps_face_atoms(...)`
+See [face_arrangement.md](design/face_arrangement.md) for the implemented
+arrangement and boundary products, plus the status of the proposed cell/atom
+APIs. See [rendering_pipeline.md](design/rendering_pipeline.md) for the
+supported printing path through positive face regions and proxy replay.
 
 ### **3.7 Cantitruncation Notes**
 

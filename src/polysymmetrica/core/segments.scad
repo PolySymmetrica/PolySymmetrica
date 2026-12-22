@@ -1061,7 +1061,6 @@ module place_on_face_segments(eps=1e-8) {
         children();
     }
 }
-
 // Module: place_on_face_filled_boundary_source_edges()
 // Usage:
 //   place_on_face_filled_boundary_source_edges(eps, coords);
@@ -3544,79 +3543,4 @@ module place_on_face_visible_segments(eps=1e-8, filter_parent=true) {
         $ps_vis_seg_edge_kinds = s[3];
         children();
     }
-}
-
-module _ps_face_cut_strip(seg2d, face_thk, kerf=0.2, extend=0.5, z_pad=0.2, eps=1e-8) {
-    a = seg2d[0];
-    b = seg2d[1];
-    dx = b[0] - a[0];
-    dy = b[1] - a[1];
-    len2 = sqrt(dx*dx + dy*dy);
-    if (len2 > eps) {
-        ux = dx / len2;
-        uy = dy / len2;
-        nx = -uy;
-        ny = ux;
-        hw = kerf / 2;
-        a2 = [a[0] - ux * extend, a[1] - uy * extend];
-        b2 = [b[0] + ux * extend, b[1] + uy * extend];
-        pts = [
-            [a2[0] + nx*hw, a2[1] + ny*hw],
-            [b2[0] + nx*hw, b2[1] + ny*hw],
-            [b2[0] - nx*hw, b2[1] - ny*hw],
-            [a2[0] - nx*hw, a2[1] - ny*hw]
-        ];
-        linear_extrude(height = face_thk + 2*z_pad, center=true)
-            polygon(points = pts);
-    }
-}
-
-// Build a subtraction body from geometry-derived face cut segments.
-// Use inside place_on_faces(...), typically in difference() with a face plate/face polygon.
-module ps_face_cut_stencil(face_thk, kerf=0.2, extend=0.5, z_pad=0.2, eps=1e-8, filter_parent=true) {
-    assert(face_thk > 0, "ps_face_cut_stencil: face_thk must be > 0");
-    assert(!is_undef($ps_face_pts2d), "ps_face_cut_stencil: requires place_on_faces context");
-    assert(!is_undef($ps_face_idx), "ps_face_cut_stencil: requires place_on_faces context");
-    assert(!is_undef($ps_poly_faces_idx), "ps_face_cut_stencil: requires place_on_faces context");
-    assert(!is_undef($ps_poly_verts_local), "ps_face_cut_stencil: requires place_on_faces context");
-
-    segs = ps_face_geom_cut_segments(
-        $ps_face_pts2d,
-        $ps_face_idx,
-        $ps_poly_faces_idx,
-        $ps_poly_verts_local,
-        eps,
-        filter_parent,
-        ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
-    );
-    union() {
-        for (s = segs)
-            _ps_face_cut_strip(s, face_thk, kerf, extend, z_pad, eps);
-    }
-}
-
-// Extruded keep-mask built from the visible cells of the current face.
-// Use this in intersection() with a finished face body to keep only printable
-// face pieces instead of subtracting an oversized stencil hull.
-module ps_face_visible_mask(face_thk, z_pad=0.2, eps=1e-8, filter_parent=true) {
-    assert(face_thk > 0, "ps_face_visible_mask: face_thk must be > 0");
-    assert(!is_undef($ps_face_pts2d), "ps_face_visible_mask: requires place_on_faces context");
-    assert(!is_undef($ps_face_idx), "ps_face_visible_mask: requires place_on_faces context");
-    assert(!is_undef($ps_poly_faces_idx), "ps_face_visible_mask: requires place_on_faces context");
-    assert(!is_undef($ps_poly_verts_local), "ps_face_visible_mask: requires place_on_faces context");
-
-    segs = ps_face_visible_segments(
-        $ps_face_pts2d,
-        $ps_face_idx,
-        $ps_poly_faces_idx,
-        $ps_poly_verts_local,
-        eps,
-        filter_parent,
-        ps_target_local_poly_context_enriched_poly($ps_target_local_poly_context)
-    );
-    linear_extrude(height = face_thk + 2 * z_pad, center = true)
-        union() {
-            for (s = segs)
-                polygon(points = s[0]);
-        }
 }
