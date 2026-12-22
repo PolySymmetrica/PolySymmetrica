@@ -128,7 +128,8 @@ consumers before such an operation could be considered.
 
 Clearance shells are derived rendering geometry and can simplify features at
 their working tolerance. For a strictly convex hole, if inward offsetting
-collapses a short boundary edge, the shell builder prunes that edge and
-rebuilds the offset loop. If the whole loop collapses, the hole is omitted
-from both cap and wall construction. These choices do not alter the source
-poly or its topology.
+collapses a short boundary edge at either cap, the shell builder prunes the
+matching source edge from both caps to preserve side-wall correspondence and
+rebuilds the offset loops. If fewer than three corresponding edges remain,
+the hole is omitted from both cap and wall construction. These choices do
+not alter the source poly or its topology.

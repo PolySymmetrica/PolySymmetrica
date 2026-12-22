@@ -2562,6 +2562,17 @@ function _ps_scl_prune_collapsed_offset_lines(lines, eps=1e-8, depth=0) =
         ? (abs(_ps_seg_poly_area2(loop)) > eps && len(_ps_ls_loop_self_hits(loop, eps)) == 0 ? lines : [])
         : _ps_scl_prune_collapsed_offset_lines(kept, eps, depth + 1);
 
+function _ps_scl_shared_offset_lines(lines0, lines1) =
+    let(
+        source_ids0 = [for (line = lines0) line[3]],
+        source_ids1 = [for (line = lines1) line[3]],
+        shared_ids = [for (id = source_ids0) if (_ps_list_contains(source_ids1, id)) id]
+    )
+    [
+        [for (line = lines0) if (_ps_list_contains(shared_ids, line[3])) line],
+        [for (line = lines1) if (_ps_list_contains(shared_ids, line[3])) line]
+    ];
+
 // An inward offset can pass through a convex hole and produce an apparently
 // valid loop on the wrong side of its source boundaries.  The directed line
 // order is a topology invariant: each projected edge must still advance in
@@ -2658,13 +2669,20 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
                         : raw_hole_lines0,
                     hole_lines1 = _ps_scl_offset_source_is_strictly_convex(ps_seam_clearance_loop_pts2d(hole), eps)
                         ? _ps_scl_prune_collapsed_offset_lines(raw_hole_lines1, eps)
-                        : raw_hole_lines1
+                        : raw_hole_lines1,
+                    shared_hole_lines = _ps_scl_offset_source_is_strictly_convex(ps_seam_clearance_loop_pts2d(hole), eps)
+                        ? _ps_scl_shared_offset_lines(hole_lines0, hole_lines1)
+                        : [hole_lines0, hole_lines1],
+                    matched_hole_lines0 = shared_hole_lines[0],
+                    matched_hole_lines1 = shared_hole_lines[1],
+                    lines_valid = len(matched_hole_lines0) >= 3 && len(matched_hole_lines1) >= 3
                 )
                 object(
                     hole=hole,
-                    lines0=hole_lines0,
-                    lines1=hole_lines1,
-                    clearance_valid=_ps_scl_offset_loop_valid(
+                    lines0=matched_hole_lines0,
+                    lines1=matched_hole_lines1,
+                    shell_valid=lines_valid,
+                    clearance_valid=lines_valid && _ps_scl_offset_loop_valid(
                         ps_seam_clearance_loop_pts2d(hole),
                         clearance_lines,
                         eps
@@ -2673,7 +2691,7 @@ function _ps_scl_shell(loop, edge_dihedrals, z0, z1, clearance=0, max_slope_offs
         ],
         valid_hole_offsets = [
             for (offset = hole_offsets)
-                if (offset.clearance_valid) offset
+                if (offset.clearance_valid && offset.shell_valid) offset
         ],
         holes = [for (offset = valid_hole_offsets) offset.hole],
         hole_lines0 = [for (offset = valid_hole_offsets) offset.lines0],

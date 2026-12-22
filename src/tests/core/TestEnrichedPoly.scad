@@ -783,6 +783,44 @@ module test_seam_clearance_shells__drops_collapsed_holes() {
     ), "collapsed-hole shell remains closed");
 }
 
+module test_loop_shells__concave_hole_uses_interior_bridge_probe() {
+    outer = [[0, 0], [5, 0], [5, 5], [0, 5]];
+    hole = [[1, 1], [4, 1], [4, 4], [3, 4], [3, 2], [2, 2], [2, 4], [1, 4]];
+    hole_center = [2.5, 2.75];
+    interior_probe = _ps_ls_loop_interior_point(hole);
+    oriented_hole = _ps_ls_reverse_loop(hole);
+    pair = _ps_ls_choose_bridge_pair(outer, oriented_hole, 1e-8, [], [oriented_hole], []);
+    candidate = _ps_ls_bridge_candidate(outer, oriented_hole, pair[0], pair[1]);
+    outer_lines = [
+        for (i = [0:1:len(outer)-1])
+            let(d = outer[(i + 1) % len(outer)] - outer[i]) [outer[i], d / norm(d), false, i]
+    ];
+    hole_lines = [
+        for (i = [0:1:len(hole)-1])
+            let(d = hole[(i + 1) % len(hole)] - hole[i]) [hole[i], d / norm(d), false, i]
+    ];
+    shell = ps_loop_shell_from_projected_lines_with_holes(
+        outer_lines,
+        outer_lines,
+        [hole_lines],
+        [hole_lines],
+        0,
+        1
+    );
+    poly = _ps_poly_object(ps_loop_shell_points(shell), ps_loop_shell_faces(shell), 1);
+
+    assert(!_ps_ls_point_in_poly_evenodd(hole_center, hole),
+        "the vertex mean falls outside the concave U-shaped hole");
+    assert(_ps_ls_point_in_poly_evenodd(interior_probe, hole),
+        "the scanline probe is inside the concave hole");
+    assert(_ps_ls_bridge_candidate_valid(outer, oriented_hole, pair[0], pair[1], 1e-8, [oriented_hole], []),
+        "a valid bridge can be selected for a concave hole");
+    assert(len(_ps_ls_loop_self_hits(candidate, 1e-8)) == 0,
+        "the selected bridged boundary is simple");
+    assert(poly_valid(poly, "closed"),
+        "the concave cavity builds a closed loop shell");
+}
+
 module test_seam_clearance_shells__prunes_collapsed_bevel() {
     outer_pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     hole_pts = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.09], [0.09, 0.1], [-0.1, 0.1]];
@@ -804,6 +842,52 @@ module test_seam_clearance_shells__prunes_collapsed_bevel() {
         "bevel-collapsed offset preserves the cavity");
     assert(poly_valid(_ps_poly_object(ps_loop_shell_points(shell), ps_loop_shell_faces(shell), 1), "closed"),
         "bevel-collapsed hole shell remains closed");
+}
+
+module test_seam_clearance_shells__sloped_bevel_keeps_cap_correspondence() {
+    outer_pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    hole_pts = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.09], [0.09, 0.1], [-0.1, 0.1]];
+    outer = object(
+        record_kind="seam_clearance_loop",
+        idx=0,
+        pts2d=outer_pts,
+        edge_ids=[0, 1, 2, 3],
+        edge_kinds=["parent", "parent", "parent", "parent"],
+        edge_dihedrals=[undef, undef, undef, undef],
+        source_cell_idx=0,
+        holes=[],
+        area=4
+    );
+    hole = object(
+        record_kind="seam_clearance_loop",
+        idx=1,
+        pts2d=hole_pts,
+        edge_ids=[0, 1, 2, 3, 4],
+        edge_kinds=["cut", "cut", "cut", "cut", "cut"],
+        edge_dihedrals=[90, 90, 90, 90, 90],
+        source_cell_idx=1,
+        holes=[],
+        area=0.039
+    );
+    loop = object(
+        record_kind="seam_clearance_loop",
+        idx=0,
+        pts2d=outer_pts,
+        edge_ids=[0, 1, 2, 3],
+        edge_kinds=["parent", "parent", "parent", "parent"],
+        edge_dihedrals=[undef, undef, undef, undef],
+        source_cell_idx=0,
+        holes=[hole],
+        area=4 - hole.area
+    );
+    shell = _ps_scl_shell(loop, [undef, undef, undef, undef], 0, 0.04, 0, undef, 1e-8);
+    poly = _ps_poly_object(ps_loop_shell_points(shell), ps_loop_shell_faces(shell), 1);
+
+    assert(len(ps_loop_shell_bottom_loop2d(shell)) == 4
+            && len(ps_loop_shell_top_loop2d(shell)) == 4,
+        "both caps use the same pruned source-edge correspondence");
+    assert(poly_valid(poly, "closed"),
+        "slope-collapsed hole bevel produces a closed clearance shell");
 }
 
 module test_material_exposure_policy__signed_shell_preserves_buried_island_topology() {
@@ -1196,7 +1280,9 @@ module run_TestEnrichedPoly() {
     test_loop_shells__supports_more_holes_than_outer_vertices();
     test_material_exposure_policy__narrow_nested_gap_probes();
     test_seam_clearance_shells__drops_collapsed_holes();
+    test_loop_shells__concave_hole_uses_interior_bridge_probe();
     test_seam_clearance_shells__prunes_collapsed_bevel();
+    test_seam_clearance_shells__sloped_bevel_keeps_cap_correspondence();
     test_material_exposure_policy__signed_shell_preserves_buried_island_topology();
     test_material_exposure_policy__crossing_support_stays_inside_arrangement_cells();
     test_cantitruncate__translation_preserves_geometry();

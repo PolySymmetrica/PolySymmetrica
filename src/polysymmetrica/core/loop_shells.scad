@@ -100,6 +100,41 @@ function _ps_ls_ear_index(pts, idxs, sign, eps=1e-9, k=0) =
     )
     (convex && !contains && diagonal_clear) ? k : _ps_ls_ear_index(pts, idxs, sign, eps, k + 1);
 
+function _ps_ls_loop_interior_point(pts, eps=1e-9) =
+    let(
+        n = len(pts),
+        y_bands = [
+            for (a = pts, b = pts)
+                if (b[1] > a[1] + eps
+                        && len([for (p = pts)
+                            if (p[1] > a[1] + eps && p[1] < b[1] - eps) 1
+                        ]) == 0)
+                    (a[1] + b[1]) / 2
+        ],
+        probes = [
+            for (y = y_bands)
+                let(
+                    crossings = [
+                        for (i = [0:1:n-1])
+                            let(
+                                a = pts[i],
+                                b = pts[(i + 1) % n],
+                                crosses = (a[1] > y) != (b[1] > y)
+                            )
+                            if (crosses)
+                                a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+                    ]
+                )
+                for (i = len(crossings) < 2 ? [] : [0:1:len(crossings)-2])
+                    for (j = [i+1:1:len(crossings)-1])
+                        let(probe = [(crossings[i] + crossings[j]) / 2, y])
+                        if (_ps_ls_point_in_poly_evenodd(probe, pts, eps)) probe
+        ],
+        _probe = assert(n >= 3 && len(probes) > 0,
+            "loop-shell interior probe requires a simple nondegenerate loop")
+    )
+    probes[0];
+
 function _ps_ls_remove_at(list, idx) =
     [for (i = [0:1:len(list)-1]) if (i != idx) list[i]];
 
@@ -222,12 +257,9 @@ function _ps_ls_bridge_candidate(outer, hole, oi, hi) =
 function _ps_ls_bridge_candidate_valid(outer, hole, oi, hi, eps=1e-8, all_holes=[], used_bridges=[]) =
     let(
         bridge = _ps_ls_bridge_candidate(outer, hole, oi, hi),
-        hole_center = [
-            ps_sum([for (p = hole) p[0]]) / len(hole),
-            ps_sum([for (p = hole) p[1]]) / len(hole)
-        ],
+        hole_probe = _ps_ls_loop_interior_point(hole, eps),
         bridge_clear = !_ps_ls_segment_hits_hole(outer[oi], hole[hi], all_holes, eps),
-        hole_clear = !_ps_ls_point_in_poly_evenodd(hole_center, bridge, eps),
+        hole_clear = !_ps_ls_point_in_poly_evenodd(hole_probe, bridge, eps),
         bridge_crosses = len([
             for (used = used_bridges)
                 if (_ps_ls_segment_proper_intersects(outer[oi], hole[hi], used[0], used[1], eps)) 1
