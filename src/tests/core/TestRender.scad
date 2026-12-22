@@ -9,6 +9,7 @@ use <../../polysymmetrica/core/funcs.scad>
 use <../../polysymmetrica/core/validate.scad>
 use <../../polysymmetrica/models/platonics_all.scad>
 use <../../polysymmetrica/core/prisms.scad>
+use <../../polysymmetrica/core/truncation.scad>
 
 module assert_int_eq(a, b, msg="") {
     assert(a == b, str(msg, " expected=", b, " got=", a));
@@ -46,10 +47,24 @@ module test_ps_render_mesh__auto_triangulates_star_faces() {
     assert(poly_valid(q_auto, "star_ok"), "star auto triangulated mesh should be star_ok valid");
 }
 
+module test_ps_render_mesh__auto_keeps_atut_mesh_manifold() {
+    p = poly_truncate(tetrahedron(), t=-0.5);
+    mesh = ps_render_mesh(p, 1, "auto");
+    q = poly_make(mesh[0], mesh[1]);
+
+    assert(
+        max([for (f = p.faces) _ps_face_self_intersections(p.verts, f)]) > 0,
+        "anti-truncated tetrahedron should include self-crossing faces"
+    );
+    assert(_ps_edges_manifold(mesh[0], mesh[1]), "anti-truncated tetrahedron render mesh should be edge-manifold");
+    assert(poly_valid(q, "star_ok"), "anti-truncated tetrahedron render mesh should be star_ok valid");
+}
+
 module run_TestRender() {
     test_ps_render_mesh__auto_keeps_raw_on_convex_cube();
     test_ps_render_mesh__always_triangulates_cube();
     test_ps_render_mesh__auto_triangulates_star_faces();
+    test_ps_render_mesh__auto_keeps_atut_mesh_manifold();
 }
 
 run_TestRender();
