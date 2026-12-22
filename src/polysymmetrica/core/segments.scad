@@ -295,6 +295,49 @@ function _ps_seg_point_on_poly_boundary(pt, poly, eps=1e-9) =
             (_ps_seg_point_seg_dist(pt, a, b, eps) <= eps) ? 1 : 0
     ]) == 1;
 
+// Clip one segment into its positive-length intervals strictly inside a face
+// cycle. Boundary-only overlap and tangency produce no interval.
+function _ps_seg_clip_to_poly_interior(segment, poly, eps=1e-8) =
+    let(
+        a = segment[0],
+        b = segment[1],
+        length = norm(b - a),
+        param_eps = eps / max(length, eps),
+        cuts = [
+            for (i = [0:1:len(poly)-1])
+                let(
+                    c = poly[i],
+                    d = poly[(i + 1) % len(poly)],
+                    hit = _ps_seg_proper_intersection(
+                        [a[0], a[1], 0],
+                        [b[0], b[1], 0],
+                        [c[0], c[1], 0],
+                        [d[0], d[1], 0],
+                        eps
+                    ),
+                    tc = _ps_seg_point_param_on_segment(c, a, b, eps),
+                    td = _ps_seg_point_param_on_segment(d, a, b, eps)
+                ) each concat(
+                    is_undef(hit) ? [] : [hit[0]],
+                    !is_undef(tc) && tc > param_eps && tc < 1 - param_eps ? [tc] : [],
+                    !is_undef(td) && td > param_eps && td < 1 - param_eps ? [td] : []
+                )
+        ],
+        ts = _ps_seg_sort_uniq(concat([0, 1], cuts), param_eps)
+    )
+    length <= eps ? [] : [
+        for (i = [0:1:len(ts)-2])
+            let(
+                t0 = ts[i],
+                t1 = ts[i + 1],
+                midpoint = _ps_seg_interp2(a, b, (t0 + t1) / 2)
+            )
+            if (t1 - t0 > param_eps
+                    && _ps_seg_point_in_poly_nonzero(midpoint, poly, eps)
+                    && !_ps_seg_point_on_poly_boundary(midpoint, poly, eps))
+                [_ps_seg_interp2(a, b, t0), _ps_seg_interp2(a, b, t1)]
+    ];
+
 // Return robust interior samples for a cycle (works for concave simple
 // polygons): try centroid first, then inward-offset probes from each edge
 // midpoint. Callers that need a material classification should inspect all
@@ -2434,6 +2477,13 @@ function _ps_face_cut_site_material_spans(partition, segment2d, split_material_s
             _ps_face_cut_support_material_exposures(partition, segment2d, eps)
         ]];
 
+function _ps_face_cut_site_clipped_material_spans(partition, segment2d, face_pts2d, split_material_spans, eps=1e-8) =
+    [
+        for (span = _ps_face_cut_site_material_spans(partition, segment2d, split_material_spans, eps))
+            for (segment = _ps_seg_clip_to_poly_interior([span[0], span[1]], face_pts2d, eps))
+                [segment[0], segment[1], span[2]]
+    ];
+
 // Function: ps_face_seam_clearance_loops()
 // Usage:
 //   result = ps_face_seam_clearance_loops(face_ctx, eps, filter_parent);
@@ -3190,9 +3240,10 @@ function _ps_face_seam_segment_sites_from_context(
             : [],
         foreign_material_spans = [
             for (record = foreign_records)
-                _ps_face_cut_site_material_spans(
+                _ps_face_cut_site_clipped_material_spans(
                     material_partition,
                     ps_intrusion_segment2d_local(record),
+                    face_pts2d,
                     split_material_spans,
                     eps
                 )
@@ -3205,7 +3256,7 @@ function _ps_face_seam_segment_sites_from_context(
                     foreign_idx = ps_intrusion_foreign_idx(record),
                     foreign_kind = ps_intrusion_foreign_kind(record),
                     confidence = ps_intrusion_confidence(record),
-                    material_spans = foreign_material_spans[fi],
+                    material_spans = is_undef(foreign_material_spans[fi]) ? [] : foreign_material_spans[fi],
                     foreign_n = foreign_kind == "face"
                         ? ps_face_frame_normal(poly_verts_local, material_faces_idx[foreign_idx], eps)
                         : undef,
@@ -3246,9 +3297,10 @@ function _ps_face_seam_segment_sites_from_context(
             : [],
         crossing_material_spans = [
             for (record = crossing_records)
-                _ps_face_cut_site_material_spans(
+                _ps_face_cut_site_clipped_material_spans(
                     material_partition,
                     ps_intrusion_segment2d_local(record),
+                    face_pts2d,
                     split_material_spans,
                     eps
                 )
@@ -3260,7 +3312,7 @@ function _ps_face_seam_segment_sites_from_context(
                     record = crossing_records[ci],
                     crossing_idx = ps_intrusion_foreign_idx(record),
                     crossing_simple = _ps_seg_indexed_face_is_simple(poly_verts_local, poly_faces_idx, crossing_idx, eps),
-                    material_spans = crossing_material_spans[ci]
+                    material_spans = is_undef(crossing_material_spans[ci]) ? [] : crossing_material_spans[ci]
                 )
                 for (si = [0:1:len(material_spans)-1])
                     let(
@@ -3304,7 +3356,7 @@ function _ps_face_seam_segment_sites_from_context(
 //   .
 //   - Returns: seam site records for `place_on_face_seam_segments(...)`
 //   .
-//   - Limitations/Gotchas: context-first public entry point
+//   - Limitations/Gotchas: foreign and crossing sites contain only positive-length spans strictly inside the target face; boundary-only contacts are omitted
 // Arguments:
 //   face_ctx = face-local context
 //   eps = segmentation controls

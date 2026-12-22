@@ -770,7 +770,15 @@ combines two sources:
 
 - boundary spans from `ps_face_boundary_model(...)`, filtered by
   `boundary_kind`
-- exact foreign intrusion cuts from `ps_face_foreign_intrusion_records(...)`
+- foreign intrusion cuts from `ps_face_foreign_intrusion_records(...)`
+- cross-component geometric seams when `include_crossings=true`
+
+Foreign and crossing segments are split at target-face boundary intersections.
+Only positive-length spans whose interiors lie inside the target face are
+returned. A segment that lies along a face edge, touches the face at one point,
+or stays outside the face is omitted. A segment that enters and leaves a
+concave face may produce multiple interior spans. Explicit boundary sites are
+still controlled separately by `include_boundary` and `boundary_kind`.
 
 The returned records use the same accessor style as the other segment APIs:
 
