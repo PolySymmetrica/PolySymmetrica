@@ -682,18 +682,7 @@ function _ps_faces_volume_scale3(verts, faces) =
 function _ps_faces_signed_volume6_normalized_rhr(verts, faces) =
     _ps_faces_signed_volume6_rhr(verts, faces) / _ps_faces_volume_scale3(verts, faces);
 
-// Function: _ps_faces_winding_consistent()
-// Usage:
-//   result = _ps_faces_winding_consistent(faces, strict, allow_boundary);
-// Description:
-//   Check whether all shared edges have opposing directed windings.
-//   .
-//   - Returns: boolean
-// Arguments:
-//   faces = face list
-//   strict = when true, every undirected edge must appear exactly twice
-//   allow_boundary = also accept edges with one occurrence
-function _ps_faces_winding_consistent(faces, strict=true, allow_boundary=false) =
+function _ps_faces_winding_consistent_scan(faces, allow_boundary=false) =
     let(
         dir_edges = [
             for (f = faces)
@@ -719,9 +708,57 @@ function _ps_faces_winding_consistent(faces, strict=true, allow_boundary=false) 
                 back = len([for (de = dir_edges) if (de[0] == u && de[1] == v && de[2] == -1) 1])
             )
             (allow_boundary && fwd + back == 1) ||
-            (strict ? (fwd == 1 && back == 1) : (fwd == back && fwd > 0))
+            (fwd == back && fwd > 0)
                 ? 1 : 0
     ]) == 1;
+
+function _ps_faces_sorted_values_unique(values) =
+    len(values) < 2
+        || len([for (i = [1:1:len(values)-1]) if (values[i] == values[i-1]) 1]) == 0;
+
+function _ps_faces_winding_consistent_strict(faces, allow_boundary=false) =
+    let(
+        vertex_indices = [for (f = faces) each f],
+        max_vertex_idx = len(vertex_indices) == 0 ? -1 : max(vertex_indices),
+        vertex_stride = max_vertex_idx + 1,
+        directed_keys = [
+            for (f = faces)
+                for (k = [0:1:len(f)-1])
+                    let(
+                        a = f[k],
+                        b = f[(k+1)%len(f)],
+                        u = min([a, b]),
+                        v = max([a, b])
+                    )
+                    [u * vertex_stride + v, a < b ? 1 : -1]
+        ],
+        forward_keys = _ps_sort([for (edge = directed_keys) if (edge[1] == 1) edge[0]]),
+        reverse_keys = _ps_sort([for (edge = directed_keys) if (edge[1] == -1) edge[0]]),
+        has_edges = len(forward_keys) + len(reverse_keys) > 0,
+        forward_unique = _ps_faces_sorted_values_unique(forward_keys),
+        reverse_unique = _ps_faces_sorted_values_unique(reverse_keys)
+    )
+    has_edges && (
+        allow_boundary
+            ? forward_unique && reverse_unique
+            : forward_unique && forward_keys == reverse_keys
+    );
+
+// Function: _ps_faces_winding_consistent()
+// Usage:
+//   result = _ps_faces_winding_consistent(faces, strict, allow_boundary);
+// Description:
+//   Check whether all shared edges have opposing directed windings.
+//   .
+//   - Returns: boolean
+// Arguments:
+//   faces = face list
+//   strict = when true, every undirected edge must appear exactly twice
+//   allow_boundary = also accept edges with one occurrence
+function _ps_faces_winding_consistent(faces, strict=true, allow_boundary=false) =
+    strict
+        ? _ps_faces_winding_consistent_strict(faces, allow_boundary)
+        : _ps_faces_winding_consistent_scan(faces, allow_boundary);
 
 // Function: _ps_faces_semantic_origin_orient()
 // Usage:
@@ -1133,20 +1170,41 @@ function _ps_remove_first(list, v, i=0) =
     (list[i] == v) ? [for (j = [i+1:1:len(list)-1]) list[j]]
                   : concat([list[i]], _ps_remove_first(list, v, i+1));
 
+function _ps_sort_selection(list, acc=[]) =
+    (len(list) == 0) ? acc :
+    let(mn = _ps_list_min(list))
+    _ps_sort_selection(_ps_remove_first(list, mn), concat(acc, [mn]));
+
+function _ps_sort_median3(a, b, c) =
+    (a <= b)
+        ? (b <= c ? b : (a <= c ? c : a))
+        : (a <= c ? a : (b <= c ? c : b));
+
+function _ps_sort_quick(list) =
+    len(list) < 2 ? list :
+    let(
+        pivot = _ps_sort_median3(list[0], list[floor(len(list) / 2)], list[len(list)-1]),
+        lower = [for (value = list) if (value < pivot) value],
+        equal = [for (value = list) if (value == pivot) value],
+        upper = [for (value = list) if (value > pivot) value]
+    )
+    concat(_ps_sort_quick(lower), equal, _ps_sort_quick(upper));
+
 // Function: _ps_sort()
 // Usage:
 //   result = _ps_sort(list, acc);
 // Description:
-//   Sort a scalar list by selection recursion.
+//   Sort a numeric list, using selection recursion for short lists and a
+//   median-of-three quicksort for longer lists.
 //   .
 //   - Returns: ascending sorted list
 // Arguments:
 //   list = input list
 //   acc = accumulator
 function _ps_sort(list, acc=[]) =
-    (len(list) == 0) ? acc :
-    let(mn = _ps_list_min(list))
-    _ps_sort(_ps_remove_first(list, mn), concat(acc, [mn]));
+    len(list) <= 16
+        ? _ps_sort_selection(list, acc)
+        : concat(acc, _ps_sort_quick(list));
 
 ///////////////////////////////////////
 // ---- Polygon/polygram helpers ----
