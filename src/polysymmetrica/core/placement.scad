@@ -116,7 +116,7 @@ function _ps_edge_region_context_from_sites(edge_sites, face_sites, eps=1e-8) =
 
 // Function: _ps_face_site_neighbors_idx()
 // Usage:
-//   result = _ps_face_site_neighbors_idx(face, fi, faces0, edges, edge_faces);
+//   result = _ps_face_site_neighbors_idx(face, fi, face_edge_idxs, edge_faces);
 // Description:
 //   Build face-neighbor indices in face-edge order for one face site.
 //   .
@@ -124,16 +124,13 @@ function _ps_edge_region_context_from_sites(edge_sites, face_sites, eps=1e-8) =
 // Arguments:
 //   face = face index cycle
 //   fi = face index
-//   faces0 = oriented topology tables
-//   edges = oriented topology tables
-//   edge_faces = oriented topology tables
-function _ps_face_site_neighbors_idx(face, fi, faces0, edges, edge_faces) =
+//   face_edge_idxs = enriched edge indices in face-edge order
+//   edge_faces = face indices incident to each edge
+function _ps_face_site_neighbors_idx(face, fi, face_edge_idxs, edge_faces) =
     [
         for (k = [0:1:len(face)-1])
             let(
-                v0 = face[k],
-                v1 = face[(k+1)%len(face)],
-                ei = ps_find_edge_index(edges, v0, v1),
+                ei = face_edge_idxs[k],
                 adj = edge_faces[ei]
             )
             (len(adj) < 2) ? undef : ((adj[0] == fi) ? adj[1] : adj[0])
@@ -141,7 +138,7 @@ function _ps_face_site_neighbors_idx(face, fi, faces0, edges, edge_faces) =
 
 // Function: _ps_face_site_dihedrals()
 // Usage:
-//   result = _ps_face_site_dihedrals(face, fi, faces0, edges, edge_faces, face_n);
+//   result = _ps_face_site_dihedrals(face, fi, face_edge_idxs, edge_faces, face_n);
 // Description:
 //   Build per-edge face dihedrals in face-edge order for one face site.
 //   .
@@ -149,17 +146,14 @@ function _ps_face_site_neighbors_idx(face, fi, faces0, edges, edge_faces) =
 // Arguments:
 //   face = face index cycle
 //   fi = face index
-//   faces0 = oriented topology tables
-//   edges = oriented topology tables
-//   edge_faces = oriented topology tables
+//   face_edge_idxs = enriched edge indices in face-edge order
+//   edge_faces = face indices incident to each edge
 //   face_n = per-face normals
-function _ps_face_site_dihedrals(face, fi, faces0, edges, edge_faces, face_n) =
+function _ps_face_site_dihedrals(face, fi, face_edge_idxs, edge_faces, face_n) =
     [
         for (k = [0:1:len(face)-1])
             let(
-                v0 = face[k],
-                v1 = face[(k+1)%len(face)],
-                ei = ps_find_edge_index(edges, v0, v1),
+                ei = face_edge_idxs[k],
                 adj = edge_faces[ei],
                 n0 = face_n[fi],
                 n1 = (len(adj) < 2) ? n0 : face_n[(adj[0] == fi) ? adj[1] : adj[0]],
@@ -249,9 +243,13 @@ function _ps_face_site_from_local_poly(
         face_pts2d = ps_xy(face_pts3d_local),
         edges = _ps_edges_from_faces(faces),
         edge_faces = ps_edge_faces_table(faces, edges),
+        face_edge_idxs = [
+            for (edge = ps_cyclic_pairs(f))
+                ps_find_edge_index(edges, edge[0], edge[1])
+        ],
         face_n = [for (face = faces) ps_face_frame_normal(verts_local, face, eps)],
-        face_neighbors_idx = _ps_face_site_neighbors_idx(f, face_idx, faces, edges, edge_faces),
-        face_dihedrals = _ps_face_site_dihedrals(f, face_idx, faces, edges, edge_faces, face_n),
+        face_neighbors_idx = _ps_face_site_neighbors_idx(f, face_idx, face_edge_idxs, edge_faces),
+        face_dihedrals = _ps_face_site_dihedrals(f, face_idx, face_edge_idxs, edge_faces, face_n),
         frame = face_frame,
         face_local_context = ps_face_local_context(
             face_pts3d_local,
@@ -1115,16 +1113,16 @@ function ps_proxy_volume_group_face_replay_sites(group, ctx, eps=1e-8) =
 //   edge_len = explicit target edge length; overrides `inter_radius`.
 //   classify = optional `poly_classify(...)` result to reuse for family ids.
 //   classify_opts = optional `[detail, eps, radius, include_geom]` tuple used to compute classification when `classify` is `undef`.
-function _ps_face_sites_from_base(base) =
+function _ps_face_sites_from_base(base, indices=undef) =
     let(
         exp_edge_len = base.edge_len,
         scale = exp_edge_len,
         verts = base.verts,
         faces0 = base.faces_oriented,
-        edges = base.edges,
         edge_faces = base.edge_faces,
         face_n = base.face_normals,
         enriched = base.enriched_poly,
+        face_edges = _ps_enriched_poly_face_edges(enriched),
         face_geometry = _ps_enriched_poly_face_geometry(enriched),
         cls = base.classify,
         family_counts = base.family_counts,
@@ -1134,8 +1132,10 @@ function _ps_face_sites_from_base(base) =
     )
     [
         for (fi = [0:1:len(faces0)-1])
+            if (_ps_place_idx_selected(fi, indices))
             let(
                 f = faces0[fi],
+                face_edge_idxs = face_edges[fi],
                 fact = face_geometry[fi],
                 center = fact["center"] * scale,
                 ex = fact["ex"],
@@ -1167,8 +1167,8 @@ function _ps_face_sites_from_base(base) =
                 poly_verts_local = [for (p = poly_verts_local_raw) [p[0], p[1], p[2] - zmean]],
                 face_pts2d = ps_xy(face_pts3d_local),
                 frame = ps_placement_frame(center, ex, ey, ez),
-                face_neighbors_idx = _ps_face_site_neighbors_idx(f, fi, faces0, edges, edge_faces),
-                face_dihedrals = _ps_face_site_dihedrals(f, fi, faces0, edges, edge_faces, face_n)
+                face_neighbors_idx = _ps_face_site_neighbors_idx(f, fi, face_edge_idxs, edge_faces),
+                face_dihedrals = _ps_face_site_dihedrals(f, fi, face_edge_idxs, edge_faces, face_n)
             )
             object(
                 idx=fi,
@@ -1210,7 +1210,7 @@ function ps_face_sites(poly, inter_radius = 1, edge_len = undef, classify = unde
 //   .
 //   - Limitations/Gotchas: frame +Z follows the prepared face cycle. For
 //     immersed faces, material exposure can vary by region.
-//   - Limitations/Gotchas: `indices` filters the placement loop only; `ps_face_sites(...)` still builds the complete site list so element ids and classification metadata remain global
+//   - Limitations/Gotchas: selected sites retain their original global face indices and classification metadata
 // Arguments:
 //   poly = source poly descriptor.
 //   inter_radius = target interradius scale used when `edge_len` is `undef`.
@@ -1219,39 +1219,38 @@ function ps_face_sites(poly, inter_radius = 1, edge_len = undef, classify = unde
 //   classify_opts = optional `[detail, eps, radius, include_geom]` tuple used to compute classification when `classify` is `undef`.
 //   indices = `undef` for all faces, one face index, or a list of face indices.
 module place_on_faces(poly, inter_radius = 1, edge_len = undef, classify = undef, classify_opts = undef, indices = undef) {
-    sites = ps_face_sites(poly, inter_radius, edge_len, classify, classify_opts);
+    base = _ps_placement_base(poly, inter_radius, edge_len, classify, classify_opts);
+    sites = _ps_face_sites_from_base(base, indices);
 
     for (site = sites) {
         fi = ps_face_site_idx(site);
-        if (_ps_place_idx_selected(fi, indices)) {
-            frame = ps_face_site_frame(site);
+        frame = ps_face_site_frame(site);
 
-            // Per-face metadata (local-space friendly) - mean average values where faces are irregular
-            $ps_face_idx           = fi;
-            $ps_face_frame         = frame;
-            $ps_edge_len           = ps_face_site_edge_len(site);
-            $ps_vertex_count       = ps_face_site_vertex_count(site);
-            $ps_face_midradius     = ps_face_site_midradius(site);
-            $ps_face_radius        = ps_face_site_radius(site);
-            $ps_poly_center_local  = ps_face_site_poly_center_local(site);
-            $ps_face_pts2d         = ps_face_site_pts2d(site);
-            $ps_face_pts3d_local   = ps_face_site_pts3d_local(site);
-            $ps_poly_verts_local   = ps_face_site_poly_verts_local(site);
-            $ps_poly_faces_idx     = ps_face_site_poly_faces_idx(site);
-            $ps_face_planarity_err = ps_face_site_planarity_err(site);
-            $ps_face_is_planar     = ps_face_site_is_planar(site);
-            $ps_face_family_id     = ps_face_site_family_id(site);
-            $ps_face_family_count  = ps_face_site_face_family_count(site);
-            $ps_edge_family_count  = ps_face_site_edge_family_count(site);
-            $ps_vertex_family_count = ps_face_site_vertex_family_count(site);
-            $ps_face_neighbors_idx = ps_face_site_neighbors_idx(site);
-            $ps_face_dihedrals     = ps_face_site_dihedrals(site);
-            $ps_target_local_poly_context = ps_face_site_target_local_poly_context(site);
-            $ps_face_local_context        = ps_face_site_face_local_context(site);
+        // Per-face metadata (local-space friendly) - mean average values where faces are irregular
+        $ps_face_idx           = fi;
+        $ps_face_frame         = frame;
+        $ps_edge_len           = ps_face_site_edge_len(site);
+        $ps_vertex_count       = ps_face_site_vertex_count(site);
+        $ps_face_midradius     = ps_face_site_midradius(site);
+        $ps_face_radius        = ps_face_site_radius(site);
+        $ps_poly_center_local  = ps_face_site_poly_center_local(site);
+        $ps_face_pts2d         = ps_face_site_pts2d(site);
+        $ps_face_pts3d_local   = ps_face_site_pts3d_local(site);
+        $ps_poly_verts_local   = ps_face_site_poly_verts_local(site);
+        $ps_poly_faces_idx     = ps_face_site_poly_faces_idx(site);
+        $ps_face_planarity_err = ps_face_site_planarity_err(site);
+        $ps_face_is_planar     = ps_face_site_is_planar(site);
+        $ps_face_family_id     = ps_face_site_family_id(site);
+        $ps_face_family_count  = ps_face_site_face_family_count(site);
+        $ps_edge_family_count  = ps_face_site_edge_family_count(site);
+        $ps_vertex_family_count = ps_face_site_vertex_family_count(site);
+        $ps_face_neighbors_idx = ps_face_site_neighbors_idx(site);
+        $ps_face_dihedrals     = ps_face_site_dihedrals(site);
+        $ps_target_local_poly_context = ps_face_site_target_local_poly_context(site);
+        $ps_face_local_context        = ps_face_site_face_local_context(site);
 
-            multmatrix(ps_placement_frame_matrix(frame))
-                children();
-        }
+        multmatrix(ps_placement_frame_matrix(frame))
+            children();
     }
 }
 
