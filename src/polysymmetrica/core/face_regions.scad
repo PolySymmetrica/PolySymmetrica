@@ -844,15 +844,18 @@ function _ps_face_region_loop_shells_from_fields(
         _z1 = assert(!is_undef(z1), "ps_face_region_loop_shells: z1 must be defined"),
         _inset = assert(boundary_inset >= 0, "ps_face_region_loop_shells: boundary_inset must be >= 0"),
         arr = ps_face_arrangement(face_pts3d_local, eps),
+        bm = _ps_face_boundary_model_from_arr(arr, eps),
         input_sign = _ps_seg_fill_target_sign(arr, eps),
         cell_winding_signs = _ps_fr_cell_winding_signs(face_pts3d_local, arr[4], eps),
-        sites = _ps_face_boundary_span_sites(
+        sites = _ps_face_boundary_span_sites_from_arr(
             face_pts3d_local,
             face_idx,
             poly_faces_idx,
             poly_verts_local,
             face_neighbors_idx,
             face_dihedrals,
+            arr,
+            bm,
             eps,
             material_poly_faces_idx
         ),
