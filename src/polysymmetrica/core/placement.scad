@@ -243,9 +243,13 @@ function _ps_face_site_from_local_poly(
         face_pts2d = ps_xy(face_pts3d_local),
         edges = _ps_edges_from_faces(faces),
         edge_faces = ps_edge_faces_table(faces, edges),
+        face_edge_idxs = [
+            for (edge = ps_cyclic_pairs(f))
+                ps_find_edge_index(edges, edge[0], edge[1])
+        ],
         face_n = [for (face = faces) ps_face_frame_normal(verts_local, face, eps)],
-        face_neighbors_idx = _ps_face_site_neighbors_idx(f, face_idx, faces, edges, edge_faces),
-        face_dihedrals = _ps_face_site_dihedrals(f, face_idx, faces, edges, edge_faces, face_n),
+        face_neighbors_idx = _ps_face_site_neighbors_idx(f, face_idx, face_edge_idxs, edge_faces),
+        face_dihedrals = _ps_face_site_dihedrals(f, face_idx, face_edge_idxs, edge_faces, face_n),
         frame = face_frame,
         face_local_context = ps_face_local_context(
             face_pts3d_local,
