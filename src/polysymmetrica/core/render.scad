@@ -66,7 +66,8 @@ function _ps_render_face_semantic_tris3(verts, f, eps=1e-8) =
         ez = ps_face_frame_normal(verts, f, eps),
         a0 = verts[f[0]] - center,
         proj = a0 - ez * v_dot(a0, ez),
-        ex = (norm(proj) <= eps) ? [1,0,0] : proj / norm(proj),
+        proj_len = norm(proj),
+        ex = (proj_len <= eps) ? [1,0,0] : proj / proj_len,
         ey = v_cross(ez, ex),
         face_pts_local = [
             for (vi = f)
@@ -85,12 +86,10 @@ function _ps_render_face_semantic_tris3(verts, f, eps=1e-8) =
     ];
 
 function _ps_render_face_tris3(verts, f, eps=1e-8, semantic=false) =
-    (_ps_face_self_intersections(verts, f, eps) > 0)
-        ? (semantic
-            ? _ps_render_face_semantic_tris3(verts, f, eps)
-            : _ps_render_face_centroid_fan_tris3(verts, f))
-        : (semantic
-            ? _ps_render_face_semantic_tris3(verts, f, eps)
+    semantic
+        ? _ps_render_face_semantic_tris3(verts, f, eps)
+        : (_ps_face_self_intersections(verts, f, eps) > 0
+            ? _ps_render_face_centroid_fan_tris3(verts, f)
             : _ps_seg_face_tris3(f, verts, eps));
 
 function _ps_render_find_point(list, p, eps, i=0) =
@@ -168,11 +167,10 @@ function ps_render_mesh(poly, inter_radius = 1, triangulate = "auto", eps=1e-8) 
             (max([for (f = faces) _ps_render_face_needs_triangulation(verts, f, eps) ? 1 : 0]) == 1)
     )
     need_tri
-        ? let(
-            semantic_mesh = _ps_render_tri_mesh(verts, faces, eps, true),
-            boundary_mesh = _ps_render_tri_mesh(verts, faces, eps, false)
-        )
-        _ps_render_mesh_is_closed_coherent(semantic_mesh) ? semantic_mesh : boundary_mesh
+        ? let(semantic_mesh = _ps_render_tri_mesh(verts, faces, eps, true))
+            _ps_render_mesh_is_closed_coherent(semantic_mesh)
+                ? semantic_mesh
+                : _ps_render_tri_mesh(verts, faces, eps, false)
         : [verts, faces];
 
 // Module: poly_render()
