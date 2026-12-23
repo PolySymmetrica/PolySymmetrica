@@ -60,6 +60,14 @@ jobs finish, an aggregate `STATUS: PASS`, `STATUS: FAIL`, or `STATUS: ERROR`
 banner is printed before the counts; execution errors take precedence over
 image diffs.
 
+When diff mode finds image failures, it creates
+`target/regression-tests/report/index.html`. Open that file in a browser to
+review each exact baseline alongside its actual render, use the wipe slider to
+compare them, and expand the ImageMagick difference image. The report bundles
+copies of the baseline, actual, and difference PNGs for failed tests, so it
+works offline and stays matched to the baseline used by that run. CI uploads
+the report with the other `target/regression-tests` artifacts on failure.
+
 Render/compare jobs run with GNU `parallel` when it is available. Other
 commands named `parallel`, such as moreutils parallel, are ignored. The default
 fan-out is `REGRESSION_JOBS=4`; set `REGRESSION_JOBS=1` for serial output or a
@@ -82,6 +90,7 @@ budget for renderer antialiasing drift; `strict` allows no changed pixels.
 - `baselines/openscad/`: committed expected PNGs and renderer version marker.
 - `target/regression-tests/actual/`: generated images in `diff` mode.
 - `target/regression-tests/diff/`: ImageMagick difference images in `diff` mode.
+- `target/regression-tests/report/`: standalone failure report and its image bundle.
 - `target/regression-tests/logs/`: OpenSCAD render, list, compare, and status logs.
 
 Do not commit `.tmp/` outputs or OpenSCAD `.log` sidecars. Commit only case

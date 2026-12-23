@@ -604,7 +604,8 @@ compare_images() {
     if [[ "${changed}" -gt "${MAX_CHANGED_PIXELS}" ]]; then
         echo "$(fail_label): ${actual}"
         echo "      changed_pixels=${changed}, allowed=${MAX_CHANGED_PIXELS}, fuzz=${FUZZ}"
-        record_regression_result "FAIL" "${case_file}" "${idx}" "${name}" "image differs; actual=${actual}; diff=${diff}"
+        record_regression_result "FAIL" "${case_file}" "${idx}" "${name}" \
+            "image differs; changed_pixels=${changed}; allowed=${MAX_CHANGED_PIXELS}; fuzz=${FUZZ}; baseline=${expected}; actual=${actual}; diff=${diff}"
         return 1
     fi
 
@@ -759,12 +760,30 @@ if [[ "${total_failures}" -eq 0 && "${failures}" -ne 0 ]]; then
     status="ERROR"
 fi
 
+report_index=""
+if [[ "${MODE}" == "diff" && "${image_failures}" -gt 0 ]]; then
+    report_root="${TARGET_REG_ROOT}/report"
+    if python3 "${SCRIPT_DIR}/create_failure_report.py" \
+        --status-root "${RESULT_ROOT}" \
+        --baseline-root "${BASELINE_ROOT}" \
+        --actual-root "${ACTUAL_ROOT}" \
+        --diff-root "${DIFF_ROOT}" \
+        --report-root "${report_root}"; then
+        report_index="${report_root}/index.html"
+    else
+        echo "WARNING: Could not create visual regression failure report."
+    fi
+fi
+
 print_status_banner "${status}"
 
 if [[ "${total_failures}" -ne 0 ]]; then
     print_regression_result_summary
     echo "Actual images: ${ACTUAL_ROOT}"
     echo "Diff images: ${DIFF_ROOT}"
+    if [[ -n "${report_index}" ]]; then
+        echo "Failure report: ${report_index}"
+    fi
     print_version_drift_notice
     exit 1
 fi
