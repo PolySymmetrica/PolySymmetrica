@@ -60,12 +60,38 @@ function _ps_render_face_centroid_fan_tris3(verts, f) =
     (n < 3) ? [] :
     [ for (k = [0:1:n-1]) [verts[f[k]], verts[f[(k+1)%n]], c] ];
 
-function _ps_render_face_tris3(verts, f, eps=1e-8) =
-    // Self-intersecting faces use centroid fan to preserve original boundary
-    // edges (keeps shell closed against adjacent faces).
+function _ps_render_face_semantic_tris3(verts, f, eps=1e-8) =
+    let(
+        center = ps_face_centroid(verts, f),
+        ez = ps_face_frame_normal(verts, f, eps),
+        a0 = verts[f[0]] - center,
+        proj = a0 - ez * v_dot(a0, ez),
+        ex = (norm(proj) <= eps) ? [1,0,0] : proj / norm(proj),
+        ey = v_cross(ez, ex),
+        face_pts_local = [
+            for (vi = f)
+                let(v = verts[vi] - center)
+                [v_dot(v, ex), v_dot(v, ey), v_dot(v, ez)]
+        ],
+        face_idx = [for (i = [0:1:len(f)-1]) i],
+        tris_local = _ps_seg_face_tris3(face_idx, face_pts_local, eps)
+    )
+    [
+        for (tri = tris_local)
+            [
+                for (p = tri)
+                    center + ex * p[0] + ey * p[1] + ez * p[2]
+            ]
+    ];
+
+function _ps_render_face_tris3(verts, f, eps=1e-8, semantic=false) =
     (_ps_face_self_intersections(verts, f, eps) > 0)
-        ? _ps_render_face_centroid_fan_tris3(verts, f)
-        : _ps_seg_face_tris3(f, verts, eps);
+        ? (semantic
+            ? _ps_render_face_semantic_tris3(verts, f, eps)
+            : _ps_render_face_centroid_fan_tris3(verts, f))
+        : (semantic
+            ? _ps_render_face_semantic_tris3(verts, f, eps)
+            : _ps_seg_face_tris3(f, verts, eps));
 
 function _ps_render_find_point(list, p, eps, i=0) =
     (i >= len(list)) ? -1 :
@@ -90,11 +116,11 @@ function _ps_render_tri_nondegenerate(verts, f, eps=1e-12) =
     )
     norm(n) > eps;
 
-function _ps_render_tri_mesh(verts, faces, eps=1e-8) =
+function _ps_render_tri_mesh(verts, faces, eps=1e-8, semantic=false) =
     let(
         tris3 = [
             for (f = faces)
-                for (t = _ps_render_face_tris3(verts, f, eps))
+                for (t = _ps_render_face_tris3(verts, f, eps, semantic))
                     t
         ],
         raw_pts = [for (t = tris3) for (p = t) p],
@@ -111,6 +137,11 @@ function _ps_render_tri_mesh(verts, faces, eps=1e-8) =
     )
     [uniq_pts, tri_faces];
 
+function _ps_render_mesh_is_closed_coherent(mesh) =
+    len(mesh[1]) > 0 &&
+    _ps_edges_manifold(mesh[0], mesh[1]) &&
+    _ps_edges_winding_ok(mesh[1], true);
+
 // Function: ps_render_mesh()
 // Usage:
 //   result = ps_render_mesh(poly, inter_radius=1, triangulate="auto", eps=1e-8);
@@ -120,7 +151,10 @@ function _ps_render_tri_mesh(verts, faces, eps=1e-8) =
 // Arguments:
 //   poly = source poly descriptor
 //   inter_radius = rendered inter-radius scale
-//   triangulate = `"auto"`, `"always"`/`true`, or `"raw"`/`false`
+//   triangulate = `"auto"`, `"always"`/`true`, or `"raw"`/`false`. Auto and
+//     always prefer semantic filled-cell triangles when they form an
+//     closed, coherent mesh; otherwise self-crossing faces use a centroid fan to
+//     preserve the indexed shell boundary.
 //   eps = triangulation tolerance
 function ps_render_mesh(poly, inter_radius = 1, triangulate = "auto", eps=1e-8) =
     let(
@@ -133,7 +167,13 @@ function ps_render_mesh(poly, inter_radius = 1, triangulate = "auto", eps=1e-8) 
             force_raw ? false :
             (max([for (f = faces) _ps_render_face_needs_triangulation(verts, f, eps) ? 1 : 0]) == 1)
     )
-    need_tri ? _ps_render_tri_mesh(verts, faces, eps) : [verts, faces];
+    need_tri
+        ? let(
+            semantic_mesh = _ps_render_tri_mesh(verts, faces, eps, true),
+            boundary_mesh = _ps_render_tri_mesh(verts, faces, eps, false)
+        )
+        _ps_render_mesh_is_closed_coherent(semantic_mesh) ? semantic_mesh : boundary_mesh
+        : [verts, faces];
 
 // Module: poly_render()
 // Usage:

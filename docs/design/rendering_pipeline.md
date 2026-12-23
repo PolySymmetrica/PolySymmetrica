@@ -58,10 +58,16 @@ APIs.
 ## Separate `poly_render(...)` Path
 
 `poly_render(...)` triangulates the structural descriptor for display. It uses
-face segmentation for simple and concave faces. Self-intersecting faces still
-use a centroid fan to preserve the original face boundary in the mesh. That
-known rendering limitation is tracked separately in issue #170; it does not
-change the supported face-plate and proxy-replay path above.
+face segmentation for simple and concave faces. For self-intersecting faces,
+automatic triangulation first tries the non-zero filled cells. It accepts that
+mesh only when its indexed edges remain two-sided. If the semantic cells do
+not form a closed edge-manifold mesh, rendering falls back to centroid fans to
+preserve the source shell boundary. For example, this gives semantic triangles
+for the anti-truncated tetrahedron while retaining the boundary fan for the
+`{5/2}` antiprism, whose semantic cap cells create three-sided edges where
+they meet the side faces. This rendering limitation is tracked in #170 and
+requires a 3D face-region realization to remove safely; it does not change the
+supported face-plate and proxy-replay path above.
 
 ## Scope Limits
 
