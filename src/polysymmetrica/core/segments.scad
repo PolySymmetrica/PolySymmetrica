@@ -705,11 +705,11 @@ function _ps_seg_boundary_span_kind_matches(public_kind, kind="all") =
     (kind == "generated") ? (public_kind != "source_edge") :
     public_kind == kind;
 
-// Function: _ps_face_boundary_span_sites()
+// Function: _ps_face_boundary_span_sites_from_arr()
 // Usage:
-//   result = _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps, material_poly_faces_idx);
+//   result = _ps_face_boundary_span_sites_from_arr(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, arr, bm, eps, material_poly_faces_idx);
 // Description:
-//   Build internal dihedral-aware boundary-span site records for the current face.
+//   Build internal dihedral-aware boundary-span site records from an existing face arrangement and boundary model.
 //   .
 //   - Returns: list of named `boundary_span_site` object records
 //   .
@@ -721,13 +721,17 @@ function _ps_seg_boundary_span_kind_matches(public_kind, kind="all") =
 //   poly_verts_local = full poly in current face-local coordinates
 //   face_neighbors_idx = current face-edge metadata
 //   face_dihedrals = current face-edge metadata
+//   arr = face arrangement for `face_pts3d_local`
+//   bm = boundary model derived from `arr`
 //   eps = geometric tolerance
 //   material_poly_faces_idx = optional face cycles used for material-side normals
-function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps=1e-8, material_poly_faces_idx=undef) =
+function _ps_face_boundary_span_sites_from_arr(
+    face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local,
+    face_neighbors_idx, face_dihedrals, arr, bm, eps=1e-8,
+    material_poly_faces_idx=undef
+) =
     let(
-        arr = ps_face_arrangement(face_pts3d_local, eps),
         cells = arr[4],
-        bm = ps_face_boundary_model(face_pts3d_local, eps),
         spans = bm[3]
     )
     [
@@ -792,6 +796,24 @@ function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx
                 public_kind
             )
     ];
+
+function _ps_face_boundary_span_sites(face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local, face_neighbors_idx, face_dihedrals, eps=1e-8, material_poly_faces_idx=undef) =
+    let(
+        arr = ps_face_arrangement(face_pts3d_local, eps),
+        bm = _ps_face_boundary_model_from_arr(arr, eps)
+    )
+    _ps_face_boundary_span_sites_from_arr(
+        face_pts3d_local,
+        face_idx,
+        poly_faces_idx,
+        poly_verts_local,
+        face_neighbors_idx,
+        face_dihedrals,
+        arr,
+        bm,
+        eps,
+        material_poly_faces_idx
+    );
 
 // Function: ps_face_arrangement()
 // Usage:
@@ -883,9 +905,8 @@ function ps_face_arrangement(face_pts3d_local, eps=1e-8) =
 // Arguments:
 //   face_pts3d_local = loop in face-local 3D
 //   eps = geometric tolerance
-function ps_face_boundary_model(face_pts3d_local, eps=1e-8) =
+function _ps_face_boundary_model_from_arr(arr, eps=1e-8) =
     let(
-        arr = ps_face_arrangement(face_pts3d_local, eps),
         nodes = arr[2],
         spans = arr[3],
         target_sign = _ps_seg_fill_target_sign(arr, eps),
@@ -926,6 +947,9 @@ function ps_face_boundary_model(face_pts3d_local, eps=1e-8) =
     )
     ["nonzero", filled_cell_ids, boundary_loops, boundary_spans];
 
+function ps_face_boundary_model(face_pts3d_local, eps=1e-8) =
+    _ps_face_boundary_model_from_arr(ps_face_arrangement(face_pts3d_local, eps), eps);
+
 // Function: ps_face_filled_boundary_source_edges()
 // Usage:
 //   result = ps_face_filled_boundary_source_edges(face_pts3d_local, eps);
@@ -943,7 +967,7 @@ function ps_face_filled_boundary_source_edges(face_pts3d_local, eps=1e-8) =
         n = len(face_pts3d_local),
         arr = ps_face_arrangement(face_pts3d_local, eps),
         cells = arr[4],
-        bm = ps_face_boundary_model(face_pts3d_local, eps),
+        bm = _ps_face_boundary_model_from_arr(arr, eps),
         spans = bm[3]
     )
     [
