@@ -1825,7 +1825,7 @@ function ps_edge_sites(poly, inter_radius = 1, edge_len = undef, classify = unde
 //   edge_len = explicit target edge length; overrides `inter_radius`.
 //   classify = optional `poly_classify(...)` result to reuse for family ids.
 //   classify_opts = optional `[detail, eps, radius, include_geom]` tuple used to compute classification when `classify` is `undef`.
-function ps_vertex_sites(poly, inter_radius = 1, edge_len = undef, classify = undef, classify_opts = undef) =
+function _ps_vertex_sites(poly, inter_radius, edge_len, classify, classify_opts, indices=undef) =
     let(
         exp_edge_len = is_undef(edge_len) ? inter_radius * poly.e_over_ir : edge_len,
         scale = exp_edge_len,
@@ -1842,6 +1842,7 @@ function ps_vertex_sites(poly, inter_radius = 1, edge_len = undef, classify = un
     )
     [
         for (vi = [0:1:len(verts)-1])
+            if (_ps_place_idx_selected(vi, indices))
             let(
                 v0 = verts[vi] * scale,
                 ez = v_norm(v0),
@@ -1885,6 +1886,9 @@ function ps_vertex_sites(poly, inter_radius = 1, edge_len = undef, classify = un
             )
     ];
 
+function ps_vertex_sites(poly, inter_radius = 1, edge_len = undef, classify = undef, classify_opts = undef) =
+    _ps_vertex_sites(poly, inter_radius, edge_len, classify, classify_opts);
+
 // Module: place_on_vertices()
 // Usage:
 //   place_on_vertices(poly, inter_radius, edge_len, classify, classify_opts, indices);
@@ -1893,7 +1897,7 @@ function ps_vertex_sites(poly, inter_radius = 1, edge_len = undef, classify = un
 //   .
 //   - Returns: none; exposes `$ps_vertex_*` metadata and `$ps_vertex_frame` for each selected vertex
 //   .
-//   - Limitations/Gotchas: `indices` filters the placement loop only; `ps_vertex_sites(...)` still builds the complete site list so element ids and classification metadata remain global
+//   - Limitations/Gotchas: selected sites retain their original global vertex indices and classification metadata
 // Arguments:
 //   poly = source poly descriptor.
 //   inter_radius = target interradius scale used when `edge_len` is `undef`.
@@ -1902,32 +1906,30 @@ function ps_vertex_sites(poly, inter_radius = 1, edge_len = undef, classify = un
 //   classify_opts = optional `[detail, eps, radius, include_geom]` tuple used to compute classification when `classify` is `undef`.
 //   indices = `undef` for all vertices, one vertex index, or a list of vertex indices.
 module place_on_vertices(poly, inter_radius = 1, edge_len = undef, classify = undef, classify_opts = undef, indices = undef) {
-    sites = ps_vertex_sites(poly, inter_radius, edge_len, classify, classify_opts);
+    sites = _ps_vertex_sites(poly, inter_radius, edge_len, classify, classify_opts, indices);
 
     for (site = sites) {
-        if (_ps_place_idx_selected(ps_vertex_site_idx(site), indices)) {
-            // Metadata for children (local-space friendly)
-            $ps_vertex_idx                = ps_vertex_site_idx(site);
-            $ps_vertex_valence            = ps_vertex_site_valence(site);
-            $ps_vertex_neighbors_idx      = ps_vertex_site_neighbors_idx(site);
-            $ps_vertex_neighbor_pts_local = ps_vertex_site_neighbor_pts_local(site);
-            $ps_vertex_frame              = ps_vertex_site_frame(site);
-            $ps_vertex_figure             = ps_vertex_site_vertex_figure(site);
-            $ps_vertex_figure_faces_idx   = is_undef($ps_vertex_figure) ? undef : ps_vertex_figure_faces_idx($ps_vertex_figure);
-            $ps_vertex_figure_edges_idx   = is_undef($ps_vertex_figure) ? undef : ps_vertex_figure_edges_idx($ps_vertex_figure);
-            $ps_vertex_figure_neighbors_idx = is_undef($ps_vertex_figure) ? undef : ps_vertex_figure_neighbors_idx($ps_vertex_figure);
+        // Metadata for children (local-space friendly)
+        $ps_vertex_idx                = ps_vertex_site_idx(site);
+        $ps_vertex_valence            = ps_vertex_site_valence(site);
+        $ps_vertex_neighbors_idx      = ps_vertex_site_neighbors_idx(site);
+        $ps_vertex_neighbor_pts_local = ps_vertex_site_neighbor_pts_local(site);
+        $ps_vertex_frame              = ps_vertex_site_frame(site);
+        $ps_vertex_figure             = ps_vertex_site_vertex_figure(site);
+        $ps_vertex_figure_faces_idx   = is_undef($ps_vertex_figure) ? undef : ps_vertex_figure_faces_idx($ps_vertex_figure);
+        $ps_vertex_figure_edges_idx   = is_undef($ps_vertex_figure) ? undef : ps_vertex_figure_edges_idx($ps_vertex_figure);
+        $ps_vertex_figure_neighbors_idx = is_undef($ps_vertex_figure) ? undef : ps_vertex_figure_neighbors_idx($ps_vertex_figure);
 
-            $ps_edge_len                  = ps_vertex_site_edge_len(site);      // (target edge length parameter)
-            $ps_vert_radius               = ps_vertex_site_radius(site);
-            $ps_poly_center_local         = ps_vertex_site_poly_center_local(site);
-            $ps_vertex_family_id          = ps_vertex_site_family_id(site);
-            $ps_face_family_count         = ps_vertex_site_face_family_count(site);
-            $ps_edge_family_count         = ps_vertex_site_edge_family_count(site);
-            $ps_vertex_family_count       = ps_vertex_site_vertex_family_count(site);
+        $ps_edge_len                  = ps_vertex_site_edge_len(site);      // (target edge length parameter)
+        $ps_vert_radius               = ps_vertex_site_radius(site);
+        $ps_poly_center_local         = ps_vertex_site_poly_center_local(site);
+        $ps_vertex_family_id          = ps_vertex_site_family_id(site);
+        $ps_face_family_count         = ps_vertex_site_face_family_count(site);
+        $ps_edge_family_count         = ps_vertex_site_edge_family_count(site);
+        $ps_vertex_family_count       = ps_vertex_site_vertex_family_count(site);
 
-            multmatrix(ps_placement_frame_matrix($ps_vertex_frame))
-                children();
-        }
+        multmatrix(ps_placement_frame_matrix($ps_vertex_frame))
+            children();
     }
 }
 
