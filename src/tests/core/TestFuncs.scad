@@ -643,6 +643,21 @@ module test_orient_all_faces_outward__length_preserved() {
     assert_int_eq(len(out), len(faces), "face count preserved");
 }
 
+module test_faces_winding_consistent__sorted_edge_counts() {
+    p = hexahedron();
+    faces = poly_faces(p);
+    faces_bad = [for (i = [0:1:len(faces)-1]) i == 0 ? _ps_reverse(faces[i]) : faces[i]];
+    open_faces = [faces[0], faces[1]];
+    repeated_faces = [[0,1], [1,0], [0,1], [1,0]];
+
+    assert(_ps_faces_winding_consistent(faces), "closed outward cube should have balanced unique directed edges");
+    assert(!_ps_faces_winding_consistent(faces_bad), "one reversed cube face should break edge winding");
+    assert(!_ps_faces_winding_consistent(open_faces), "open patch should fail strict edge winding");
+    assert(_ps_faces_winding_consistent(open_faces, true, true), "open patch should pass when boundary edges are allowed");
+    assert(_ps_faces_winding_consistent(repeated_faces, false), "non-strict winding should allow balanced repeated edges");
+    assert(!_ps_faces_winding_consistent(repeated_faces, true, true), "boundary mode should reject repeated same-direction edges");
+}
+
 module test_orient_all_faces_outward__open_patch_keeps_seed() {
     verts = [[0,0,5],[1,0,5],[0,1,5],[1,1,5]];
     faces = [[0,1,2],[1,2,3]];
@@ -781,6 +796,14 @@ module test_ps_sort__floats() {
 module test_ps_sort__empty() {
     s = _ps_sort([]);
     assert_int_eq(len(s), 0, "sort empty");
+}
+
+module test_ps_sort__large_numeric_list_and_accumulator() {
+    values = concat([for (i = [20:-1:0]) i], [10]);
+    expected = concat([for (i = [0:1:10]) i], [10], [for (i = [11:1:20]) i]);
+
+    assert(_ps_sort(values) == expected, "quicksort should order a large numeric list with duplicates");
+    assert(_ps_sort(values, [99]) == concat([99], expected), "sort accumulator should remain a leading prefix");
 }
 
 // --- _ps_solve3 ---
@@ -1088,6 +1111,7 @@ module run_TestFuncs() {
 
     test_orient_face_outward__makes_centroid_dot_normal_nonnegative();
     test_orient_all_faces_outward__length_preserved();
+    test_faces_winding_consistent__sorted_edge_counts();
     test_orient_all_faces_outward__open_patch_keeps_seed();
     test_orient_all_faces_outward__translated_closed_mesh_keeps_consistent_winding();
     test_orient_all_faces_outward__repairs_one_reversed_face_off_origin();
@@ -1100,6 +1124,7 @@ module run_TestFuncs() {
     test_ps_sort__numbers();
     test_ps_sort__floats();
     test_ps_sort__empty();
+    test_ps_sort__large_numeric_list_and_accumulator();
     test_ps_solve3__identity_and_scale();
     test_ps_frame_matrix__basic_layout();
     test_ps_face_local_context__accessors_and_default_center();

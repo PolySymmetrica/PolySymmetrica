@@ -30,6 +30,20 @@ module test_ps_render_mesh__always_triangulates_cube() {
     assert(max([for (f = mesh[1]) len(f)]) == 3, "cube triangulated max arity");
 }
 
+module test_ps_render_weld_points__preserves_first_match_epsilon_semantics() {
+    points = [[0, 0, 0], [0.75, 0, 0], [1.5, 0, 0], [0, 3, 0]];
+    welded = _ps_render_weld_points(points, 1);
+
+    assert(
+        welded[0] == [[0, 0, 0], [1.5, 0, 0], [0, 3, 0]],
+        "point welding should preserve the first representative in input order"
+    );
+    assert(
+        welded[1] == [0, 0, 1, 2],
+        "point welding should return stable source-to-welded indices"
+    );
+}
+
 module test_ps_render_mesh__auto_triangulates_star_faces() {
     p = poly_antiprism(5, 2);
     mesh_raw = ps_render_mesh(p, 1, "raw");
@@ -65,6 +79,7 @@ module test_ps_render_mesh__auto_keeps_atut_mesh_manifold() {
 module run_TestRender() {
     test_ps_render_mesh__auto_keeps_raw_on_convex_cube();
     test_ps_render_mesh__always_triangulates_cube();
+    test_ps_render_weld_points__preserves_first_match_epsilon_semantics();
     test_ps_render_mesh__auto_triangulates_star_faces();
     test_ps_render_mesh__auto_keeps_atut_mesh_manifold();
 }

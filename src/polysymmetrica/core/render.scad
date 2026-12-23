@@ -96,15 +96,21 @@ function _ps_render_find_point(list, p, eps, i=0) =
     (i >= len(list)) ? -1 :
     (ps_point_eq(list[i], p, eps) ? i : _ps_render_find_point(list, p, eps, i+1));
 
-function _ps_render_unique_points(points, eps, acc=[], i=0) =
-    (i >= len(points)) ? acc :
-    let(p = points[i])
-    (_ps_render_find_point(acc, p, eps) >= 0)
-        ? _ps_render_unique_points(points, eps, acc, i+1)
-        : _ps_render_unique_points(points, eps, concat(acc, [p]), i+1);
-
-function _ps_render_face_indices(face_pts, uniq_pts, eps) =
-    [ for (p = face_pts) _ps_render_find_point(uniq_pts, p, eps) ];
+function _ps_render_weld_points(points, eps, unique=[], point_indices=[], i=0) =
+    (i >= len(points)) ? [unique, point_indices] :
+    let(
+        p = points[i],
+        found_idx = _ps_render_find_point(unique, p, eps),
+        point_idx = found_idx >= 0 ? found_idx : len(unique),
+        next_unique = found_idx >= 0 ? unique : concat(unique, [p])
+    )
+    _ps_render_weld_points(
+        points,
+        eps,
+        next_unique,
+        concat(point_indices, [point_idx]),
+        i + 1
+    );
 
 function _ps_render_tri_nondegenerate(verts, f, eps=1e-12) =
     let(
@@ -123,8 +129,14 @@ function _ps_render_tri_mesh(verts, faces, eps=1e-8, semantic=false) =
                     t
         ],
         raw_pts = [for (t = tris3) for (p = t) p],
-        uniq_pts = _ps_render_unique_points(raw_pts, eps),
-        tri_faces_raw = [for (t = tris3) _ps_render_face_indices(t, uniq_pts, eps)],
+        welded = _ps_render_weld_points(raw_pts, eps),
+        uniq_pts = welded[0],
+        point_indices = welded[1],
+        tri_faces_raw = [
+            for (ti = [0:1:len(tris3)-1])
+                let(base = 3 * ti)
+                [point_indices[base], point_indices[base + 1], point_indices[base + 2]]
+        ],
         tri_faces_valid = [
             for (f = tri_faces_raw)
                 if (len(f) == 3 && f[0] >= 0 && f[1] >= 0 && f[2] >= 0 &&
@@ -138,8 +150,7 @@ function _ps_render_tri_mesh(verts, faces, eps=1e-8, semantic=false) =
 
 function _ps_render_mesh_is_closed_coherent(mesh) =
     len(mesh[1]) > 0 &&
-    _ps_edges_manifold(mesh[0], mesh[1]) &&
-    _ps_edges_winding_ok(mesh[1], true);
+    _ps_faces_winding_consistent(mesh[1], true);
 
 // Function: ps_render_mesh()
 // Usage:
