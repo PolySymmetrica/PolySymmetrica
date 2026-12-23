@@ -35,7 +35,8 @@ TESTS = [
             profile = solve_cantitruncate_dominant_edges_profile_rows(cuboctahedron(), 4)
         )
     ],
-    ["star_fan_truncate", function() poly_truncate(_tm_star_fan_pyramid(), t = 0.2)]
+    ["star_fan_truncate", function() poly_truncate(_tm_star_fan_pyramid(), t = 0.2)],
+    ["atut_semantic_face_fill", function() poly_truncate(tetrahedron(), t = -0.5)]
 ];
 
 T_MAX = len(TESTS);
