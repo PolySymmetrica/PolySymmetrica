@@ -841,7 +841,7 @@ function _ps_face_region_loop_shells_from_context(
 //   boundary_inset = positive shift toward filled side
 //   boundary_inset_mode = `"side"` or `"face"`
 //   material_poly_faces_idx = optional face cycles used for material-side normals
-//   material_side_sign = local Z side whose adjacent-face branch defines the projections
+//   material_side_sign = local material-side orientation used to reflect adjacent normals before projection
 function _ps_face_region_loop_shells_from_fields(
     face_pts3d_local,
     face_idx,

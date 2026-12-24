@@ -633,12 +633,13 @@ function _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, ad
     is_undef(adj_face_normal_local) ? undef :
     let(
         _side_sign = assert(side_sign == 1 || side_sign == -1, "boundary span side_sign must be +1 or -1"),
-        dir0_world = v_norm(v_cross(adj_face_normal_local, source_ex)),
+        side_normal = [adj_face_normal_local[0], adj_face_normal_local[1], side_sign * adj_face_normal_local[2]],
+        dir0_world = v_norm(v_cross(side_normal, source_ex)),
         dir1_world = v_scale(dir0_world, -1),
         dir_world =
             (norm(dir0_world) <= eps)
                 ? undef
-                : (side_sign * v_dot(dir0_world, ez) >= side_sign * v_dot(dir1_world, ez))
+                : (v_dot(dir0_world, ez) >= v_dot(dir1_world, ez))
                     ? dir0_world
                     : dir1_world
     )
@@ -726,7 +727,7 @@ function _ps_seg_boundary_span_kind_matches(public_kind, kind="all") =
 //   bm = boundary model derived from `arr`
 //   eps = geometric tolerance
 //   material_poly_faces_idx = optional face cycles used for material-side normals
-//   side_sign = local Z side toward which the adjacent-face branch should project
+//   side_sign = local material-side orientation; `-1` reflects adjacent normals before recalculating the projection
 function _ps_face_boundary_span_sites_from_arr(
     face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local,
     face_neighbors_idx, face_dihedrals, arr, bm, eps=1e-8,

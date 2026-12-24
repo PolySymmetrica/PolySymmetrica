@@ -1174,7 +1174,8 @@ module test_ps_face_boundary_span_direction__projects_source_edge_into_face_plan
     assert(abs(source_ex_proj[2]) < 1e-9, "projected source edge should lie in the current face plane");
     assert(abs(positive_side_dir[0]) < 1e-9, "adjacent-face direction should stay in local yz plane after source-edge projection");
     assert(positive_side_dir[2] > 0, "positive-side projection should select the +Z branch");
-    assert(negative_side_dir[2] < 0, "negative-side projection should select the -Z branch");
+    assert(negative_side_dir[2] > 0, "reflected-context projection should keep the +Z branch");
+    assert(positive_side_dir[1] * negative_side_dir[1] < 0, "reflected context should recompute the in-plane tangent direction");
 }
 
 module test_ps_face_boundary_span_sites__anti_tet_hex_is_span_directional() {
