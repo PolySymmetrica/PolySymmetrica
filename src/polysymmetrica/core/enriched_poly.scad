@@ -13,13 +13,44 @@
 use <funcs.scad>
 use <validate.scad>
 
-function _ps_enriched_poly_build_face_edges(faces, edges) =
+function _ps_enriched_poly_edge_lookup(edges, vertex_count) =
+    len(edges) == 0 ? [] :
+    _ps_sort([
+        for (ei = [0:1:len(edges)-1])
+            (edges[ei][0] * vertex_count + edges[ei][1]) * len(edges) + ei
+    ]);
+
+function _ps_enriched_poly_edge_idx_from_lookup(lookup, edge_count, edge_key, lo=0, hi=undef) =
+    let(
+        hi2 = is_undef(hi) ? len(lookup)-1 : hi,
+        mid = floor((lo + hi2) / 2),
+        packed = lo <= hi2 ? lookup[mid] : undef,
+        packed_key = lo <= hi2 ? floor(packed / edge_count) : undef
+    )
+    lo > hi2 ? undef :
+    packed_key == edge_key ? packed % edge_count :
+    packed_key < edge_key
+        ? _ps_enriched_poly_edge_idx_from_lookup(lookup, edge_count, edge_key, mid+1, hi2)
+        : _ps_enriched_poly_edge_idx_from_lookup(lookup, edge_count, edge_key, lo, mid-1);
+
+function _ps_enriched_poly_build_face_edges(faces, edge_lookup, edge_count, vertex_count) =
     [
         for (f = faces)
             [
                 for (edge = ps_cyclic_pairs(f))
-                    ps_find_edge_index(edges, edge[0], edge[1])
+                    let(ordered_edge = _ps_ordered_pair(edge[0], edge[1]))
+                    _ps_enriched_poly_edge_idx_from_lookup(
+                        edge_lookup,
+                        edge_count,
+                        ordered_edge[0] * vertex_count + ordered_edge[1]
+                    )
             ]
+    ];
+
+function _ps_enriched_poly_build_edge_faces(face_edges, edge_count) =
+    [
+        for (ei = [0:1:edge_count-1])
+            [for (fi = [0:1:len(face_edges)-1]) if (len(search(ei, face_edges[fi])) > 0) fi]
     ];
 
 function _ps_enriched_poly_build_vertex_faces(faces, vertex_count) =
@@ -40,50 +71,54 @@ function _ps_enriched_poly_build_vertex_edges(edges, vertex_count) =
             ]
     ];
 
-function _ps_enriched_poly_face_vertex_neighbors(faces, fi) =
-    [
-        for (fj = [0:1:len(faces)-1])
-            if (fj != fi && len([
-                for (vi = faces[fi])
-                    if (_ps_list_contains(faces[fj], vi)) vi
-            ]) > 0)
-                fj
-    ];
+function _ps_enriched_poly_incident_face_neighbors(face_features, feature_faces, fi) =
+    _ps_sort(_ps_unique_face_indices([
+        for (feature_idx = face_features[fi])
+            for (fj = feature_faces[feature_idx])
+                if (fj != fi) fj
+    ]));
 
-function _ps_enriched_poly_face_component_queue(faces, component, queue) =
+function _ps_enriched_poly_face_component_queue(face_features, feature_faces, component, queue) =
     (len(queue) == 0) ? component :
     let(
         fi = queue[0],
         component2 = _ps_list_contains(component, fi) ? component : concat(component, [fi]),
         queue_tail = [for (i = [1:1:len(queue)-1]) if (i < len(queue)) queue[i]],
         nbrs = [
-            for (fj = _ps_enriched_poly_face_vertex_neighbors(faces, fi))
+            for (fj = _ps_enriched_poly_incident_face_neighbors(face_features, feature_faces, fi))
                 if (!_ps_list_contains(component2, fj) && !_ps_list_contains(queue_tail, fj)) fj
         ]
     )
-    _ps_enriched_poly_face_component_queue(faces, component2, concat(queue_tail, nbrs));
+    _ps_enriched_poly_face_component_queue(face_features, feature_faces, component2, concat(queue_tail, nbrs));
 
-function _ps_enriched_poly_face_vertex_components(faces, seen=[]) =
+function _ps_enriched_poly_face_components_from_incidence(face_features, feature_faces, face_count, seen=[]) =
     let(
-        seeds = [for (i = [0:1:len(faces)-1]) if (!_ps_list_contains(seen, i)) i]
+        seeds = [for (i = [0:1:face_count-1]) if (!_ps_list_contains(seen, i)) i]
     )
     (len(seeds) == 0) ? [] :
     let(
-        component = _ps_enriched_poly_face_component_queue(faces, [], [seeds[0]])
+        component = _ps_enriched_poly_face_component_queue(face_features, feature_faces, [], [seeds[0]])
     )
     concat(
         [component],
-        _ps_enriched_poly_face_vertex_components(faces, concat(seen, component))
+        _ps_enriched_poly_face_components_from_incidence(
+            face_features,
+            feature_faces,
+            face_count,
+            concat(seen, component)
+        )
     );
 
-function _ps_enriched_poly_face_topology_ids_from_components(faces, components) =
-    [
-        for (fi = [0:1:len(faces)-1])
-            [
-                for (ci = [0:1:len(components)-1])
-                    if (_ps_list_contains(components[ci], fi)) ci
-            ][0]
-    ];
+function _ps_enriched_poly_face_topology_ids_from_components(components) =
+    len(components) == 0 ? [] :
+    let(
+        component_count = len(components),
+        encoded_ids = _ps_sort([
+            for (ci = [0:1:component_count-1])
+                for (fi = components[ci]) fi * component_count + ci
+        ])
+    )
+    [for (encoded = encoded_ids) encoded % component_count];
 
 function _ps_enriched_poly_build_edge_component_facts(
     verts,
@@ -305,13 +340,22 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
             : ps_orient_all_faces_outward(verts, faces, eps),
         faces_material = use_source_sides ? faces : faces_oriented,
         edges = _ps_edges_from_faces(faces),
-        edge_faces = ps_edge_faces_table(faces_oriented, edges),
-        face_edges = _ps_enriched_poly_build_face_edges(faces_oriented, edges),
+        edge_lookup = _ps_enriched_poly_edge_lookup(edges, len(verts)),
+        face_edges = _ps_enriched_poly_build_face_edges(faces_oriented, edge_lookup, len(edges), len(verts)),
+        edge_faces = _ps_enriched_poly_build_edge_faces(face_edges, len(edges)),
         vertex_faces = _ps_enriched_poly_build_vertex_faces(faces, len(verts)),
         vertex_edges = _ps_enriched_poly_build_vertex_edges(edges, len(verts)),
-        topology_components = _ps_enriched_poly_face_vertex_components(faces_oriented),
-        face_topology_component_ids = _ps_enriched_poly_face_topology_ids_from_components(faces_oriented, topology_components),
-        edge_components = _ps_face_components(faces_oriented),
+        topology_components = _ps_enriched_poly_face_components_from_incidence(
+            faces_oriented,
+            vertex_faces,
+            len(faces_oriented)
+        ),
+        face_topology_component_ids = _ps_enriched_poly_face_topology_ids_from_components(topology_components),
+        edge_components = _ps_enriched_poly_face_components_from_incidence(
+            face_edges,
+            edge_faces,
+            len(faces_oriented)
+        ),
         face_geometry = _ps_enriched_poly_face_facts(
             verts,
             faces_oriented,
