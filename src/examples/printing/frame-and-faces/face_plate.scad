@@ -249,7 +249,8 @@ module face_plate(face_thk,
         max_project,
         eps,
         boundary_inset,
-        boundary_inset_mode
+        boundary_inset_mode,
+        projection_side_sign=ps_face_local_context_material_side_sign(face_ctx)
     );
 
     _face_plate_material_side(face_ctx) {
@@ -411,7 +412,8 @@ module face_mounting_plate(
         max_project,
         eps,
         boundary_inset,
-        boundary_inset_mode
+        boundary_inset_mode,
+        projection_side_sign=ps_face_local_context_material_side_sign(face_ctx)
     );
 
     _face_plate_material_side(face_ctx) {
