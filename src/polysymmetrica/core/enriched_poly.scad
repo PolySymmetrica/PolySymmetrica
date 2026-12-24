@@ -71,39 +71,39 @@ function _ps_enriched_poly_build_vertex_edges(edges, vertex_count) =
             ]
     ];
 
-function _ps_enriched_poly_incident_face_neighbors(face_features, feature_faces, fi) =
+function _ps_enriched_poly_incident_face_neighbors(face_to_feature_idxs, feature_to_face_idxs, fi) =
     _ps_sort(_ps_unique_face_indices([
-        for (feature_idx = face_features[fi])
-            for (fj = feature_faces[feature_idx])
+        for (feature_idx = face_to_feature_idxs[fi])
+            for (fj = feature_to_face_idxs[feature_idx])
                 if (fj != fi) fj
     ]));
 
-function _ps_enriched_poly_face_component_queue(face_features, feature_faces, component, queue) =
+function _ps_enriched_poly_face_component_queue(face_to_feature_idxs, feature_to_face_idxs, component, queue) =
     (len(queue) == 0) ? component :
     let(
         fi = queue[0],
         component2 = _ps_list_contains(component, fi) ? component : concat(component, [fi]),
         queue_tail = [for (i = [1:1:len(queue)-1]) if (i < len(queue)) queue[i]],
         nbrs = [
-            for (fj = _ps_enriched_poly_incident_face_neighbors(face_features, feature_faces, fi))
+            for (fj = _ps_enriched_poly_incident_face_neighbors(face_to_feature_idxs, feature_to_face_idxs, fi))
                 if (!_ps_list_contains(component2, fj) && !_ps_list_contains(queue_tail, fj)) fj
         ]
     )
-    _ps_enriched_poly_face_component_queue(face_features, feature_faces, component2, concat(queue_tail, nbrs));
+    _ps_enriched_poly_face_component_queue(face_to_feature_idxs, feature_to_face_idxs, component2, concat(queue_tail, nbrs));
 
-function _ps_enriched_poly_face_components_from_incidence(face_features, feature_faces, face_count, seen=[]) =
+function _ps_enriched_poly_face_components_from_incidence(face_to_feature_idxs, feature_to_face_idxs, face_count, seen=[]) =
     let(
         seeds = [for (i = [0:1:face_count-1]) if (!_ps_list_contains(seen, i)) i]
     )
     (len(seeds) == 0) ? [] :
     let(
-        component = _ps_enriched_poly_face_component_queue(face_features, feature_faces, [], [seeds[0]])
+        component = _ps_enriched_poly_face_component_queue(face_to_feature_idxs, feature_to_face_idxs, [], [seeds[0]])
     )
     concat(
         [component],
         _ps_enriched_poly_face_components_from_incidence(
-            face_features,
-            feature_faces,
+            face_to_feature_idxs,
+            feature_to_face_idxs,
             face_count,
             concat(seen, component)
         )
