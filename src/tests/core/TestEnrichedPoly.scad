@@ -178,6 +178,35 @@ module test_enriched_poly_intrinsic_fixture__compound_6_2() {
     );
 }
 
+module test_enriched_poly_components__open_and_nonmanifold_incidence() {
+    vertex_touching = _ps_poly_object(
+        [[0,0,0], [1,0,0], [0,1,0], [-1,0,0], [0,-1,0]],
+        [[0,1,2], [0,3,4]],
+        1
+    );
+    open_facts = _ps_enriched_poly(vertex_touching);
+    open_edge_components = _ps_enriched_poly_edge_component_facts(open_facts);
+    nonmanifold = _ps_poly_object(
+        [[0,0,0], [1,0,0], [0,1,0], [0,-1,0], [0,0,1]],
+        [[0,1,2], [1,0,3], [0,1,4]],
+        1
+    );
+    nonmanifold_facts = _ps_enriched_poly(nonmanifold);
+    nonmanifold_edge_faces = _ps_enriched_poly_edge_faces(nonmanifold_facts);
+    nonmanifold_edge_components = _ps_enriched_poly_edge_component_facts(nonmanifold_facts);
+
+    assert(
+        max(_ps_enriched_poly_face_topology_component_ids(open_facts)) == 0,
+        "faces touching at one vertex share a vertex-connected component"
+    );
+    assert(len(open_edge_components) == 2, "faces touching at one vertex remain separate edge components");
+    assert(min([for (fact = open_edge_components) fact.closed ? 1 : 0]) == 0, "open component facts remain open");
+    assert(max([for (incidence = nonmanifold_edge_faces) len(incidence)]) == 3,
+        "three incident faces remain visible at a non-manifold edge");
+    assert(len(nonmanifold_edge_components) == 1 && !nonmanifold_edge_components[0].closed,
+        "non-manifold shared edge joins one component without being marked closed");
+}
+
 module test_enriched_poly_transform_context__retains_topology_groups() {
     source = poly_prism(6, p = 2);
     context = _ps_transform_context(source);
@@ -1349,6 +1378,7 @@ module run_TestEnrichedPoly() {
     test_enriched_poly_transform_context__retains_topology_groups();
     test_enriched_poly_intrinsic_fixture__self_crossing();
     test_enriched_poly_intrinsic_fixture__compound_6_2();
+    test_enriched_poly_components__open_and_nonmanifold_incidence();
     test_enriched_poly_intrinsic_fixture__retrograde();
     test_enriched_poly_retro_antiprism__preserves_coherent_winding();
     test_enriched_poly_embedded_concave_shell__chooses_outside();
