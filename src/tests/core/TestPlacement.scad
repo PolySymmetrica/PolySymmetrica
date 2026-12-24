@@ -1168,11 +1168,13 @@ module test_ps_face_boundary_span_direction__projects_source_edge_into_face_plan
     source_ex_raw = v_norm([1, 0, 1]);
     source_ex_proj = v_norm(_ps_seg_project_to_plane(source_ex_raw, ez));
     adj_face_normal_local = v_norm([0, 1, 1]);
-    dir_span_local = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex_proj, ex, ey, ez, adj_face_normal_local);
+    positive_side_dir = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex_proj, ex, ey, ez, adj_face_normal_local, 1);
+    negative_side_dir = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex_proj, ex, ey, ez, adj_face_normal_local, -1);
 
     assert(abs(source_ex_proj[2]) < 1e-9, "projected source edge should lie in the current face plane");
-    assert(abs(dir_span_local[0]) < 1e-9, "adjacent-face direction should stay in local yz plane after source-edge projection");
-    assert(dir_span_local[2] > 0, "adjacent-face direction should keep the +Z branch");
+    assert(abs(positive_side_dir[0]) < 1e-9, "adjacent-face direction should stay in local yz plane after source-edge projection");
+    assert(positive_side_dir[2] > 0, "positive-side projection should select the +Z branch");
+    assert(negative_side_dir[2] < 0, "negative-side projection should select the -Z branch");
 }
 
 module test_ps_face_boundary_span_sites__anti_tet_hex_is_span_directional() {

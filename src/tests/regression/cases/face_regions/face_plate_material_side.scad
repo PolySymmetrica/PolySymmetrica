@@ -19,7 +19,7 @@ MOUNT_THK = 1;
 MOUNT_WIDTH = 2.2;
 MAX_PROJECT = 10;
 P = poly_truncate(tetrahedron(), t=-0.5);
-TESTS = [["atut_face_plate_material_side"]];
+TESTS = [["atut_t_neg05"]];
 RENDER_ARGS = "--projection=o --camera=0,0,0,55,0,25,88 --render";
 T = is_undef(T) ? 0 : T;
 REG_LIST = is_undef(REG_LIST) ? false : REG_LIST;
@@ -42,7 +42,7 @@ module _atut_face_orientation_rays() {
     _atut_ray([0, 0, 0], [0, 0, -2.5], "black", radius=0.09);
 }
 
-module _atut_face_plate_material_side() {
+module _face_plate_material_side_atut() {
     // Isolate the four end faces whose source/material winding is opposite to
     // the coherent topology frame. White shows topology +Z; black shows material-side -Z.
     place_on_faces(P, IR, indices=[4, 5, 6, 7]) {
@@ -73,4 +73,4 @@ module _atut_face_plate_material_side() {
 if (REG_LIST)
     reg_list_tests(TESTS, render_args=RENDER_ARGS);
 else
-    _atut_face_plate_material_side();
+    _face_plate_material_side_atut();

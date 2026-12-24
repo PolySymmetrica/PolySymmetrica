@@ -782,7 +782,23 @@ function _ps_face_region_loop_shells_from_context(
         enriched = ps_target_local_poly_context_enriched_poly(
             ps_face_local_context_target_local_poly_context(face_ctx)
         ),
-        material_faces_idx = is_undef(enriched) ? undef : _ps_enriched_poly_faces_material(enriched)
+        material_faces_idx = is_undef(enriched) ? undef : _ps_enriched_poly_faces_material(enriched),
+        topology_face = poly_faces_idx[face_idx],
+        material_face = is_undef(material_faces_idx) ? topology_face : material_faces_idx[face_idx],
+        topology_edge = ps_cyclic_pairs(topology_face)[0],
+        material_same_direction = len([
+            for (edge = ps_cyclic_pairs(material_face))
+                if (edge == topology_edge) 1
+        ]) > 0,
+        material_opposite_direction = len([
+            for (edge = ps_cyclic_pairs(material_face))
+                if (edge == [topology_edge[1], topology_edge[0]]) 1
+        ]) > 0,
+        _material_cycle_matches = assert(
+            material_same_direction || material_opposite_direction,
+            "ps_face_region_loop_shells: material face cycle does not match topology face"
+        ),
+        material_side_sign = material_same_direction ? 1 : -1
     )
     _ps_face_region_loop_shells_from_fields(
         face_pts3d_local,
@@ -797,7 +813,8 @@ function _ps_face_region_loop_shells_from_context(
         eps,
         boundary_inset,
         boundary_inset_mode,
-        material_faces_idx
+        material_faces_idx,
+        material_side_sign
     );
 
 // Function: _ps_face_region_loop_shells_from_fields()
@@ -824,6 +841,7 @@ function _ps_face_region_loop_shells_from_context(
 //   boundary_inset = positive shift toward filled side
 //   boundary_inset_mode = `"side"` or `"face"`
 //   material_poly_faces_idx = optional face cycles used for material-side normals
+//   material_side_sign = local Z side whose adjacent-face branch defines the projections
 function _ps_face_region_loop_shells_from_fields(
     face_pts3d_local,
     face_idx,
@@ -837,7 +855,8 @@ function _ps_face_region_loop_shells_from_fields(
     eps=1e-8,
     boundary_inset=0,
     boundary_inset_mode="side",
-    material_poly_faces_idx=undef
+    material_poly_faces_idx=undef,
+    material_side_sign=1
 ) =
     let(
         _z0 = assert(!is_undef(z0), "ps_face_region_loop_shells: z0 must be defined"),
@@ -857,7 +876,8 @@ function _ps_face_region_loop_shells_from_fields(
             arr,
             bm,
             eps,
-            material_poly_faces_idx
+            material_poly_faces_idx,
+            material_side_sign
         ),
         edges = _ps_edges_from_faces(poly_faces_idx),
         edge_faces = ps_edge_faces_table(poly_faces_idx, edges),
