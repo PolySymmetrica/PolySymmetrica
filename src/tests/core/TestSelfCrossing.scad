@@ -1114,9 +1114,19 @@ module test_ps_face_seam_segment_sites__triangle_builds_boundary_edge_records() 
                 $ps_poly_center_local
             );
             sites = ps_face_seam_segment_sites(face_ctx_site, EPS, "source_edge", true, false);
+            boundary_only_sites = ps_face_seam_segment_sites(
+                face_ctx_site,
+                EPS,
+                "source_edge",
+                true,
+                false,
+                true,
+                false
+            );
             ctx_sites = ps_face_seam_segment_sites(face_ctx_raw, EPS, "source_edge", true, false);
 
             assert_int_eq(len(sites), 3, "triangle source-edge seam site count");
+            assert(boundary_only_sites == sites, "boundary-only requests preserve the boundary records");
             assert(ctx_sites == sites, "context seam-site builder should match public wrapper");
             for (site = sites) {
                 frame = ps_seam_site_frame(site);

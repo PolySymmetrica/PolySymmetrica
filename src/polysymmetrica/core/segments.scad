@@ -3218,11 +3218,12 @@ function _ps_face_seam_segment_sites_from_context(
         poly_center_local = ps_face_local_context_poly_center_local(face_ctx),
         target_context = ps_face_local_context_target_local_poly_context(face_ctx),
         enriched0 = ps_target_local_poly_context_enriched_poly(target_context),
-        source_faces0 = is_undef(enriched0) ? undef : _ps_enriched_poly_faces_oriented(enriched0),
-        source_faces = is_undef(source_faces0)
-            ? (is_undef(enriched0) ? undef : _ps_enriched_poly_faces(enriched0))
-            : source_faces0,
-        crossing_scale = is_undef(enriched0)
+        needs_cut_records = include_foreign || include_crossings,
+        source_faces = !needs_cut_records || is_undef(enriched0)
+            ? undef
+            : let(oriented = _ps_enriched_poly_faces_oriented(enriched0))
+                is_undef(oriented) ? _ps_enriched_poly_faces(enriched0) : oriented,
+        crossing_scale = !needs_cut_records || is_undef(enriched0)
             ? 1
             : _ps_face_geom_placement_scale(
                 _ps_enriched_poly_verts(enriched0),
@@ -3230,7 +3231,9 @@ function _ps_face_seam_segment_sites_from_context(
                 poly_verts_local,
                 poly_faces_idx[face_idx]
             ),
-        enriched = _ps_enriched_poly_with_face_crossings(enriched0, face_idx, eps, crossing_scale),
+        enriched = needs_cut_records
+            ? _ps_enriched_poly_with_face_crossings(enriched0, face_idx, eps, crossing_scale)
+            : enriched0,
         material_faces0 = is_undef(enriched)
             ? undef
             : _ps_enriched_poly_faces_material(enriched),
