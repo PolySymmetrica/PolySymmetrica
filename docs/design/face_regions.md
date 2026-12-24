@@ -50,8 +50,9 @@ Returns: one generic `ps_loop_shell` record per filled boundary loop.
 
 `points` and `faces` are directly usable with `polyhedron(...)` or
 `ps_loop_shell(...)`. `capped_count` counts span projections limited by
-`max_project`. `exposure_sign` is `+1` for same- or zero-winding/top-exposed
-regions and `-1` for opposite-winding/bottom-exposed regions.
+`max_project`. `exposure_sign` is `+1` for regions exposed on the positive
+side of the current face-local normal and `-1` for regions exposed on its
+negative side. These are face-local directions, not world-up and world-down.
 
 Accessor helpers:
 

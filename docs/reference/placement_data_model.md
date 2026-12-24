@@ -197,6 +197,14 @@ Accessors:
 - `ps_face_local_context_poly_center_local(ctx)`
 - `ps_face_local_context_neighbors_idx(ctx)`
 - `ps_face_local_context_dihedrals(ctx)`
+- `ps_face_local_context_material_side_sign(ctx)`
+
+`ps_face_local_context_material_side_sign(ctx)` is `+1` when the preserved
+material-side face cycle agrees with the coherent topology-oriented local `+Z`
+axis, and `-1` when it is reversed. It describes face-local orientation; it
+does not mean world-up or world-down. Rendering helpers that need the
+material-facing side can use this sign while keeping topology-oriented frames
+for adjacency and dihedral calculations.
 
 This record is the preferred argument shape for helpers that operate inside an
 existing `place_on_faces(...)` child context. It avoids long argument lists and

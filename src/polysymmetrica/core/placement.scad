@@ -1200,6 +1200,32 @@ function _ps_face_sites_from_base(base, indices=undef) =
 function ps_face_sites(poly, inter_radius = 1, edge_len = undef, classify = undef, classify_opts = undef) =
     _ps_face_sites_from_base(_ps_placement_base(poly, inter_radius, edge_len, classify, classify_opts));
 
+// Function: ps_face_local_context_material_side_sign()
+// Usage:
+//   result = ps_face_local_context_material_side_sign(ctx);
+// Description:
+//   Return whether the preserved material-side face cycle agrees with the
+//   coherent topology-oriented face-local +Z direction.
+//   .
+//   - Returns: `+1` when the cycles agree, `-1` when they are reversed
+// Arguments:
+//   ctx = face-local context from placement
+function ps_face_local_context_material_side_sign(ctx) =
+    let(
+        fi = ps_face_local_context_idx(ctx),
+        topology_faces = ps_face_local_context_poly_faces_idx(ctx),
+        topology_face = topology_faces[fi],
+        target_ctx = ps_face_local_context_target_local_poly_context(ctx),
+        enriched = ps_target_local_poly_context_enriched_poly(target_ctx),
+        material_faces = is_undef(enriched) ? topology_faces : _ps_enriched_poly_faces_material(enriched),
+        material_face = material_faces[fi],
+        topology_edge = ps_cyclic_pairs(topology_face)[0],
+        same = len([for (edge = ps_cyclic_pairs(material_face)) if (edge == topology_edge) 1]) > 0,
+        reversed = len([for (edge = ps_cyclic_pairs(material_face)) if (edge == [topology_edge[1], topology_edge[0]]) 1]) > 0,
+        _valid = assert(same || reversed, "ps_face_local_context_material_side_sign: material face cycle does not match topology face")
+    )
+    same ? 1 : -1;
+
 // Module: place_on_faces()
 // Usage:
 //   place_on_faces(poly, inter_radius, edge_len, classify, classify_opts, indices);

@@ -935,6 +935,46 @@ module test_ps_face_sites__use_one_coherent_face_frame_and_context() {
         }
 }
 
+module test_ps_face_sites__atut_material_side_sign_tracks_repaired_caps() {
+    p = poly_truncate(tetrahedron(), t=-0.5);
+    sites = ps_face_sites(p, 15);
+    material_side_signs = [
+        for (site = sites)
+            ps_face_local_context_material_side_sign(ps_face_site_face_local_context(site))
+    ];
+
+    assert(
+        material_side_signs == [1, 1, 1, 1, -1, -1, -1, -1],
+        str("atut material-side signs should identify the four reversed end-face frames: ", material_side_signs)
+    );
+}
+
+module test_ps_face_local_context_material_side_sign__tracks_cycle_direction() {
+    pts3d_local = [[0, 0, 0], [1, 0, 0], [0, 1, 0]];
+    pts2d = [[0, 0], [1, 0], [0, 1]];
+    topology_faces = [[0, 1, 2]];
+    verts_local = [[0, 0, 0], [1, 0, 0], [0, 1, 0]];
+    same_ctx = ps_face_local_context(
+        pts3d_local,
+        pts2d,
+        0,
+        topology_faces,
+        verts_local,
+        enriched_poly=object(faces_material=[[1, 2, 0]])
+    );
+    reversed_ctx = ps_face_local_context(
+        pts3d_local,
+        pts2d,
+        0,
+        topology_faces,
+        verts_local,
+        enriched_poly=object(faces_material=[[2, 1, 0]])
+    );
+
+    assert_int_eq(ps_face_local_context_material_side_sign(same_ctx), 1, "rotated same-winding material cycle");
+    assert_int_eq(ps_face_local_context_material_side_sign(reversed_ctx), -1, "reversed material cycle");
+}
+
 module test_seg_cycle_probe_point__concave_inside() {
     concave = [[0,0], [4,0], [4,1], [1,1], [1,4], [0,4]];
     probe = _ps_seg_cycle_probe_point(concave, 1e-9);
@@ -1282,6 +1322,8 @@ module run_TestPlacement() {
     test_ps_face_site_accessors__match_record_layout();
     test_ps_face_site_frame_and_context__match_site_accessors();
     test_ps_face_sites__use_one_coherent_face_frame_and_context();
+    test_ps_face_sites__atut_material_side_sign_tracks_repaired_caps();
+    test_ps_face_local_context_material_side_sign__tracks_cycle_direction();
     test_ps_placement_site_describe_str__detail_includes_nested_context();
     test_ps_edge_sites__cube_records_match_edge_structure();
     test_ps_edge_site_accessors__match_record_layout();
