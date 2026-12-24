@@ -121,13 +121,11 @@ function _ps_enriched_poly_face_topology_ids_from_components(components) =
     [for (encoded = encoded_ids) encoded % component_count];
 
 function _ps_enriched_poly_build_edge_component_facts(
-    verts,
     source_faces,
     oriented_faces,
-    edges,
+    face_edges,
     edge_faces,
-    components,
-    eps
+    components
 ) =
     [
         for (ci = [0:1:len(components)-1])
@@ -135,31 +133,19 @@ function _ps_enriched_poly_build_edge_component_facts(
                 face_idxs = components[ci],
                 source_component_faces = [for (fi = face_idxs) source_faces[fi]],
                 oriented_component_faces = [for (fi = face_idxs) oriented_faces[fi]],
-                edge_idxs = [
-                    for (ei = [0:1:len(edges)-1])
-                        if (len([
-                            for (fi = edge_faces[ei])
-                                if (_ps_list_contains(face_idxs, fi)) fi
-                        ]) > 0)
-                            ei
-                ],
+                edge_idxs = _ps_unique_values([
+                    for (fi = face_idxs)
+                        for (ei = face_edges[fi]) ei
+                ]),
                 closed = len(edge_idxs) > 0
                     && min([for (ei = edge_idxs) len(edge_faces[ei]) == 2 ? 1 : 0]) == 1,
                 source_winding_consistent = _ps_faces_winding_consistent(source_component_faces),
-                winding_consistent = _ps_faces_winding_consistent(oriented_component_faces),
-                all_faces_planar = len(face_idxs) > 0
-                    && max([for (fi = face_idxs) _ps_face_planarity_err(verts, source_faces[fi], eps)]) <= eps
+                winding_consistent = _ps_faces_winding_consistent(oriented_component_faces)
             )
             object(
-                component_idx=ci,
-                face_idxs=face_idxs,
-                edge_idxs=edge_idxs,
                 closed=closed,
                 source_winding_consistent=source_winding_consistent,
-                winding_consistent=winding_consistent,
-                all_faces_planar=all_faces_planar,
-                source_signed_volume6_rhr=_ps_faces_signed_volume6_rhr(verts, source_component_faces),
-                signed_volume6_rhr=_ps_faces_signed_volume6_rhr(verts, oriented_component_faces)
+                winding_consistent=winding_consistent
             )
     ];
 
@@ -366,13 +352,11 @@ function _ps_enriched_poly(poly, eps=1e-8, normal_eps=1e-12) =
         ),
         vertex_geometry = _ps_enriched_poly_vertex_facts(verts, vertex_faces, vertex_edges, edges, edge_faces),
         edge_component_facts = _ps_enriched_poly_build_edge_component_facts(
-            verts,
             faces,
             faces_oriented,
-            edges,
+            face_edges,
             edge_faces,
-            edge_components,
-            eps
+            edge_components
         )
     )
     _ps_enriched_poly_record(

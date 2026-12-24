@@ -2121,7 +2121,9 @@ function _ps_seg_material_ray_faces(verts, faces, eps, material_policy="single_s
                 || material_policy == "raw_compound",
             "material policy must be single_shell, signed_shell, or raw_compound"
         ),
-        components = _ps_face_components(faces),
+        component_count = is_undef(component_facts)
+            ? len(_ps_face_components(faces))
+            : len(component_facts),
         facts_ok = is_undef(component_facts)
             ? _ps_faces_winding_consistent(faces)
             : len(component_facts) > 0
@@ -2139,7 +2141,7 @@ function _ps_seg_material_ray_faces(verts, faces, eps, material_policy="single_s
         policy_ok = material_policy == "signed_shell"
             ? facts_ok
             : material_policy == "single_shell"
-                ? len(components) == 1 && facts_ok
+                ? component_count == 1 && facts_ok
                 : false
     )
     !policy_ok ? undef :
