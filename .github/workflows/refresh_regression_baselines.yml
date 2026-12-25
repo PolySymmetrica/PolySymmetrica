@@ -1,0 +1,90 @@
+name: Refresh visual regression baselines
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regression-baseline-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Render baseline candidate images
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Install OpenSCAD and rendering tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick parallel xvfb
+          sudo snap install openscad-nightly
+
+      - name: Record renderer version and warm up PNG rendering
+        shell: bash
+        run: |
+          openscad-nightly --version
+          mkdir -p target/regression-baseline-refresh/tmp
+          printf 'cube(1);\n' > target/regression-baseline-refresh/tmp/warmup.scad
+          openscad-nightly -o target/regression-baseline-refresh/tmp/warmup.png \
+            target/regression-baseline-refresh/tmp/warmup.scad
+
+      - name: Generate full baseline candidate set
+        id: generate
+        shell: bash
+        env:
+          BASELINE_ROOT: ${{ github.workspace }}/target/regression-baseline-refresh/baselines/openscad
+          OPENSCAD_BIN: openscad-nightly
+          REGRESSION_JOBS: 4
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          xvfb-run -a --server-args="-screen 0 1280x960x24" \
+            src/tests/regression/run_regression.sh generate
+
+      - name: Upload generated baseline candidate
+        id: upload
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: regression-baselines-openscad-${{ github.run_number }}
+          path: target/regression-baseline-refresh/baselines/openscad/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload generation logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: regression-baseline-refresh-failure-${{ github.run_number }}
+          path: target/regression-tests/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Add refresh instructions to the job summary
+        if: always()
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          GENERATION_OUTCOME: ${{ steps.generate.outcome }}
+        shell: bash
+        run: |
+          {
+            echo "### Visual regression baseline refresh"
+            echo
+            echo "Renderer: \`$(openscad-nightly --version 2>&1 | sed -n '1p')\`."
+            echo "Generation: \`src/tests/regression/run_regression.sh generate\` under \`xvfb-run\`."
+            echo "Result: \`${GENERATION_OUTCOME}\`."
+            echo
+            if [[ -n "${ARTIFACT_URL}" ]]; then
+              echo "[Download the complete baseline candidate](${ARTIFACT_URL}) (available for 14 days)."
+              echo
+              echo "Review the PNGs and \`version.properties\`, then copy the extracted artifact contents into \`src/tests/regression/baselines/openscad/\` and commit the reviewed changes."
+            else
+              echo "No baseline candidate was uploaded. Check the generation logs; a failure artifact is uploaded when available."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
