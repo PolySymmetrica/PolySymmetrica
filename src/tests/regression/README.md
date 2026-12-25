@@ -38,6 +38,21 @@ after a successful unfiltered full-suite generation.
 
 Generated local outputs are written under `target/regression-tests/`.
 
+## Refreshing Baselines in GitHub Actions
+
+To render a baseline candidate with the CI OpenSCAD toolchain, run
+**Refresh visual regression baselines** from the repository's GitHub Actions
+tab using **Run workflow**. The workflow runs the complete suite and uploads a
+baseline artifact only when every render succeeds. Its contents mirror
+`baselines/openscad/`, including `version.properties`.
+
+Download and inspect the artifact, then copy its contents into
+`src/tests/regression/baselines/openscad/`. Review the image changes and
+renderer marker. Before copying, you can check the candidate with
+`BASELINE_ROOT=/path/to/extracted-artifact src/tests/regression/run_regression.sh diff --tolerance normal`.
+Then commit the accepted changes. The workflow leaves the repository and its
+baselines unchanged. The artifact is retained for 14 days.
+
 The default output size is `1280,960`. Override it with `IMG_SIZE=WIDTH,HEIGHT`
 when needed.
 Status labels are colored when output is a terminal. Use
