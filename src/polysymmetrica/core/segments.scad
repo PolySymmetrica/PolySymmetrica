@@ -629,10 +629,12 @@ function _ps_seg_boundary_span_adj_face_normal_local(adj_face_idx, poly_faces_id
 function _ps_seg_project_to_plane(v, n) =
     v - n * v_dot(v, n);
 
-function _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, eps=1e-9) =
+function _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, side_sign=1, eps=1e-9) =
     is_undef(adj_face_normal_local) ? undef :
     let(
-        dir0_world = v_norm(v_cross(adj_face_normal_local, source_ex)),
+        _side_sign = assert(side_sign == 1 || side_sign == -1, "boundary span side_sign must be +1 or -1"),
+        side_normal = [adj_face_normal_local[0], adj_face_normal_local[1], side_sign * adj_face_normal_local[2]],
+        dir0_world = v_norm(v_cross(side_normal, source_ex)),
         dir1_world = v_scale(dir0_world, -1),
         dir_world =
             (norm(dir0_world) <= eps)
@@ -725,10 +727,11 @@ function _ps_seg_boundary_span_kind_matches(public_kind, kind="all") =
 //   bm = boundary model derived from `arr`
 //   eps = geometric tolerance
 //   material_poly_faces_idx = optional face cycles used for material-side normals
+//   side_sign = local material-side orientation; `-1` reflects adjacent normals before recalculating the projection
 function _ps_face_boundary_span_sites_from_arr(
     face_pts3d_local, face_idx, poly_faces_idx, poly_verts_local,
     face_neighbors_idx, face_dihedrals, arr, bm, eps=1e-8,
-    material_poly_faces_idx=undef
+    material_poly_faces_idx=undef, side_sign=1
 ) =
     let(
         cells = arr[4],
@@ -772,7 +775,7 @@ function _ps_face_boundary_span_sites_from_arr(
                 ),
                 filled_cell = is_undef(filled_cell_idx) ? undef : cells[filled_cell_idx],
                 filled_side = _ps_seg_boundary_span_filled_side(seg2d, filled_cell, eps),
-                adj_face_dir_span_local = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, eps),
+                adj_face_dir_span_local = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex, ex, ey, ez, adj_face_normal_local, side_sign, eps),
                 public_kind = _ps_seg_boundary_span_public_kind(span[5], span[3], span[4], eps),
                 frame = ps_placement_frame(center, ex, ey, ez)
             )

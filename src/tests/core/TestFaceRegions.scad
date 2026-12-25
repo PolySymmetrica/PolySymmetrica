@@ -236,6 +236,38 @@ module test_ps_face_region_loop_shells__site_context_matches_raw_context_builder
     }
 }
 
+module test_ps_face_region_loop_shells__material_side_projection_is_opt_in() {
+    p = poly_truncate(tetrahedron(), t = -0.5);
+    face_ctx = ps_face_site_face_local_context(_test_face_site(p, 4));
+    shells_default = ps_face_region_loop_shells(face_ctx, -0.35, -0.05, max_project = 10, boundary_inset = 0.4);
+    shells_explicit_topology = ps_face_region_loop_shells(
+        face_ctx,
+        -0.35,
+        -0.05,
+        max_project = 10,
+        boundary_inset = 0.4,
+        projection_side_sign = 1
+    );
+    shells_mirrored = ps_face_region_loop_shells(
+        face_ctx,
+        -0.35,
+        -0.05,
+        max_project = 10,
+        boundary_inset = 0.4,
+        projection_side_sign = -1
+    );
+
+    assert_int_eq(len(shells_default), 1, "default anti-tet cap shell count");
+    assert(
+        ps_loop_shell_points(shells_default[0]) == ps_loop_shell_points(shells_explicit_topology[0]),
+        "default face-region projection should stay in the topology-oriented frame"
+    );
+    assert(
+        ps_loop_shell_points(shells_default[0]) != ps_loop_shell_points(shells_mirrored[0]),
+        "mirrored projection should be an explicit distinct request"
+    );
+}
+
 module test_ps_face_region_loop_shells__side_inset_compensates_face_offset() {
     p = hexahedron();
     site = _test_face_site(p, 0);
@@ -468,6 +500,7 @@ module run_TestFaceRegions() {
     test_ps_face_region_loop_shells__open_boundary_vertex_skips_fan_clip();
     test_ps_face_region_vertex_clip_spec__uses_raw_edge_cap();
     test_ps_face_region_loop_shells__site_context_matches_raw_context_builder();
+    test_ps_face_region_loop_shells__material_side_projection_is_opt_in();
     test_ps_face_region_loop_shells__side_inset_compensates_face_offset();
     test_ps_face_region_loop_shells__matches_boundary_loop_count();
     test_ps_face_region_loop_shells__pentagram_zmax_expands_outward();

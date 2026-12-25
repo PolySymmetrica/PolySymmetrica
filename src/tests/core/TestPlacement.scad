@@ -935,6 +935,46 @@ module test_ps_face_sites__use_one_coherent_face_frame_and_context() {
         }
 }
 
+module test_ps_face_sites__atut_material_side_sign_tracks_repaired_caps() {
+    p = poly_truncate(tetrahedron(), t=-0.5);
+    sites = ps_face_sites(p, 15);
+    material_side_signs = [
+        for (site = sites)
+            ps_face_local_context_material_side_sign(ps_face_site_face_local_context(site))
+    ];
+
+    assert(
+        material_side_signs == [1, 1, 1, 1, -1, -1, -1, -1],
+        str("atut material-side signs should identify the four reversed end-face frames: ", material_side_signs)
+    );
+}
+
+module test_ps_face_local_context_material_side_sign__tracks_cycle_direction() {
+    pts3d_local = [[0, 0, 0], [1, 0, 0], [0, 1, 0]];
+    pts2d = [[0, 0], [1, 0], [0, 1]];
+    topology_faces = [[0, 1, 2]];
+    verts_local = [[0, 0, 0], [1, 0, 0], [0, 1, 0]];
+    same_ctx = ps_face_local_context(
+        pts3d_local,
+        pts2d,
+        0,
+        topology_faces,
+        verts_local,
+        enriched_poly=object(faces_material=[[1, 2, 0]])
+    );
+    reversed_ctx = ps_face_local_context(
+        pts3d_local,
+        pts2d,
+        0,
+        topology_faces,
+        verts_local,
+        enriched_poly=object(faces_material=[[2, 1, 0]])
+    );
+
+    assert_int_eq(ps_face_local_context_material_side_sign(same_ctx), 1, "rotated same-winding material cycle");
+    assert_int_eq(ps_face_local_context_material_side_sign(reversed_ctx), -1, "reversed material cycle");
+}
+
 module test_seg_cycle_probe_point__concave_inside() {
     concave = [[0,0], [4,0], [4,1], [1,1], [1,4], [0,4]];
     probe = _ps_seg_cycle_probe_point(concave, 1e-9);
@@ -1128,11 +1168,14 @@ module test_ps_face_boundary_span_direction__projects_source_edge_into_face_plan
     source_ex_raw = v_norm([1, 0, 1]);
     source_ex_proj = v_norm(_ps_seg_project_to_plane(source_ex_raw, ez));
     adj_face_normal_local = v_norm([0, 1, 1]);
-    dir_span_local = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex_proj, ex, ey, ez, adj_face_normal_local);
+    positive_side_dir = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex_proj, ex, ey, ez, adj_face_normal_local, 1);
+    negative_side_dir = _ps_seg_boundary_span_adj_face_dir_span_local(source_ex_proj, ex, ey, ez, adj_face_normal_local, -1);
 
     assert(abs(source_ex_proj[2]) < 1e-9, "projected source edge should lie in the current face plane");
-    assert(abs(dir_span_local[0]) < 1e-9, "adjacent-face direction should stay in local yz plane after source-edge projection");
-    assert(dir_span_local[2] > 0, "adjacent-face direction should keep the +Z branch");
+    assert(abs(positive_side_dir[0]) < 1e-9, "adjacent-face direction should stay in local yz plane after source-edge projection");
+    assert(positive_side_dir[2] > 0, "positive-side projection should select the +Z branch");
+    assert(negative_side_dir[2] > 0, "reflected-context projection should keep the +Z branch");
+    assert(positive_side_dir[1] * negative_side_dir[1] < 0, "reflected context should recompute the in-plane tangent direction");
 }
 
 module test_ps_face_boundary_span_sites__anti_tet_hex_is_span_directional() {
@@ -1282,6 +1325,8 @@ module run_TestPlacement() {
     test_ps_face_site_accessors__match_record_layout();
     test_ps_face_site_frame_and_context__match_site_accessors();
     test_ps_face_sites__use_one_coherent_face_frame_and_context();
+    test_ps_face_sites__atut_material_side_sign_tracks_repaired_caps();
+    test_ps_face_local_context_material_side_sign__tracks_cycle_direction();
     test_ps_placement_site_describe_str__detail_includes_nested_context();
     test_ps_edge_sites__cube_records_match_edge_structure();
     test_ps_edge_site_accessors__match_record_layout();

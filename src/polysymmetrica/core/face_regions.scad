@@ -763,6 +763,7 @@ function _ps_fr_loop_shell(face_pts3d_local, poly_faces_idx, poly_verts_local, f
 //   eps = geometric tolerance
 //   boundary_inset = positive shift toward filled side
 //   boundary_inset_mode = `"side"` or `"face"`
+//   projection_side_sign = `+1` for the current face-local frame; `-1` when the caller mirrors returned shells across local Z
 function _ps_face_region_loop_shells_from_context(
     face_ctx,
     z0,
@@ -770,7 +771,8 @@ function _ps_face_region_loop_shells_from_context(
     max_project=undef,
     eps=1e-8,
     boundary_inset=0,
-    boundary_inset_mode="side"
+    boundary_inset_mode="side",
+    projection_side_sign=1
 ) =
     let(
         face_pts3d_local = ps_face_local_context_pts3d_local(face_ctx),
@@ -797,7 +799,8 @@ function _ps_face_region_loop_shells_from_context(
         eps,
         boundary_inset,
         boundary_inset_mode,
-        material_faces_idx
+        material_faces_idx,
+        projection_side_sign
     );
 
 // Function: _ps_face_region_loop_shells_from_fields()
@@ -824,6 +827,7 @@ function _ps_face_region_loop_shells_from_context(
 //   boundary_inset = positive shift toward filled side
 //   boundary_inset_mode = `"side"` or `"face"`
 //   material_poly_faces_idx = optional face cycles used for material-side normals
+//   projection_side_sign = `+1` for the current local frame; `-1` for a consumer that mirrors the returned shell across local Z
 function _ps_face_region_loop_shells_from_fields(
     face_pts3d_local,
     face_idx,
@@ -837,12 +841,14 @@ function _ps_face_region_loop_shells_from_fields(
     eps=1e-8,
     boundary_inset=0,
     boundary_inset_mode="side",
-    material_poly_faces_idx=undef
+    material_poly_faces_idx=undef,
+    projection_side_sign=1
 ) =
     let(
         _z0 = assert(!is_undef(z0), "ps_face_region_loop_shells: z0 must be defined"),
         _z1 = assert(!is_undef(z1), "ps_face_region_loop_shells: z1 must be defined"),
         _inset = assert(boundary_inset >= 0, "ps_face_region_loop_shells: boundary_inset must be >= 0"),
+        _projection_side = assert(projection_side_sign == 1 || projection_side_sign == -1, "ps_face_region_loop_shells: projection_side_sign must be +1 or -1"),
         arr = ps_face_arrangement(face_pts3d_local, eps),
         bm = _ps_face_boundary_model_from_arr(arr, eps),
         input_sign = _ps_seg_fill_target_sign(arr, eps),
@@ -857,7 +863,8 @@ function _ps_face_region_loop_shells_from_fields(
             arr,
             bm,
             eps,
-            material_poly_faces_idx
+            material_poly_faces_idx,
+            projection_side_sign
         ),
         edges = _ps_edges_from_faces(poly_faces_idx),
         edge_faces = ps_edge_faces_table(poly_faces_idx, edges),
@@ -875,7 +882,7 @@ function _ps_face_region_loop_shells_from_fields(
 
 // Function: ps_face_region_loop_shells()
 // Usage:
-//   result = ps_face_region_loop_shells(face_ctx, z0, z1, max_project, eps, boundary_inset, boundary_inset_mode);
+//   result = ps_face_region_loop_shells(face_ctx, z0, z1, max_project, eps, boundary_inset, boundary_inset_mode, projection_side_sign);
 // Description:
 //   Build positive face-region loop shells from a face-local context.
 //   .
@@ -890,6 +897,7 @@ function _ps_face_region_loop_shells_from_fields(
 //   eps = geometric tolerance
 //   boundary_inset = positive shift toward filled side
 //   boundary_inset_mode = `"side"` or `"face"`
+//   projection_side_sign = `+1` for the current local frame; `-1` to calculate boundaries for a consumer that mirrors the returned shell across local Z
 function ps_face_region_loop_shells(
     face_ctx,
     z0,
@@ -897,7 +905,8 @@ function ps_face_region_loop_shells(
     max_project=undef,
     eps=1e-8,
     boundary_inset=0,
-    boundary_inset_mode="side"
+    boundary_inset_mode="side",
+    projection_side_sign=1
     ) =
     _ps_face_region_loop_shells_from_context(
         face_ctx,
@@ -906,7 +915,8 @@ function ps_face_region_loop_shells(
         max_project,
         eps,
         boundary_inset,
-        boundary_inset_mode
+        boundary_inset_mode,
+        projection_side_sign
     );
 
 // Module: ps_face_region_loop_volume()
