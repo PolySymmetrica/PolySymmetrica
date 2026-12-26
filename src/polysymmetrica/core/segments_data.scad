@@ -632,7 +632,8 @@ function _ps_face_seam_segment_site(
     support_kind="none",
     support_reason="unclassified",
     poly_center_local=undef,
-    eps=1e-8
+    eps=1e-8,
+    material_exposure_sign=undef
 ) =
     let(
         d2 = seg2d[1] - seg2d[0],
@@ -677,7 +678,8 @@ function _ps_face_seam_segment_site(
         foreign_normal_local=n1,
         support_kind=support_kind,
         support_reason=support_reason,
-        current_normal_seam_local=current_normal_seam_local
+        current_normal_seam_local=current_normal_seam_local,
+        material_exposure_sign=material_exposure_sign
     );
 
 // Function: ps_seam_site_idx()
@@ -888,6 +890,17 @@ function ps_seam_site_support_reason(site) = site["support_reason"];
 // Arguments:
 //   site = seam segment site record
 function ps_seam_site_current_normal_seam_local(site) = site["current_normal_seam_local"];
+
+// Function: ps_seam_site_material_exposure_sign()
+// Usage:
+//   result = ps_seam_site_material_exposure_sign(site);
+// Description:
+//   Get the signed side of the target face on which material borders this seam span.
+//   .
+//   - Returns: `+1` or `-1` for a single directed span, otherwise `undef`
+// Arguments:
+//   site = seam site
+function ps_seam_site_material_exposure_sign(site) = site["material_exposure_sign"];
 
 // Function: ps_seam_site_frame()
 // Usage:

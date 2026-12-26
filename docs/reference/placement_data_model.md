@@ -799,6 +799,7 @@ Accessors:
 | `ps_seam_site_support_kind(site)` | Printable support classification. |
 | `ps_seam_site_support_reason(site)` | Reason for the support classification. |
 | `ps_seam_site_current_normal_seam_local(site)` | Current target face normal expressed in the seam frame. |
+| `ps_seam_site_material_exposure_sign(site)` | Directed material side for a split seam span (`+1` or `-1`); `undef` when the span is not uniquely directed. |
 | `ps_seam_site_is_support_candidate(site)` | True when support kind is not `"none"`. |
 
 `place_on_face_seam_segments(coords="element")` uses
@@ -806,6 +807,9 @@ Accessors:
 seam frame. It also exposes edge-compatible aliases such as `$ps_edge_len`,
 `$ps_edge_pts_local`, and `$ps_edge_adj_faces_idx` so simple edge child modules
 can be reused on generated seams.
+For material-split seam spans, `$ps_seam_material_exposure_sign` is `+1` or
+`-1` when the target material lies on one directed side of the face plane, and
+`undef` when the span has no unique exposed side.
 
 Describe example:
 

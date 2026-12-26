@@ -1317,9 +1317,19 @@ module test_ps_face_seam_segment_sites__7_4_supports_follow_material_side() {
             true
         );
         support_sites = [for (site = sites) if (ps_seam_site_is_support_candidate(site)) site];
+        negative_support_sites = [
+            for (site = support_sites)
+                if (ps_seam_site_material_exposure_sign(site) == -1) site
+        ];
+        undirected_support_sites = [
+            for (site = support_sites)
+                if (is_undef(ps_seam_site_material_exposure_sign(site))) site
+        ];
 
         assert_int_eq(len(sites), 27, "7/4 side seam arrangement interval count");
-        assert_int_eq(len(support_sites), 4, "7/4 supports should follow the material-side intervals");
+        assert(len(support_sites) > 4, "7/4 support candidates include both exposed material directions");
+        assert(len(negative_support_sites) > 0, "7/4 negative-exposure spans remain support candidates");
+        assert_int_eq(len(undirected_support_sites), 0, "7/4 support sites have one explicit material direction");
         for (site = sites) {
             material_exposures = _ps_face_cut_support_material_exposures(
                 _ps_face_cut_material_partition($ps_face_local_context, EPS, true),
@@ -1329,9 +1339,15 @@ module test_ps_face_seam_segment_sites__7_4_supports_follow_material_side() {
             assert(!is_undef(material_exposures), "7/4 seam should have material exposure data");
             assert(
                 ps_seam_site_is_support_candidate(site)
-                    == _ps_list_contains(material_exposures, 1),
-                "7/4 support candidate should match material-side exposure"
+                    == (len([for (sign = material_exposures) if (abs(sign) == 1) sign]) == 1),
+                "7/4 support candidate should match either directed material exposure"
             );
+            directed_exposures = [for (sign = material_exposures) if (abs(sign) == 1) sign];
+            if (len(directed_exposures) == 1)
+                assert(
+                    ps_seam_site_material_exposure_sign(site) == directed_exposures[0],
+                    "7/4 seam site preserves its single-span material direction"
+                );
         }
     }
 }

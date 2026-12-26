@@ -83,6 +83,32 @@ module _face_plate_loop_ring(pts, width, eps) {
     }
 }
 
+function _face_plate_has_opposite_exposures(partition) =
+    len([for (cell = partition.cells) if (cell.exposure_sign == 1) 1]) > 0
+        && len([for (cell = partition.cells) if (cell.exposure_sign == -1) 1]) > 0;
+
+// Form one inset ring from the union of arrangement cells with the same exposed side.
+module _face_plate_directed_mount_region(partition, exposure_sign, mount_width, mount_thk, z) {
+    cells = [
+        for (record = partition.cells)
+            if (record.exposure_sign == exposure_sign)
+                record.cell[0]
+    ];
+
+    if (len(cells) > 0)
+        translate([0, 0, z])
+            linear_extrude(height = mount_thk)
+                difference() {
+                    union()
+                        for (cell = cells)
+                            ps_polygon(points = cell);
+                    offset(delta = -mount_width)
+                        union()
+                            for (cell = cells)
+                                ps_polygon(points = cell);
+                }
+}
+
 function _face_plate_shell_lower_clipped(shell, requested_z, eps) =
     abs(ps_loop_shell_z0(shell) - requested_z) > eps;
 
@@ -98,7 +124,7 @@ module _face_plate_material_side(face_ctx) {
 
 // Function: _face_plate_seam_support_offset()
 // Usage:
-//   result = _face_plate_seam_support_offset(current_n_seam_local, top_z, support_t, eps);
+//   result = _face_plate_seam_support_offset(current_n_seam_local, top_z, support_t, exposure_sign, eps);
 // Description:
 //   Compute a seam-frame support centerline offset tangent to the current face underside.
 //   .
@@ -107,13 +133,15 @@ module _face_plate_material_side(face_ctx) {
 //   current_n_seam_local = current face normal in seam element coords
 //   top_z = current underside plane
 //   support_t = bar diameter
+//   exposure_sign = side of the face plane containing the material
 //   eps = degeneracy tolerance
-function _face_plate_seam_support_offset(current_n_seam_local, top_z, support_t, eps=1e-8) =
+function _face_plate_seam_support_offset(current_n_seam_local, top_z, support_t, exposure_sign=1, eps=1e-8) =
     let(
         q = top_z - support_t / 2,
-        n = is_undef(current_n_seam_local) || norm(current_n_seam_local) <= eps
+        n0 = is_undef(current_n_seam_local) || norm(current_n_seam_local) <= eps
             ? [0, 0, 1]
-            : v_norm(current_n_seam_local)
+            : v_norm(current_n_seam_local),
+        n = n0 * (exposure_sign < 0 ? -1 : 1)
     )
     abs(n[2]) > eps ? [0, 0, q / n[2]] : n * q;
 
@@ -130,7 +158,14 @@ function _face_plate_seam_support_offset(current_n_seam_local, top_z, support_t,
 //   extend = extra length at each end
 //   eps = tolerance
 module _face_plate_seam_support_bar(support_t, top_z, extend, eps) {
-    off = _face_plate_seam_support_offset($ps_seam_current_normal_seam_local, top_z, support_t, eps);
+    exposure_sign = is_undef($ps_seam_material_exposure_sign) ? 1 : $ps_seam_material_exposure_sign;
+    off = _face_plate_seam_support_offset(
+        $ps_seam_current_normal_seam_local,
+        top_z,
+        support_t,
+        exposure_sign,
+        eps
+    );
 
     hull() {
         translate($ps_edge_pts_local[0] - [extend, 0, 0] + off)
@@ -369,8 +404,7 @@ module face_plate_with_proxies(
 //   Emit frame mounting shelves behind each face-region shell.
 //   .
 //   - Returns: none
-//   .
-//   - Limitations/Gotchas: shelves are emitted on the side opposite each region's exposed side
+//   - Limitations/Gotchas: mixed-direction cells use planar unioned region rings; single-direction faces keep projected loop shells
 // Arguments:
 //   face_thk = matching structural face thickness
 //   mount_thk = shelf thickness
@@ -415,19 +449,30 @@ module face_mounting_plate(
         boundary_inset_mode,
         projection_side_sign=ps_face_local_context_material_side_sign(face_ctx)
     );
+    partition = _ps_face_cut_material_partition(face_ctx, eps, true);
+    use_directed_regions = _face_plate_has_opposite_exposures(partition);
 
     _face_plate_material_side(face_ctx) {
-        for (shell = shells) {
-            if (ps_loop_shell_exposure_sign(shell) > 0) {
-                if (!_face_plate_shell_lower_clipped(shell, base_z_eff, eps))
-                    translate([0, 0, ps_loop_shell_z0(shell) - mount_thk])
-                        linear_extrude(height = mount_thk)
-                            _face_plate_loop_ring(ps_loop_shell_bottom_loop2d(shell), mount_width, eps);
-            } else {
-                if (!_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
-                    translate([0, 0, ps_loop_shell_z1(shell) + top_thk])
-                        linear_extrude(height = mount_thk)
-                            _face_plate_loop_ring(ps_loop_shell_top_loop2d(shell), mount_width, eps);
+        if (use_directed_regions) {
+            _face_plate_directed_mount_region(
+                partition, 1, mount_width, mount_thk, base_z_eff - mount_thk
+            );
+            _face_plate_directed_mount_region(
+                partition, -1, mount_width, mount_thk, top_z
+            );
+        } else {
+            for (shell = shells) {
+                if (ps_loop_shell_exposure_sign(shell) > 0) {
+                    if (!_face_plate_shell_lower_clipped(shell, base_z_eff, eps))
+                        translate([0, 0, ps_loop_shell_z0(shell) - mount_thk])
+                            linear_extrude(height = mount_thk)
+                                _face_plate_loop_ring(ps_loop_shell_bottom_loop2d(shell), mount_width, eps);
+                } else {
+                    if (!_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
+                        translate([0, 0, ps_loop_shell_z1(shell) + top_thk])
+                            linear_extrude(height = mount_thk)
+                                _face_plate_loop_ring(ps_loop_shell_top_loop2d(shell), mount_width, eps);
+                }
             }
         }
     }
