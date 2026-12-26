@@ -87,25 +87,44 @@ function _face_plate_has_opposite_exposures(partition) =
     len([for (cell = partition.cells) if (cell.exposure_sign == 1) 1]) > 0
         && len([for (cell = partition.cells) if (cell.exposure_sign == -1) 1]) > 0;
 
-// Form one inset ring from the union of arrangement cells with the same exposed side.
-module _face_plate_directed_mount_region(partition, exposure_sign, mount_width, mount_thk, z) {
+// Form one inset ring from directed cells, clipped to the matching inset shell footprint.
+module _face_plate_directed_mount_region(partition, shells, exposure_sign, base_z, top_skin_base_z, eps, mount_width, mount_thk, z) {
     cells = [
         for (record = partition.cells)
             if (record.exposure_sign == exposure_sign)
                 record.cell[0]
     ];
+    shell_loops = [
+        for (shell = shells)
+            if (exposure_sign > 0
+                        ? !_face_plate_shell_lower_clipped(shell, base_z, eps)
+                        : !_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
+                exposure_sign > 0
+                    ? ps_loop_shell_bottom_loop2d(shell)
+                    : ps_loop_shell_top_loop2d(shell)
+    ];
 
-    if (len(cells) > 0)
+    if (len(cells) > 0 && len(shell_loops) > 0)
         translate([0, 0, z])
             linear_extrude(height = mount_thk)
                 difference() {
-                    union()
-                        for (cell = cells)
-                            ps_polygon(points = cell);
-                    offset(delta = -mount_width)
+                    intersection() {
                         union()
                             for (cell = cells)
                                 ps_polygon(points = cell);
+                        union()
+                            for (loop = shell_loops)
+                                ps_polygon(points = loop);
+                    }
+                    offset(delta = -mount_width)
+                        intersection() {
+                            union()
+                                for (cell = cells)
+                                    ps_polygon(points = cell);
+                            union()
+                                for (loop = shell_loops)
+                                    ps_polygon(points = loop);
+                        }
                 }
 }
 
@@ -455,10 +474,12 @@ module face_mounting_plate(
     _face_plate_material_side(face_ctx) {
         if (use_directed_regions) {
             _face_plate_directed_mount_region(
-                partition, 1, mount_width, mount_thk, base_z_eff - mount_thk
+                partition, shells, 1, base_z_eff, top_skin_base_z, eps,
+                mount_width, mount_thk, base_z_eff - mount_thk
             );
             _face_plate_directed_mount_region(
-                partition, -1, mount_width, mount_thk, top_z
+                partition, shells, -1, base_z_eff, top_skin_base_z, eps,
+                mount_width, mount_thk, top_z
             );
         } else {
             for (shell = shells) {

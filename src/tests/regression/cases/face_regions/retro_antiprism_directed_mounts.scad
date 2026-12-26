@@ -18,6 +18,7 @@ TOP_THK = 0.3;
 MOUNT_THK = 1;
 MOUNT_WIDTH = 2.2;
 MAX_PROJECT = 10;
+BOUNDARY_INSET = 1;
 TESTS = [["retrograde_7_4_directed_side_mounts"]];
 RENDER_ARGS = "--projection=o --camera=0,0,0,35,0,0,95 --render";
 T = is_undef(T) ? 0 : T;
@@ -36,6 +37,15 @@ module _retro_antiprism_directed_mounts() {
             linear_extrude(height = 0.15, center = true)
                 ps_polygon(points = $ps_face_pts2d);
 
+        color("tomato", 0.35)
+            face_plate(
+                face_thk = FACE_THK,
+                top_thk = TOP_THK,
+                base_z = BASE_Z,
+                max_project = MAX_PROJECT,
+                boundary_inset = BOUNDARY_INSET
+            );
+
         color("deepskyblue")
             face_mounting_plate(
                 face_thk = FACE_THK,
@@ -43,7 +53,8 @@ module _retro_antiprism_directed_mounts() {
                 mount_width = MOUNT_WIDTH,
                 top_thk = TOP_THK,
                 base_z = BASE_Z,
-                max_project = MAX_PROJECT
+                max_project = MAX_PROJECT,
+                boundary_inset = BOUNDARY_INSET
             );
 
         color("white")
