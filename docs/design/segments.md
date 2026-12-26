@@ -803,6 +803,7 @@ The returned records use the same accessor style as the other segment APIs:
 - `ps_seam_site_support_kind(site)`
 - `ps_seam_site_support_reason(site)`
 - `ps_seam_site_current_normal_seam_local(site)`
+- `ps_seam_site_material_exposure_sign(site)`
 - `ps_seam_site_is_support_candidate(site)`
 
 The seam frame is deliberately edge-like, but its side is canonicalized:
@@ -817,6 +818,11 @@ The seam frame is deliberately edge-like, but its side is canonicalized:
   gives the current face normal expressed in that seam element frame, so child
   geometry can place itself relative to the current face plane without
   rebuilding parent-frame segment math.
+- `ps_seam_site_material_exposure_sign(site)` / `$ps_seam_material_exposure_sign`
+  gives the material side for a split span when exactly one side is exposed.
+  The explicit `signed_shell` and `raw_compound` policies retain their
+  canonical `+1` support for spans that expose both signs, preserving their
+  overlapping-shell seam semantics.
 
 This makes seam segments usable by child modules that already understand the
 usual edge placement convention.

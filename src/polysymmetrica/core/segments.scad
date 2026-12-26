@@ -3317,8 +3317,20 @@ function _ps_face_seam_segment_sites_from_context(
                     let(
                         span = material_spans[si],
                         material_exposures = span[2],
+                        directed_exposures = is_undef(material_exposures)
+                            ? []
+                            : [for (sign = material_exposures) if (abs(sign) == 1) sign],
+                        multi_shell_support = (material_policy == "signed_shell"
+                                || material_policy == "raw_compound")
+                            && !is_undef(material_exposures)
+                            && _ps_list_contains(material_exposures, 1),
                         material_side_support = is_undef(material_exposures)
-                            || _ps_list_contains(material_exposures, 1)
+                            || len(directed_exposures) == 1
+                            || multi_shell_support,
+                        material_exposure_sign = len(directed_exposures) == 1
+                            ? directed_exposures[0]
+                            : multi_shell_support ? 1
+                            : undef
                     )
                     _ps_face_seam_segment_site(
                         len(boundary_out) + _ps_seg_prefix_sum(foreign_span_counts, fi) + si,
@@ -3338,7 +3350,8 @@ function _ps_face_seam_segment_sites_from_context(
                             ? _ps_seg_foreign_support_reason(target_simple, foreign_simple, foreign_kind, confidence)
                             : "material_side_not_exposed",
                         poly_center_local,
-                        eps
+                        eps,
+                        material_exposure_sign
                     )
         ],
         crossing_records = include_crossings
@@ -3367,8 +3380,20 @@ function _ps_face_seam_segment_sites_from_context(
                     let(
                         span = material_spans[si],
                         material_exposures = span[2],
+                        directed_exposures = is_undef(material_exposures)
+                            ? []
+                            : [for (sign = material_exposures) if (abs(sign) == 1) sign],
+                        multi_shell_support = (material_policy == "signed_shell"
+                                || material_policy == "raw_compound")
+                            && !is_undef(material_exposures)
+                            && _ps_list_contains(material_exposures, 1),
                         material_side_support = is_undef(material_exposures)
-                            || _ps_list_contains(material_exposures, 1)
+                            || len(directed_exposures) == 1
+                            || multi_shell_support,
+                        material_exposure_sign = len(directed_exposures) == 1
+                            ? directed_exposures[0]
+                            : multi_shell_support ? 1
+                            : undef
                     )
                     _ps_face_seam_segment_site(
                         len(boundary_out)
@@ -3391,7 +3416,8 @@ function _ps_face_seam_segment_sites_from_context(
                             ? _ps_seg_component_crossing_support_reason(target_simple, crossing_simple, ps_intrusion_confidence(record))
                             : "material_side_not_exposed",
                         poly_center_local,
-                        eps
+                        eps,
+                        material_exposure_sign
                     )
         ]
     )
@@ -3519,6 +3545,7 @@ module place_on_face_seam_segments(
         $ps_seam_support_kind = ps_seam_site_support_kind(site);
         $ps_seam_support_reason = ps_seam_site_support_reason(site);
         $ps_seam_current_normal_seam_local = ps_seam_site_current_normal_seam_local(site);
+        $ps_seam_material_exposure_sign = ps_seam_site_material_exposure_sign(site);
         $ps_seam_is_support_candidate = ps_seam_site_is_support_candidate(site);
 
         // Edge-compatible aliases for reusable edge child modules.
