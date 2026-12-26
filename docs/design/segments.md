@@ -820,6 +820,9 @@ The seam frame is deliberately edge-like, but its side is canonicalized:
   rebuilding parent-frame segment math.
 - `ps_seam_site_material_exposure_sign(site)` / `$ps_seam_material_exposure_sign`
   gives the material side for a split span when exactly one side is exposed.
+  The explicit `signed_shell` and `raw_compound` policies retain their
+  canonical `+1` support for spans that expose both signs, preserving their
+  overlapping-shell seam semantics.
 
 This makes seam segments usable by child modules that already understand the
 usual edge placement convention.

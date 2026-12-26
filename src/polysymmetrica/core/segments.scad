@@ -3320,10 +3320,16 @@ function _ps_face_seam_segment_sites_from_context(
                         directed_exposures = is_undef(material_exposures)
                             ? []
                             : [for (sign = material_exposures) if (abs(sign) == 1) sign],
+                        multi_shell_support = (material_policy == "signed_shell"
+                                || material_policy == "raw_compound")
+                            && !is_undef(material_exposures)
+                            && _ps_list_contains(material_exposures, 1),
                         material_side_support = is_undef(material_exposures)
-                            || len(directed_exposures) == 1,
+                            || len(directed_exposures) == 1
+                            || multi_shell_support,
                         material_exposure_sign = len(directed_exposures) == 1
                             ? directed_exposures[0]
+                            : multi_shell_support ? 1
                             : undef
                     )
                     _ps_face_seam_segment_site(
@@ -3377,10 +3383,16 @@ function _ps_face_seam_segment_sites_from_context(
                         directed_exposures = is_undef(material_exposures)
                             ? []
                             : [for (sign = material_exposures) if (abs(sign) == 1) sign],
+                        multi_shell_support = (material_policy == "signed_shell"
+                                || material_policy == "raw_compound")
+                            && !is_undef(material_exposures)
+                            && _ps_list_contains(material_exposures, 1),
                         material_side_support = is_undef(material_exposures)
-                            || len(directed_exposures) == 1,
+                            || len(directed_exposures) == 1
+                            || multi_shell_support,
                         material_exposure_sign = len(directed_exposures) == 1
                             ? directed_exposures[0]
+                            : multi_shell_support ? 1
                             : undef
                     )
                     _ps_face_seam_segment_site(
