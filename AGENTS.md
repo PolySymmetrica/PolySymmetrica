@@ -30,13 +30,13 @@ and move feature-specific design notes to `docs/`.
   `src/tests/run_all.sh` (use `UNIT_TEST_JOBS=1` for serial execution).
 - Run negative tests:
   `src/tests/run_negative_all.sh`
-- Use `openscad-nightly`, though it's snap-sandboxed, so on this machine, use the watcher
-  bridge: start `scripts/watch_openscad_nightly.sh` and inspect it with
-  `scripts/openscad_nightly_status.sh`. Its default spec, status, and logs stay under `.tmp/`.
-  Spec blocks support direct renders plus `@unit` and `@regression` runners; keep runner args
-  whitespace-separated and set runner environment options with `env NAME=VALUE` lines. Don't
-  vary commands unnecessarily, to avoid repeated permission requests. You have permission to edit
-  the default spec and any `.scad` file under `.tmp/`.
+- `openscad-nightly` is Snap-sandboxed on this machine. The human user must start
+  `scripts/watch_openscad_nightly.sh` in a terminal when needed; do not assume it is running or
+  start another watcher. Then submit jobs through `.tmp/openscad_nightly_render.spec` and inspect
+  them with `scripts/openscad_nightly_status.sh`. Spec blocks support direct renders plus `@unit`
+  and `@regression` runners. See the watcher script header for the block format. Don't vary
+  commands unnecessarily, to avoid repeated permission requests. You have permission to edit the
+  default spec and any `.scad` file under `.tmp/`.
 
 Do not broadly kill `openscad-nightly`; the user may have an interactive session
 open. Only target exact non-interactive commands started for the current task.

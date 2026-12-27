@@ -1,12 +1,47 @@
 #!/usr/bin/env bash
-# Spec blocks may be direct OpenSCAD renders or typed runners:
-#   @unit
-#   env UNIT_TEST_JOBS=1
-#
-#   @regression
-#   args diff --tolerance normal --case segments/retrograde_seam_supports.scad
-#   env REGRESSION_JOBS=1
-# Runner args are whitespace-separated tokens; runner blocks never invoke a shell.
+## OpenSCAD Snap watcher bridge
+##
+## Purpose
+##   OpenSCAD Snap can fail when an AI tool launches it directly from its own
+##   sandbox. This long-running watcher is started by the human user in a
+##   terminal, outside that tool sandbox. It launches OpenSCAD and test scripts
+##   from its own process context, where Snap access works.
+##
+## Starting and checking it
+##   From the repository root, the human user starts:
+##       scripts/watch_openscad_nightly.sh
+##   Leave it running while jobs are needed. The watcher polls the default spec
+##   every five seconds. A new or changed spec runs its blocks in order; the
+##   first failed block stops the rest. The AI should not silently start a
+##   second watcher. The human user can inspect the current status and log with:
+##       scripts/openscad_nightly_status.sh
+##
+## Default files
+##   Spec:   .tmp/openscad_nightly_render.spec
+##   Status: .tmp/openscad_nightly_render.spec.status
+##   Log:    .tmp/openscad_nightly_render.spec.log
+##   Per-job runner logs: .tmp/watcher-jobs/
+##
+## Spec format
+##   Blank lines separate jobs. Lines beginning with # are ignored.
+##
+##   A direct render block is output path, input path, then OpenSCAD arguments:
+##       preview.stl
+##       src/examples/basics/main_basics.scad
+##       -D T=0
+##
+##   Typed runner blocks call fixed scripts:
+##       @unit
+##       env UNIT_TEST_JOBS=1
+##
+##       @regression
+##       args diff --tolerance normal --case segments/retrograde_seam_supports.scad
+##       env REGRESSION_JOBS=1
+##   @unit invokes src/tests/run_all.sh and accepts env settings but no args.
+##   @regression invokes src/tests/regression/run_regression.sh. Args are passed
+##   as whitespace-separated tokens; each env line contains one NAME=VALUE.
+##   Runner blocks never invoke a shell. Regression mode `generate` can update
+##   baselines, so use it only when that is explicitly intended.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
