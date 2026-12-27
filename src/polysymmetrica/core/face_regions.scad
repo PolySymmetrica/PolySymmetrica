@@ -913,38 +913,171 @@ function _ps_fr_contour_is_hole(contour_idx, contours, eps=1e-8) =
     )
     len(containers) % 2 == 1;
 
-function _ps_fr_cut_regions(cells, cut_entries, eps=1e-8, idx=0, used=[]) =
-    idx >= len(cells) ? [] :
+function _ps_fr_cut_cell_contour(cell, cut_entries, role, eps=1e-8) =
+    let(
+        pts = cell[0],
+        area = _ps_seg_poly_area2(pts)
+    )
+    object(
+        points2d=pts,
+        signed_area=area,
+        filled_side_sign=area >= 0 ? 1 : -1,
+        role=role,
+        edges=[
+            for (ei = [0:1:len(pts)-1])
+                let(
+                    edge_kind = cell[3][ei],
+                    edge_id = cell[2][ei],
+                    cut = edge_kind == "cut" ? cut_entries[edge_id] : undef
+                )
+                object(
+                    p0=pts[ei],
+                    p1=pts[(ei + 1) % len(pts)],
+                    edge_kind=edge_kind,
+                    source_edge_idx=edge_kind == "parent" ? edge_id : undef,
+                    source_t0=undef,
+                    source_t1=undef,
+                    foreign_face_idx=is_undef(cut) ? undef : cut[1],
+                    cut_dihedral=is_undef(cut) ? undef : cut[2]
+                )
+        ]
+    );
+
+function _ps_fr_cut_cell_candidates(cells, eps=1e-8) =
+    let(raw = [for (record = cells) object(record=record)])
+    [
+        for (candidate = raw)
+            object(
+                record=candidate.record,
+                parent_idx=_ps_scl_candidate_parent_idx(candidate, raw, eps)
+            )
+    ];
+
+function _ps_fr_cut_cell_exposure(candidate, candidates, partition, eps=1e-8) =
+    !partition.has_material_rule
+        ? candidate.record.exposure_sign
+        : let(exposures = _ps_scl_record_exposures(candidate, candidates, partition, eps))
+            len(exposures) == 1 ? exposures[0] : undef;
+
+function _ps_fr_cut_cell_unit(candidate, candidates, partition, eps=1e-8) =
+    let(
+        record = candidate.record,
+        child_records = [
+            for (child = candidates)
+                if (child.parent_idx == record.cell_idx) child.record
+        ],
+        outer_cell = _ps_seg_orient_cell(record.cell, -partition.target_sign, eps),
+        hole_cells = [
+            for (child = child_records)
+                _ps_seg_orient_cell(child.cell, partition.target_sign, eps)
+        ],
+        exposure_sign = _ps_fr_cut_cell_exposure(candidate, candidates, partition, eps)
+    )
+    object(
+        cell_idx=record.cell_idx,
+        exposure_sign=exposure_sign,
+        source_cell_idxs=concat([record.cell_idx], [for (child = child_records) child.cell_idx]),
+        cell_count=1 + len(child_records),
+        contours=concat(
+            [_ps_fr_cut_cell_contour(outer_cell, partition.cut_entries, "outer", eps)],
+            [for (hole = hole_cells) _ps_fr_cut_cell_contour(hole, partition.cut_entries, "hole", eps)]
+        )
+    );
+
+function _ps_fr_material_unit_edges(unit) =
+    [for (contour = unit.contours) each contour.edges];
+
+function _ps_fr_material_units_share_edge(unit0, unit1, eps=1e-8) =
+    let(edges0 = _ps_fr_material_unit_edges(unit0), edges1 = _ps_fr_material_unit_edges(unit1))
+    len([
+        for (a = edges0)
+            for (b = edges1)
+                if ((norm(a.p0 - b.p1) <= eps && norm(a.p1 - b.p0) <= eps)
+                    || (norm(a.p0 - b.p0) <= eps && norm(a.p1 - b.p1) <= eps)) 1
+    ]) > 0;
+
+function _ps_fr_material_units_expand(units, exposure_sign, pending, reached=[], eps=1e-8) =
+    len(pending) == 0 ? reached :
+    let(
+        idx = pending[0],
+        unit = units[idx],
+        next = [
+            for (candidate_idx = [0:1:len(units)-1])
+                if (units[candidate_idx].exposure_sign == exposure_sign
+                    && !_ps_list_contains(reached, candidate_idx)
+                    && !_ps_list_contains(pending, candidate_idx)
+                    && _ps_fr_material_units_share_edge(unit, units[candidate_idx], eps)) candidate_idx
+        ],
+        rest = len(pending) <= 1 ? [] : [for (i = [1:1:len(pending)-1]) pending[i]]
+    )
+    _ps_fr_material_units_expand(units, exposure_sign, concat(rest, next), concat(reached, [idx]), eps);
+
+function _ps_fr_material_unit_group_edges(units, group_idxs) =
+    [for (idx = group_idxs) each _ps_fr_material_unit_edges(units[idx])];
+
+function _ps_fr_material_group_boundary_edges(units, group_idxs, eps=1e-8) =
+    let(edges = _ps_fr_material_unit_group_edges(units, group_idxs))
+    [
+        for (ei = [0:1:len(edges)-1])
+            let(edge = edges[ei])
+            if (len([
+                for (other_idx = [0:1:len(edges)-1])
+                    if (other_idx != ei
+                        && ((norm(edges[other_idx].p0 - edge.p1) <= eps
+                                && norm(edges[other_idx].p1 - edge.p0) <= eps)
+                            || (norm(edges[other_idx].p0 - edge.p0) <= eps
+                                && norm(edges[other_idx].p1 - edge.p1) <= eps))) 1
+            ]) == 0)
+            edge
+    ];
+
+function _ps_fr_material_group_region(units, group_idxs, eps=1e-8) =
+    let(
+        boundary_edges = _ps_fr_material_group_boundary_edges(units, group_idxs, eps),
+        raw_contours = _ps_fr_region_boundary_loops(boundary_edges, eps),
+        contours = [
+            for (ci = [0:1:len(raw_contours)-1])
+                let(
+                    raw = raw_contours[ci],
+                    role = _ps_fr_contour_is_hole(ci, raw_contours, eps) ? "hole" : "outer"
+                )
+                object(
+                    points2d=raw.points2d,
+                    edges=raw.edges,
+                    signed_area=raw.signed_area,
+                    filled_side_sign=raw.signed_area >= 0 ? 1 : -1,
+                    role=role
+                )
+        ],
+        outer_idx = [for (ci = [0:1:len(contours)-1]) if (contours[ci].role == "outer") ci][0],
+        exposure_sign = units[group_idxs[0]].exposure_sign
+    )
+    object(
+        record_kind="face_material_region",
+        region_idx=units[group_idxs[0]].cell_idx,
+        exposure_sign=exposure_sign,
+        filled_side_sign=contours[outer_idx].filled_side_sign,
+        cell_count=ps_sum([for (idx = group_idxs) units[idx].cell_count]),
+        source_cell_idxs=[for (idx = group_idxs) each units[idx].source_cell_idxs],
+        contours=contours
+    );
+
+function _ps_fr_cut_regions(partition, eps=1e-8, idx=0, used=[]) =
+    let(
+        candidates = _ps_fr_cut_cell_candidates(partition.cells, eps),
+        units = [for (candidate = candidates) _ps_fr_cut_cell_unit(candidate, candidates, partition, eps)]
+    )
+    idx >= len(units) ? [] :
     _ps_list_contains(used, idx)
-        ? _ps_fr_cut_regions(cells, cut_entries, eps, idx + 1, used)
+        ? _ps_fr_cut_regions(partition, eps, idx + 1, used)
         : let(
-            exposure_sign = cells[idx].exposure_sign,
+            exposure_sign = units[idx].exposure_sign,
             group_idxs = is_undef(exposure_sign)
                 ? [idx]
-                : _ps_fr_region_expand(cells, exposure_sign, [idx], [], eps),
-            boundary_edges = _ps_fr_region_boundary_edges(cells, group_idxs, cut_entries, eps),
-            contours0 = _ps_fr_region_boundary_loops(boundary_edges, eps),
-            contours = [
-                for (ci = [0:1:len(contours0)-1])
-                    let(contour = contours0[ci])
-                    object(
-                        points2d=contour.points2d,
-                        edges=contour.edges,
-                        signed_area=contour.signed_area,
-                        role=_ps_fr_contour_is_hole(ci, contours0, eps) ? "hole" : "outer"
-                    )
-            ],
-            region = object(
-                record_kind="face_material_region",
-                region_idx=group_idxs[0],
-                exposure_sign=exposure_sign,
-                filled_side_sign=_ps_seg_poly_area2(cells[group_idxs[0]].cell[0]) >= 0 ? 1 : -1,
-                cell_count=len(group_idxs),
-                source_cell_idxs=group_idxs,
-                contours=contours
-            )
+                : _ps_fr_material_units_expand(units, exposure_sign, [idx], [], eps),
+            region = _ps_fr_material_group_region(units, group_idxs, eps)
         )
-        concat([region], _ps_fr_cut_regions(cells, cut_entries, eps, idx + 1, concat(used, group_idxs)));
+        concat([region], _ps_fr_cut_regions(partition, eps, idx + 1, concat(used, group_idxs)));
 
 function _ps_fr_contour_parent_idx(contour_idx, contours, eps=1e-8) =
     let(
@@ -962,6 +1095,19 @@ function _ps_fr_contour_parent_idx(contour_idx, contours, eps=1e-8) =
         : [for (container = containers)
             if (container[0] == min([for (item = containers) item[0]])) container[1]][0];
 
+function _ps_fr_material_ray_faces(face_ctx, enriched, material_policy, eps=1e-8) =
+    let(
+        faces = ps_face_local_context_poly_faces_idx(face_ctx),
+        verts = ps_face_local_context_poly_verts_local(face_ctx),
+        component_facts = is_undef(enriched)
+            ? undef
+            : _ps_enriched_poly_edge_component_facts(enriched),
+        material_faces = material_policy == "signed_shell" && !is_undef(enriched)
+            ? _ps_enriched_poly_faces(enriched)
+            : faces
+    )
+    _ps_seg_material_ray_faces(verts, material_faces, eps, material_policy, component_facts);
+
 function _ps_fr_source_boundary_regions(
     face_pts3d_local,
     face_idx,
@@ -970,6 +1116,7 @@ function _ps_fr_source_boundary_regions(
     face_neighbors_idx,
     face_dihedrals,
     eps,
+    material_ray_faces=undef,
     material_poly_faces_idx=undef,
     projection_side_sign=1
 ) =
@@ -989,8 +1136,13 @@ function _ps_fr_source_boundary_regions(
         for (loop_idx = loop_ids)
             let(
                 loop_sites = _ps_fr_sites_for_loop(sites, loop_idx),
-                exposure_sign = _ps_fr_loop_exposure_sign(loop_sites, input_sign, cell_winding_signs),
-                points2d=[for (site = loop_sites) ps_boundary_span_site_segment2d_local(site)[0]]
+                points2d=[for (site = loop_sites) ps_boundary_span_site_segment2d_local(site)[0]],
+                windings = is_undef(material_ray_faces)
+                    ? undef
+                    : _ps_seg_material_windings_for_cell(points2d, material_ray_faces, face_idx, eps),
+                exposure_sign = is_undef(material_ray_faces)
+                    ? _ps_fr_loop_exposure_sign(loop_sites, input_sign, cell_winding_signs)
+                    : _ps_seg_cut_cell_exposure(windings)
             )
             object(
                 source_loop_idx=loop_idx,
@@ -1041,7 +1193,7 @@ function _ps_fr_source_boundary_regions(
                 )
                 object(
                     record_kind="face_material_region",
-                    region_idx=outer_idx,
+                    region_idx=outer.source_loop_idx,
                     exposure_sign=outer.exposure_sign,
                     filled_side_sign=outer.filled_side_sign,
                     cell_count=1,
@@ -1084,9 +1236,12 @@ function ps_face_material_regions(
             ps_face_local_context_target_local_poly_context(face_ctx)
         ),
         material_faces_idx = is_undef(enriched) ? undef : _ps_enriched_poly_faces_material(enriched),
+        partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent, undef, material_policy),
+        material_ray_faces = len(partition.cells) == 0
+            ? _ps_fr_material_ray_faces(face_ctx, enriched, material_policy, eps)
+            : partition.ray_faces,
         _projection_side = assert(projection_side_sign == 1 || projection_side_sign == -1,
-            "ps_face_material_regions: projection_side_sign must be +1 or -1"),
-        partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent, undef, material_policy)
+            "ps_face_material_regions: projection_side_sign must be +1 or -1")
     )
     len(partition.cells) == 0
         ? _ps_fr_source_boundary_regions(
@@ -1097,10 +1252,11 @@ function ps_face_material_regions(
             face_neighbors_idx,
             face_dihedrals,
             eps,
+            material_ray_faces,
             material_faces_idx,
             projection_side_sign
         )
-        : _ps_fr_cut_regions(partition.cells, partition.cut_entries, eps);
+        : _ps_fr_cut_regions(partition, eps);
 
 // Function: ps_face_material_region_exposure_sign()
 // Usage: sign = ps_face_material_region_exposure_sign(region);
@@ -1253,11 +1409,17 @@ function _ps_fr_material_contour_lines(
     projection_side_sign,
     eps=1e-8
 ) =
+    let(contour_region = object(
+        exposure_sign=region.exposure_sign,
+        filled_side_sign=is_undef(contour.filled_side_sign)
+            ? region.filled_side_sign
+            : contour.filled_side_sign
+    ))
     [
         for (edge = contour.edges)
             _ps_fr_material_edge_line(
                 edge,
-                region,
+                contour_region,
                 face_ctx,
                 z,
                 max_project,
