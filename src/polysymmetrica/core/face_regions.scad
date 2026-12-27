@@ -1062,14 +1062,52 @@ function _ps_fr_material_group_region(units, group_idxs, eps=1e-8) =
         contours=contours
     );
 
-function _ps_fr_cut_regions(partition, eps=1e-8, idx=0, used=[]) =
+function _ps_fr_legacy_cut_regions(cells, cut_entries, eps=1e-8, idx=0, used=[]) =
+    idx >= len(cells) ? [] :
+    _ps_list_contains(used, idx)
+        ? _ps_fr_legacy_cut_regions(cells, cut_entries, eps, idx + 1, used)
+        : let(
+            exposure_sign = cells[idx].exposure_sign,
+            group_idxs = is_undef(exposure_sign)
+                ? [idx]
+                : _ps_fr_region_expand(cells, exposure_sign, [idx], [], eps),
+            boundary_edges = _ps_fr_region_boundary_edges(cells, group_idxs, cut_entries, eps),
+            contours0 = _ps_fr_region_boundary_loops(boundary_edges, eps),
+            contours = [
+                for (ci = [0:1:len(contours0)-1])
+                    let(contour = contours0[ci])
+                    object(
+                        points2d=contour.points2d,
+                        edges=contour.edges,
+                        signed_area=contour.signed_area,
+                        role=_ps_fr_contour_is_hole(ci, contours0, eps) ? "hole" : "outer"
+                    )
+            ],
+            region = object(
+                record_kind="face_material_region",
+                region_idx=group_idxs[0],
+                exposure_sign=exposure_sign,
+                filled_side_sign=_ps_seg_poly_area2(cells[group_idxs[0]].cell[0]) >= 0 ? 1 : -1,
+                cell_count=len(group_idxs),
+                source_cell_idxs=group_idxs,
+                contours=contours
+            )
+        )
+        concat([region], _ps_fr_legacy_cut_regions(cells, cut_entries, eps, idx + 1, concat(used, group_idxs)));
+
+function _ps_fr_cut_regions(partition, eps=1e-8, nested_material_policy=false, idx=0, used=[]) =
     let(
         candidates = _ps_fr_cut_cell_candidates(partition.cells, eps),
+        has_nested_material_cycles = nested_material_policy && len([
+            for (candidate = candidates) if (!is_undef(candidate.parent_idx)) 1
+        ]) > 0,
         units = [for (candidate = candidates) _ps_fr_cut_cell_unit(candidate, candidates, partition, eps)]
     )
-    idx >= len(units) ? [] :
+    !has_nested_material_cycles
+        ? _ps_fr_legacy_cut_regions(partition.cells, partition.cut_entries, eps)
+        : idx >= len(units) ? [] :
     _ps_list_contains(used, idx)
-        ? _ps_fr_cut_regions(partition, eps, idx + 1, used)
+        ? _ps_fr_cut_regions(partition, eps, nested_material_policy, idx + 1, used)
         : let(
             exposure_sign = units[idx].exposure_sign,
             group_idxs = is_undef(exposure_sign)
@@ -1077,7 +1115,7 @@ function _ps_fr_cut_regions(partition, eps=1e-8, idx=0, used=[]) =
                 : _ps_fr_material_units_expand(units, exposure_sign, [idx], [], eps),
             region = _ps_fr_material_group_region(units, group_idxs, eps)
         )
-        concat([region], _ps_fr_cut_regions(partition, eps, idx + 1, concat(used, group_idxs)));
+        concat([region], _ps_fr_cut_regions(partition, eps, nested_material_policy, idx + 1, concat(used, group_idxs)));
 
 function _ps_fr_contour_parent_idx(contour_idx, contours, eps=1e-8) =
     let(
@@ -1237,7 +1275,7 @@ function ps_face_material_regions(
         ),
         material_faces_idx = is_undef(enriched) ? undef : _ps_enriched_poly_faces_material(enriched),
         partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent, undef, material_policy),
-        material_ray_faces = len(partition.cells) == 0
+        material_ray_faces = len(partition.cells) == 0 && material_policy == "signed_shell"
             ? _ps_fr_material_ray_faces(face_ctx, enriched, material_policy, eps)
             : partition.ray_faces,
         _projection_side = assert(projection_side_sign == 1 || projection_side_sign == -1,
@@ -1256,7 +1294,7 @@ function ps_face_material_regions(
             material_faces_idx,
             projection_side_sign
         )
-        : _ps_fr_cut_regions(partition, eps);
+        : _ps_fr_cut_regions(partition, eps, material_policy == "signed_shell");
 
 // Function: ps_face_material_region_exposure_sign()
 // Usage: sign = ps_face_material_region_exposure_sign(region);

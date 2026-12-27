@@ -2059,7 +2059,13 @@ function _ps_face_cut_split_cells_from_cuts(face_pts2d, cut_segs, eps=1e-8) =
     [
         for (base = base_segs)
             for (cell = _ps_seg_split_simple_loop(base[0], cut_segs, eps))
-                cell
+                // Parent IDs are relative to the filled loop. Cut IDs already
+                // index the cut list passed by the caller.
+                let(edge_ids = [
+                    for (i = [0:1:len(cell[2])-1])
+                        cell[3][i] == "parent" ? base[2][cell[2][i]] : cell[2][i]
+                ])
+                [cell[0], cell[1], edge_ids, cell[3]]
     ];
 
 function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_verts_local, eps=1e-8, filter_parent=true, enriched=undef) =

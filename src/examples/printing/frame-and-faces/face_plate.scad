@@ -62,6 +62,16 @@ module _face_plate_pillow_loop(pts, top_z, pillow_min_rad, pillow_inset, pillow_
     }
 }
 
+// Module: _face_plate_shell_cap()
+// Usage:
+//   _face_plate_shell_cap(shell, top);
+// Description:
+//   Emit one projected shell cap, preserving its hole contours.
+//   .
+//   - Returns: none
+// Arguments:
+//   shell = projected face-region shell
+//   top = emit the top cap when true, bottom cap otherwise
 module _face_plate_shell_cap(shell, top=true) {
     outer = top ? ps_loop_shell_top_loop2d(shell) : ps_loop_shell_bottom_loop2d(shell);
     holes = top ? ps_loop_shell_top_hole_loops2d(shell) : ps_loop_shell_bottom_hole_loops2d(shell);
@@ -252,22 +262,15 @@ module face_plate(face_thk,
     base_z_eff = is_undef(base_z) ? -face_thk : base_z;
     top_z = base_z_eff + face_thk;
     top_skin_base_z = top_z - top_thk;
-    regions = ps_face_material_regions(
+    shells = ps_face_region_loop_shells(
         face_ctx,
-        eps,
-        true,
-        projection_side_sign = ps_face_local_context_material_side_sign(face_ctx)
-    );
-    shells = ps_face_material_region_shells(
-        face_ctx,
-        regions,
         base_z_eff,
         top_skin_base_z,
         max_project,
+        eps,
         boundary_inset,
         boundary_inset_mode,
-        ps_face_local_context_material_side_sign(face_ctx),
-        eps
+        projection_side_sign=ps_face_local_context_material_side_sign(face_ctx)
     );
 
     _face_plate_material_side(face_ctx) {
@@ -284,7 +287,6 @@ module face_plate(face_thk,
                             ps_loop_shell_source_idx(shell)
                         ));
 
-                    color(ps_loop_shell_exposure_sign(shell) > 0? "green" : "blue")
                     polyhedron(
                         points = ps_loop_shell_points(shell),
                         faces = ps_loop_shell_faces(shell),
@@ -299,14 +301,13 @@ module face_plate(face_thk,
                         if (!_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
                             translate([0, 0, ps_loop_shell_z1(shell)])
                                 linear_extrude(height = top_thk)
-                                    _face_plate_shell_cap(shell, true);
+                                    ps_polygon(points = ps_loop_shell_top_loop2d(shell));
                     }
                 }
             }
 
             for (shell = shells)
                 if (ps_loop_shell_exposure_sign(shell) > 0
-                        && len(ps_loop_shell_top_hole_loops2d(shell)) == 0
                         && !_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
                     _face_plate_pillow_loop(
                         ps_loop_shell_top_loop2d(shell),
@@ -321,12 +322,12 @@ module face_plate(face_thk,
                             if (!_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
                                 translate([0, 0, ps_loop_shell_z1(shell) + top_thk - eps])
                                     linear_extrude(height = clear_height)
-                                        _face_plate_shell_cap(shell, true);
+                                        ps_polygon(points = ps_loop_shell_top_loop2d(shell));
                         } else {
                             if (!_face_plate_shell_lower_clipped(shell, base_z_eff, eps))
                                 translate([0, 0, ps_loop_shell_z0(shell) - clear_height + eps])
                                     linear_extrude(height = clear_height)
-                                        _face_plate_shell_cap(shell, false);
+                                        ps_polygon(points = ps_loop_shell_bottom_loop2d(shell));
                         }
                     }
                 }
@@ -384,10 +385,10 @@ module face_plate_with_proxies(
 // Usage:
 //   face_mounting_plate(face_thk, mount_thk, mount_width, face_ctx, base_z, top_thk, mode, max_project, boundary_inset, boundary_inset_mode, eps);
 // Description:
-//   Emit frame mounting shelves around each connected material-side region.
+//   Emit inset mounting rings on each connected material-region shell cap.
 //   .
 //   - Returns: none
-//   - Limitations/Gotchas: a top pillow is skipped when its projected shell has holes
+//   - Limitations/Gotchas: regions without a single exposure direction do not produce mounting rings
 // Arguments:
 //   face_thk = matching structural face thickness
 //   mount_thk = shelf thickness
@@ -426,7 +427,7 @@ module face_mounting_plate(
         face_ctx,
         eps,
         true,
-        projection_side_sign = ps_face_local_context_material_side_sign(face_ctx)
+        projection_side_sign=ps_face_local_context_material_side_sign(face_ctx)
     );
     shells = ps_face_material_region_shells(
         face_ctx,
@@ -439,7 +440,6 @@ module face_mounting_plate(
         ps_face_local_context_material_side_sign(face_ctx),
         eps
     );
-
     _face_plate_material_side(face_ctx) {
         for (shell = shells) {
             if (ps_loop_shell_exposure_sign(shell) > 0) {
