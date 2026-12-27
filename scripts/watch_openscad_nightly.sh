@@ -10,10 +10,12 @@
 ## Starting and checking it
 ##   From the repository root, the human user starts:
 ##       scripts/watch_openscad_nightly.sh
-##   Leave it running while jobs are needed. The watcher polls the default spec
-##   every five seconds. A new or changed spec runs its blocks in order; the
-##   first failed block stops the rest. The AI should not silently start a
-##   second watcher. The human user can inspect the current status and log with:
+##   Leave it running while jobs are needed. The watcher hashes the default spec
+##   every five seconds, so content changes are noticed even if file timestamps
+##   have only one-second precision. A new or changed spec runs its blocks in
+##   order; the first failed block stops the rest. The status checker waits for
+##   a result carrying the current spec signature. The AI should not silently
+##   start a second watcher. The human user can inspect status and logs with:
 ##       scripts/openscad_nightly_status.sh
 ##
 ## Default files
@@ -76,17 +78,20 @@ write_status() {
     local state="$1"
     shift
     local msg="$*"
-    cat > "${STATUS_FILE}" <<EOF
+    local status_tmp="${STATUS_FILE}.tmp.$$"
+    cat > "${status_tmp}" <<EOF
 timestamp=$(timestamp)
 state=${state}
 spec_file=${SPEC_FILE}
 output_file=${LAST_OUTPUT_PATH:-}
 input_file=${LAST_INPUT_PATH:-}
 job_type=${LAST_JOB_TYPE:-}
+spec_signature=${CURRENT_SPEC_SIGNATURE:-}
 cmd=${LAST_CMD_STR:-}
 job_log_file=${LAST_JOB_LOG_PATH:-}
 message=${msg}
 EOF
+    mv -f "${status_tmp}" "${STATUS_FILE}"
 }
 
 normalize_output_path() {
@@ -353,6 +358,7 @@ render_from_spec() {
     write_status success "all ${job_total} jobs completed"
 }
 
+CURRENT_SPEC_SIGNATURE=""
 log_event INFO "polling ${SPEC_FILE} every ${POLL_SECS}s"
 log_event INFO "relative outputs go to ${TMP_DIR}/"
 log_event INFO "relative inputs are resolved from ${REPO_ROOT}/"
@@ -361,24 +367,17 @@ log_event INFO "log file: ${LOG_FILE}"
 write_status idle "watcher started"
 
 last_sig=""
-last_mtime=""
 
 while true; do
     if [[ -f "${SPEC_FILE}" ]]; then
-        mtime="$(stat -c %Y "${SPEC_FILE}")"
-        if [[ "${mtime}" != "${last_mtime}" ]]; then
-            last_mtime="${mtime}"
-            sig="$(sha256sum "${SPEC_FILE}" | awk '{print $1}')"
-            if [[ "${sig}" != "${last_sig}" ]]; then
-                if render_from_spec "${SPEC_FILE}"; then
-                    last_sig="${sig}"
-                else
-                    log_event ERROR "job failed; waiting for spec change"
-                    last_sig="${sig}"
-                fi
+        sig="$(sha256sum -- "${SPEC_FILE}" 2>/dev/null | awk 'NR == 1 { print $1 }')" || sig=""
+        if [[ -n "${sig}" && "${sig}" != "${last_sig}" ]]; then
+            CURRENT_SPEC_SIGNATURE="${sig}"
+            if render_from_spec "${SPEC_FILE}"; then
+                last_sig="${sig}"
             else
-                log_event INFO "spec mtime changed but content hash is unchanged; skipping render"
-                write_status idle "spec touched but content unchanged"
+                log_event ERROR "job failed; waiting for spec change"
+                last_sig="${sig}"
             fi
         fi
     fi
