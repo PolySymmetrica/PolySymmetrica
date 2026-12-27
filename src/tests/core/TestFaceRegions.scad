@@ -106,6 +106,68 @@ module test_ps_face_region_loop_shells__cube_face_single_quad_shell() {
     assert_near(max(zs), 0.6, EPS, "cube shell max z");
 }
 
+module test_ps_face_material_regions__cube_face_source_contour() {
+    p = hexahedron();
+    face_ctx = ps_face_site_face_local_context(_test_face_site(p, 0));
+    regions = ps_face_material_regions(face_ctx);
+
+    assert_int_eq(len(regions), 1, "cube face should have one connected material-side region");
+    region = regions[0];
+    assert_int_eq(ps_face_material_region_exposure_sign(region), 1, "cube face region exposure sign");
+    assert_int_eq(ps_face_material_region_cell_count(region), 1, "cube face source region cell count");
+    contours = ps_face_material_region_contours(region);
+    assert_int_eq(len(contours), 1, "cube face should have one contour");
+    assert(ps_face_material_contour_role(contours[0]) == "outer", "cube contour should be an outer boundary");
+    assert_int_eq(len(ps_face_material_contour_edges(contours[0])), 4, "cube contour should retain four source edges");
+    assert(min([for (edge = ps_face_material_contour_edges(contours[0]))
+        ps_face_material_edge_kind(edge) == "source" ? 1 : 0]) == 1,
+        "cube contour edges should retain source-boundary lineage");
+    shells = ps_face_material_region_shells(face_ctx, regions, -0.4, 0.6);
+    assert_int_eq(len(shells), 1, "cube material region should project to one shell");
+    assert_int_eq(ps_loop_shell_exposure_sign(shells[0]), 1, "cube projected shell exposure sign");
+    assert(_test_shell_points_are_finite(ps_loop_shell_points(shells[0])), "cube projected region shell points should be finite");
+    assert(_test_shell_caps_are_simple(shells[0]), "cube projected region shell caps should be simple");
+}
+
+module test_ps_face_material_regions__retro_antiprism_side_regions_keep_cut_lineage() {
+    place_on_faces(poly_antiprism(7, 4), inter_radius = 20, indices = [2, 9]) {
+        regions = ps_face_material_regions($ps_face_local_context, EPS, true);
+        shells = ps_face_material_region_shells($ps_face_local_context, regions, -0.5, 0.5, max_project = 20);
+        signs = [for (region = regions) ps_face_material_region_exposure_sign(region)];
+        cut_edges = [
+            for (region = regions)
+                for (contour = ps_face_material_region_contours(region))
+                    for (edge = ps_face_material_contour_edges(contour))
+                        if (ps_face_material_edge_kind(edge) == "cut") edge
+        ];
+
+        assert(len(regions) > 0, "retro-antiprism side should expose material regions");
+        assert(len([for (sign = signs) if (sign == 1) 1]) > 0, "retro-antiprism side has positive exposure");
+        assert(len([for (sign = signs) if (sign == -1) 1]) > 0, "retro-antiprism side has negative exposure");
+        assert(len(cut_edges) > 0, "retro-antiprism side contours retain cut edges");
+        assert(min([for (edge = cut_edges)
+            is_undef(ps_face_material_edge_foreign_face_idx(edge)) ? 0 : 1]) == 1,
+            "cut contour edges retain foreign face lineage");
+        assert(len(shells) > 0, "retro-antiprism side regions project to shells");
+        for (shell = shells)
+            assert(_test_shell_points_are_finite(ps_loop_shell_points(shell)), "retro-antiprism region shell points should be finite");
+    }
+}
+
+module test_ps_face_material_regions__clips_before_projected_contour_convergence() {
+    p = poly_rectify(dodecahedron());
+    face_ctx = ps_face_site_face_local_context(ps_face_sites(p, inter_radius = 20)[13]);
+    regions = ps_face_material_regions(face_ctx);
+    shells = ps_face_material_region_shells(face_ctx, regions, -5, 4, boundary_inset = 3);
+
+    assert_int_eq(len(shells), 1, "rectified dodecahedron material region should produce one shell");
+    assert(ps_loop_shell_z0(shells[0]) > -5 + EPS,
+        str("material-region z0 should clip before convergence got=", ps_loop_shell_z0(shells[0])));
+    assert_near(ps_loop_shell_z1(shells[0]), 4, EPS, "material-region z1 should remain unchanged");
+    assert(_test_shell_caps_are_simple(shells[0], 1e-6),
+        "material-region clipped caps should remain simple");
+}
+
 module test_ps_loop_shell_describe_str__summary() {
     p = hexahedron();
     site = _test_face_site(p, 0);
@@ -418,8 +480,10 @@ module test_ps_face_region_loop_shells__anti_tet_winding_splits_exposure() {
     site = _test_face_site(p, 0);
     face_ctx = ps_face_site_face_local_context(site);
     shells = ps_face_region_loop_shells(face_ctx, -0.5, 0.5, max_project = 20);
+    regions = ps_face_material_regions(face_ctx, EPS);
 
     assert_int_eq(len(shells), 4, "anti-tet hex should split into one centre and three corner shells");
+    assert_int_eq(len(regions), 4, "anti-tet hex should expose four connected material regions");
 
     exposure_signs = [
         for (shell = shells)
@@ -430,6 +494,12 @@ module test_ps_face_region_loop_shells__anti_tet_winding_splits_exposure() {
 
     assert_int_eq(top_count, 1, "anti-tet same-winding centre shell should be top-exposed");
     assert_int_eq(bottom_count, 3, "anti-tet opposite-winding corner shells should be bottom-exposed");
+
+    region_signs = [for (region = regions) ps_face_material_region_exposure_sign(region)];
+    assert_int_eq(ps_sum([for (sign = region_signs) sign > 0 ? 1 : 0]), 1,
+        "anti-tet connected regions retain one positive exposure");
+    assert_int_eq(ps_sum([for (sign = region_signs) sign < 0 ? 1 : 0]), 3,
+        "anti-tet connected regions retain three negative exposures");
 }
 
 module test_ps_face_region_loop_shells__anti_tet_past_zero_area_keeps_atom_regions() {
@@ -492,6 +562,9 @@ module test_ps_face_region_loop_shells__omits_interval_beyond_same_convergence()
 
 module run_TestFaceRegions() {
     test_ps_face_region_loop_shells__cube_face_single_quad_shell();
+    test_ps_face_material_regions__cube_face_source_contour();
+    test_ps_face_material_regions__retro_antiprism_side_regions_keep_cut_lineage();
+    test_ps_face_material_regions__clips_before_projected_contour_convergence();
     test_ps_loop_shell_describe_str__summary();
     test_ps_face_region_loop_shells__boundary_inset_shrinks_shell();
     test_ps_face_region_loop_shells__cubocta_high_valence_vertex_clips_triangle_corners();

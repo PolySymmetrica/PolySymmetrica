@@ -827,6 +827,8 @@ module test_loop_shells__supports_more_holes_than_outer_vertices() {
     hole_centers = [for (hole = holes) ps_centroid2d(hole)];
     cap_area = ps_sum([for (triangle = triangles) abs(_ps_ls_poly_area2(triangle))]);
 
+    assert_int_eq(len(ps_loop_shell_bottom_hole_loops2d(shell)), len(holes), "shell retains bottom cap hole loops");
+    assert_int_eq(len(ps_loop_shell_top_hole_loops2d(shell)), len(holes), "shell retains top cap hole loops");
     assert(abs(cap_area - 95) <= 1e-8, "five-hole cap preserves the net area");
     assert(len([for (center = hole_centers, triangle = triangles)
         if (_test_point_in_triangle_2d(center, triangle)) 1]) == 0,

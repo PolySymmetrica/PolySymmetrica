@@ -62,70 +62,26 @@ module _face_plate_pillow_loop(pts, top_z, pillow_min_rad, pillow_inset, pillow_
     }
 }
 
-// Module: _face_plate_loop_ring()
-// Usage:
-//   _face_plate_loop_ring(pts, width, eps);
-// Description:
-//   Emit an inset ring from a 2D loop.
-//   .
-//   - Returns: none
-// Arguments:
-//   pts = 2D loop
-//   width = ring width
-//   eps = tolerance
-module _face_plate_loop_ring(pts, width, eps) {
-    assert(width > 0, "_face_plate_loop_ring: width must be > 0");
-
-    difference() {
-        ps_polygon(points = pts);
-        offset(-width)
-            ps_polygon(points = pts);
-    }
+module _face_plate_shell_cap(shell, top=true) {
+    outer = top ? ps_loop_shell_top_loop2d(shell) : ps_loop_shell_bottom_loop2d(shell);
+    holes = top ? ps_loop_shell_top_hole_loops2d(shell) : ps_loop_shell_bottom_hole_loops2d(shell);
+    loops = concat([outer], holes);
+    offsets = _ps_prefix_offsets([for (loop = loops) len(loop)], [0]);
+    points = [for (loop = loops) each loop];
+    paths = [
+        for (li = [0:1:len(loops)-1])
+            [for (pi = [0:1:len(loops[li])-1]) offsets[li] + pi]
+    ];
+    polygon(points = points, paths = paths);
 }
 
-function _face_plate_has_opposite_exposures(partition) =
-    len([for (cell = partition.cells) if (cell.exposure_sign == 1) 1]) > 0
-        && len([for (cell = partition.cells) if (cell.exposure_sign == -1) 1]) > 0;
-
-// Form one inset ring from directed cells, clipped to the matching inset shell footprint.
-module _face_plate_directed_mount_region(partition, shells, exposure_sign, base_z, top_skin_base_z, eps, mount_width, mount_thk, z) {
-    cells = [
-        for (record = partition.cells)
-            if (record.exposure_sign == exposure_sign)
-                record.cell[0]
-    ];
-    shell_loops = [
-        for (shell = shells)
-            if (exposure_sign > 0
-                        ? !_face_plate_shell_lower_clipped(shell, base_z, eps)
-                        : !_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
-                exposure_sign > 0
-                    ? ps_loop_shell_bottom_loop2d(shell)
-                    : ps_loop_shell_top_loop2d(shell)
-    ];
-
-    if (len(cells) > 0 && len(shell_loops) > 0)
-        translate([0, 0, z])
-            linear_extrude(height = mount_thk)
-                difference() {
-                    intersection() {
-                        union()
-                            for (cell = cells)
-                                ps_polygon(points = cell);
-                        union()
-                            for (loop = shell_loops)
-                                ps_polygon(points = loop);
-                    }
-                    offset(delta = -mount_width)
-                        intersection() {
-                            union()
-                                for (cell = cells)
-                                    ps_polygon(points = cell);
-                            union()
-                                for (loop = shell_loops)
-                                    ps_polygon(points = loop);
-                        }
-                }
+module _face_plate_shell_ring(shell, top, width) {
+    assert(width > 0, "_face_plate_shell_ring: width must be > 0");
+    difference() {
+        _face_plate_shell_cap(shell, top);
+        offset(delta = -width)
+            _face_plate_shell_cap(shell, top);
+    }
 }
 
 function _face_plate_shell_lower_clipped(shell, requested_z, eps) =
@@ -296,15 +252,22 @@ module face_plate(face_thk,
     base_z_eff = is_undef(base_z) ? -face_thk : base_z;
     top_z = base_z_eff + face_thk;
     top_skin_base_z = top_z - top_thk;
-    shells = ps_face_region_loop_shells(
+    regions = ps_face_material_regions(
         face_ctx,
+        eps,
+        true,
+        projection_side_sign = ps_face_local_context_material_side_sign(face_ctx)
+    );
+    shells = ps_face_material_region_shells(
+        face_ctx,
+        regions,
         base_z_eff,
         top_skin_base_z,
         max_project,
-        eps,
         boundary_inset,
         boundary_inset_mode,
-        projection_side_sign=ps_face_local_context_material_side_sign(face_ctx)
+        ps_face_local_context_material_side_sign(face_ctx),
+        eps
     );
 
     _face_plate_material_side(face_ctx) {
@@ -336,13 +299,14 @@ module face_plate(face_thk,
                         if (!_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
                             translate([0, 0, ps_loop_shell_z1(shell)])
                                 linear_extrude(height = top_thk)
-                                    ps_polygon(points = ps_loop_shell_top_loop2d(shell));
+                                    _face_plate_shell_cap(shell, true);
                     }
                 }
             }
 
             for (shell = shells)
                 if (ps_loop_shell_exposure_sign(shell) > 0
+                        && len(ps_loop_shell_top_hole_loops2d(shell)) == 0
                         && !_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
                     _face_plate_pillow_loop(
                         ps_loop_shell_top_loop2d(shell),
@@ -357,12 +321,12 @@ module face_plate(face_thk,
                             if (!_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
                                 translate([0, 0, ps_loop_shell_z1(shell) + top_thk - eps])
                                     linear_extrude(height = clear_height)
-                                        ps_polygon(points = ps_loop_shell_top_loop2d(shell));
+                                        _face_plate_shell_cap(shell, true);
                         } else {
                             if (!_face_plate_shell_lower_clipped(shell, base_z_eff, eps))
                                 translate([0, 0, ps_loop_shell_z0(shell) - clear_height + eps])
                                     linear_extrude(height = clear_height)
-                                        ps_polygon(points = ps_loop_shell_bottom_loop2d(shell));
+                                        _face_plate_shell_cap(shell, false);
                         }
                     }
                 }
@@ -420,10 +384,10 @@ module face_plate_with_proxies(
 // Usage:
 //   face_mounting_plate(face_thk, mount_thk, mount_width, face_ctx, base_z, top_thk, mode, max_project, boundary_inset, boundary_inset_mode, eps);
 // Description:
-//   Emit frame mounting shelves behind each face-region shell.
+//   Emit frame mounting shelves around each connected material-side region.
 //   .
 //   - Returns: none
-//   - Limitations/Gotchas: mixed-direction cells use planar unioned region rings; single-direction faces keep projected loop shells
+//   - Limitations/Gotchas: a top pillow is skipped when its projected shell has holes
 // Arguments:
 //   face_thk = matching structural face thickness
 //   mount_thk = shelf thickness
@@ -458,42 +422,36 @@ module face_mounting_plate(
     base_z_eff = is_undef(base_z) ? -face_thk : base_z;
     top_z = base_z_eff + face_thk;
     top_skin_base_z = top_z - top_thk;
-    shells = ps_face_region_loop_shells(
+    regions = ps_face_material_regions(
         face_ctx,
+        eps,
+        true,
+        projection_side_sign = ps_face_local_context_material_side_sign(face_ctx)
+    );
+    shells = ps_face_material_region_shells(
+        face_ctx,
+        regions,
         base_z_eff,
         top_skin_base_z,
         max_project,
-        eps,
         boundary_inset,
         boundary_inset_mode,
-        projection_side_sign=ps_face_local_context_material_side_sign(face_ctx)
+        ps_face_local_context_material_side_sign(face_ctx),
+        eps
     );
-    partition = _ps_face_cut_material_partition(face_ctx, eps, true);
-    use_directed_regions = _face_plate_has_opposite_exposures(partition);
 
     _face_plate_material_side(face_ctx) {
-        if (use_directed_regions) {
-            _face_plate_directed_mount_region(
-                partition, shells, 1, base_z_eff, top_skin_base_z, eps,
-                mount_width, mount_thk, base_z_eff - mount_thk
-            );
-            _face_plate_directed_mount_region(
-                partition, shells, -1, base_z_eff, top_skin_base_z, eps,
-                mount_width, mount_thk, top_z
-            );
-        } else {
-            for (shell = shells) {
-                if (ps_loop_shell_exposure_sign(shell) > 0) {
-                    if (!_face_plate_shell_lower_clipped(shell, base_z_eff, eps))
-                        translate([0, 0, ps_loop_shell_z0(shell) - mount_thk])
-                            linear_extrude(height = mount_thk)
-                                _face_plate_loop_ring(ps_loop_shell_bottom_loop2d(shell), mount_width, eps);
-                } else {
-                    if (!_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
-                        translate([0, 0, ps_loop_shell_z1(shell) + top_thk])
-                            linear_extrude(height = mount_thk)
-                                _face_plate_loop_ring(ps_loop_shell_top_loop2d(shell), mount_width, eps);
-                }
+        for (shell = shells) {
+            if (ps_loop_shell_exposure_sign(shell) > 0) {
+                if (!_face_plate_shell_lower_clipped(shell, base_z_eff, eps))
+                    translate([0, 0, ps_loop_shell_z0(shell) - mount_thk])
+                        linear_extrude(height = mount_thk)
+                            _face_plate_shell_ring(shell, false, mount_width);
+            } else {
+                if (!_face_plate_shell_upper_clipped(shell, top_skin_base_z, eps))
+                    translate([0, 0, ps_loop_shell_z1(shell) + top_thk])
+                        linear_extrude(height = mount_thk)
+                            _face_plate_shell_ring(shell, true, mount_width);
             }
         }
     }

@@ -39,6 +39,61 @@ use <polysymmetrica/core/face_regions.scad>
 use <polysymmetrica/core/loop_shells.scad>
 ```
 
+### Connected material-side regions
+
+`ps_face_material_regions(face_ctx, eps, filter_parent, material_policy,
+projection_side_sign)` makes
+one material classification for the current face arrangement, then joins
+edge-adjacent arrangement cells that have the same exposure sign. Point
+contact alone does not join regions. The returned `face_material_region`
+records expose ordered contour records, including holes, and preserve each
+boundary edge's source-face or foreign-face lineage. Arrangement cells and
+their internal edges remain implementation details; `cell_count` is diagnostic
+metadata.
+
+Use `ps_face_material_region_exposure_sign(...)` and
+`ps_face_material_region_contours(...)` to inspect a region. Contours expose
+their ordered points, `"outer"`/`"hole"` role, and edge records through
+`ps_face_material_contour_points2d(...)`,
+`ps_face_material_contour_role(...)`, and
+`ps_face_material_contour_edges(...)`. Edge lineage is available through
+`ps_face_material_edge_kind(...)`,
+`ps_face_material_edge_source_idx(...)`, and
+`ps_face_material_edge_foreign_face_idx(...)`.
+
+Exposure signs are face-local. `+1` means material is on the negative side of
+the face plane and the region is exposed toward local `+Z`; `-1` means the
+reverse. `0` means material occupies both sides (buried region), and `undef`
+means the selected material policy could not classify the region.
+
+```scad
+regions = ps_face_material_regions($ps_face_local_context, eps = 1e-4);
+shells = ps_face_material_region_shells(
+    $ps_face_local_context,
+    regions,
+    -1,
+    1,
+    max_project = 20
+);
+```
+
+The shell builder projects each outer contour and its holes using the adjacent
+face associated with each source or crossing edge. `ps_face_material_region_volume(...)`
+is the `place_on_faces(...)` convenience module that emits these shells. The
+original `ps_face_region_loop_shells(...)` remains the boundary-only primitive
+for callers that need the face's own filled outline without foreign-cut
+partitioning. Like the boundary-only builder, material-region shells clip
+requested bounds inward when a projected outer or hole contour would collapse,
+reverse, or self-intersect; read the effective bounds from the shell record.
+
+The semantic and projected records are separate so callers can classify once,
+then reuse the same region records for plates, mounts, or other derived CAD.
+The shell projection currently uses the recorded region exposure to select its
+face-plane ray; it does not change the source poly or its topology.
+Projected hole loops remain available through
+`ps_loop_shell_bottom_hole_loops2d(...)` and
+`ps_loop_shell_top_hole_loops2d(...)` for 2D skins and mounting rings.
+
 ### `ps_face_region_loop_shells(...)`
 
 Function: Build mesh data for the face's positive anti-interference volume.
@@ -64,6 +119,8 @@ Accessor helpers:
 - `ps_loop_shell_z1(shell)`
 - `ps_loop_shell_bottom_loop2d(shell)`
 - `ps_loop_shell_top_loop2d(shell)`
+- `ps_loop_shell_bottom_hole_loops2d(shell)`
+- `ps_loop_shell_top_hole_loops2d(shell)`
 - `ps_loop_shell_exposure_sign(shell)`
 
 `face_ctx` is a `ps_face_local_context(...)` record. In `place_on_faces(...)`

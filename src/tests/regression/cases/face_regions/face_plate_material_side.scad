@@ -7,6 +7,7 @@
 include <../../common/regression_common.scad>
 
 use <../../../../polysymmetrica/core/placement.scad>
+use <../../../../polysymmetrica/core/prisms.scad>
 use <../../../../polysymmetrica/core/truncation.scad>
 use <../../../../examples/printing/frame-and-faces/face_plate.scad>
 use <../../../../polysymmetrica/models/tetrahedron.scad>
@@ -19,11 +20,12 @@ MOUNT_THK = 1;
 MOUNT_WIDTH = 2.2;
 MAX_PROJECT = 10;
 P = poly_truncate(tetrahedron(), t=-0.5);
-TESTS = [["atut_t_neg05"]];
+GISHARP = poly_antiprism(7, 4);
+TESTS = [["atut_t_neg05"], ["retro_7_4_side"]];
 RENDER_ARGS = "--projection=o --camera=0,0,0,55,0,25,88 --render";
 T = is_undef(T) ? 0 : T;
 REG_LIST = is_undef(REG_LIST) ? false : REG_LIST;
-assert(T == 0, str("T out of range: ", T));
+assert(T >= 0 && T < len(TESTS), str("T out of range: ", T));
 
 $vpt = [0, 0, 0];
 $vpr = [55, 0, 25];
@@ -70,7 +72,35 @@ module _face_plate_material_side_atut() {
     }
 }
 
+module _face_plate_material_side_gisharp() {
+    place_on_faces(GISHARP, IR, indices=[2]) {
+        color("tomato")
+            face_plate(
+                face_thk=FACE_THK,
+                top_thk=TOP_THK,
+                base_z=BASE_Z,
+                max_project=MAX_PROJECT,
+                boundary_inset=0.4
+            );
+
+        color("deepskyblue")
+            face_mounting_plate(
+                face_thk=FACE_THK,
+                mount_thk=MOUNT_THK,
+                mount_width=MOUNT_WIDTH,
+                top_thk=TOP_THK,
+                base_z=BASE_Z,
+                max_project=MAX_PROJECT,
+                boundary_inset=0.4
+            );
+
+        _atut_face_orientation_rays();
+    }
+}
+
 if (REG_LIST)
     reg_list_tests(TESTS, render_args=RENDER_ARGS);
-else
+else if (T == 0)
     _face_plate_material_side_atut();
+else
+    _face_plate_material_side_gisharp();

@@ -465,7 +465,9 @@ function _ps_loop_shell_record(
     source_idx,
     lineage,
     capped_count,
-    exposure_sign
+    exposure_sign,
+    bottom_hole_loops2d=[],
+    top_hole_loops2d=[]
 ) =
     object(
         record_kind="loop_shell",
@@ -479,7 +481,9 @@ function _ps_loop_shell_record(
         source_idx=source_idx,
         lineage=lineage,
         capped_count=capped_count,
-        exposure_sign=exposure_sign
+        exposure_sign=exposure_sign,
+        bottom_hole_loops2d=bottom_hole_loops2d,
+        top_hole_loops2d=top_hole_loops2d
     );
 
 // Function: ps_loop_shell_from_loops()
@@ -664,7 +668,9 @@ function ps_loop_shell_from_projected_lines_with_holes(
         source_idx,
         lineage,
         0,
-        exposure_sign
+        exposure_sign,
+        holes_bottom,
+        holes_top
     );
 
 // Function: ps_loop_shell_points()
@@ -710,6 +716,28 @@ function ps_loop_shell_bottom_loop2d(shell) = shell["bottom_loop2d"];
 // Arguments:
 //   shell = `ps_loop_shell` record
 function ps_loop_shell_top_loop2d(shell) = shell["top_loop2d"];
+
+// Function: ps_loop_shell_bottom_hole_loops2d()
+// Usage:
+//   holes = ps_loop_shell_bottom_hole_loops2d(shell);
+// Description:
+//   Get bottom-cap hole loops in local XY.
+//   .
+//   - Returns: list of 2D loops, empty when the cap has no holes
+// Arguments:
+//   shell = `ps_loop_shell` record
+function ps_loop_shell_bottom_hole_loops2d(shell) = shell["bottom_hole_loops2d"];
+
+// Function: ps_loop_shell_top_hole_loops2d()
+// Usage:
+//   holes = ps_loop_shell_top_hole_loops2d(shell);
+// Description:
+//   Get top-cap hole loops in local XY.
+//   .
+//   - Returns: list of 2D loops, empty when the cap has no holes
+// Arguments:
+//   shell = `ps_loop_shell` record
+function ps_loop_shell_top_hole_loops2d(shell) = shell["top_hole_loops2d"];
 
 // Function: ps_loop_shell_z0()
 // Usage:
