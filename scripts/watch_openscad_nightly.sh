@@ -12,10 +12,13 @@
 ##       scripts/watch_openscad_nightly.sh
 ##   Leave it running while jobs are needed. The watcher hashes the default spec
 ##   every five seconds, so content changes are noticed even if file timestamps
-##   have only one-second precision. A new or changed spec runs its blocks in
-##   order; the first failed block stops the rest. The status checker waits for
-##   a result carrying the current spec signature. The AI should not silently
-##   start a second watcher. The human user can inspect status and logs with:
+##   have only one-second precision. On startup, it arms the current spec without
+##   running it; a later edit starts a batch. Add or increment a comment such as
+##   `# rerun: 2` to rerun unchanged jobs after editing their source code.
+##   Blocks run in order; the first failed block stops the rest. Batch status
+##   stays running until all blocks finish. The status checker waits for a result
+##   carrying the current spec signature. The AI should not silently start a
+##   second watcher. The human user can inspect status and logs with:
 ##       scripts/openscad_nightly_status.sh
 ##
 ## Default files
@@ -26,6 +29,8 @@
 ##
 ## Spec format
 ##   Blank lines separate jobs. Lines beginning with # are ignored.
+##   Comments still change the spec signature, so `# rerun: N` is a useful
+##   explicit trigger without changing any job's arguments.
 ##
 ##   A direct render block is output path, input path, then OpenSCAD arguments:
 ##       preview.stl
@@ -194,7 +199,7 @@ render_job() {
 
     if "${cmd[@]}" > "${job_log_path}" 2>&1; then
         log_event INFO "job ${job_idx}/${job_total}: completed output=${output_path} log=${job_log_path}"
-        write_status success "job ${job_idx}/${job_total}: render completed"
+        write_status running "job ${job_idx}/${job_total}: render completed; batch still in progress"
     else
         rc=$?
         log_event ERROR "job ${job_idx}/${job_total}: render failed rc=${rc} output=${output_path} log=${job_log_path}"
@@ -287,7 +292,7 @@ runner_job() {
 
     if (cd "${REPO_ROOT}" && "${cmd[@]}") >"${job_log_path}" 2>&1; then
         log_event INFO "job ${job_idx}/${job_total}: ${job_type} runner completed log=${job_log_path}"
-        write_status success "job ${job_idx}/${job_total}: ${job_type} runner completed"
+        write_status running "job ${job_idx}/${job_total}: ${job_type} runner completed; batch still in progress"
     else
         rc=$?
         log_event ERROR "job ${job_idx}/${job_total}: ${job_type} runner failed rc=${rc} log=${job_log_path}"
@@ -359,14 +364,21 @@ render_from_spec() {
 }
 
 CURRENT_SPEC_SIGNATURE=""
+last_sig=""
+if [[ -f "${SPEC_FILE}" ]]; then
+    startup_sig="$(sha256sum -- "${SPEC_FILE}" 2>/dev/null | awk 'NR == 1 { print $1 }')" || startup_sig=""
+    if [[ -n "${startup_sig}" ]]; then
+        CURRENT_SPEC_SIGNATURE="${startup_sig}"
+        last_sig="${startup_sig}"
+    fi
+fi
+
 log_event INFO "polling ${SPEC_FILE} every ${POLL_SECS}s"
 log_event INFO "relative outputs go to ${TMP_DIR}/"
 log_event INFO "relative inputs are resolved from ${REPO_ROOT}/"
 log_event INFO "status file: ${STATUS_FILE}"
 log_event INFO "log file: ${LOG_FILE}"
-write_status idle "watcher started"
-
-last_sig=""
+write_status idle "watcher started; waiting for a spec change"
 
 while true; do
     if [[ -f "${SPEC_FILE}" ]]; then
