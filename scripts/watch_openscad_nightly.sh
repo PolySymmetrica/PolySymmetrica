@@ -187,7 +187,14 @@ render_job() {
     if [[ -n "${args_str// }" ]]; then
         # User-controlled local convenience script: allow ordinary shell quoting
         # in the spec file for -D expressions and similar flags.
-        eval "extra_args=( ${args_str} )"
+        if ! eval "extra_args=( ${args_str} )" 2>"${job_log_path}"; then
+            log_event ERROR "job ${job_idx}/${job_total}: could not parse direct-render arguments"
+            if [[ -s "${job_log_path}" ]]; then
+                sed 's/^/    /' "${job_log_path}" | tee -a "${LOG_FILE}"
+            fi
+            write_status error "job ${job_idx}/${job_total}: could not parse direct-render arguments"
+            return 2
+        fi
     fi
 
     cmd=(openscad-nightly -o "${output_path}" "${extra_args[@]}" "${input_path}")
