@@ -12,6 +12,7 @@ use <../../../../polysymmetrica/core/placement.scad>
 use <../../../../polysymmetrica/core/prisms.scad>
 use <../../../../polysymmetrica/core/segments.scad>
 use <../../../../examples/printing/frame-and-faces/face_plate.scad>
+use <../../../../examples/printing/frame-and-faces/frame_face_model.scad>
 
 IR = 10;
 FACE_THK = 0.72;

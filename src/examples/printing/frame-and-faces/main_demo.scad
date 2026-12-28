@@ -20,6 +20,7 @@ use <../../../polysymmetrica/models/johnsons_all.scad>
 
 use <edge_seg.scad>
 use <face_plate.scad>
+use <frame_face_model.scad>
 
 SC = 1;
 //IR = 15 * SC;
@@ -146,58 +147,18 @@ module model_1(show_faces = undef, clear_airspace = true) {
 SEAM_Z = 1;
 SEAM_INSET = 0.0;
 
-module demo_edge() {
-    edge_seg($ps_edge_pts_local, $ps_poly_center_local, edge_t = EDGE_T, fin_t = 0);
-}
-
-// In a place_on_faces() context, this places the seam support shape onto the face.
-module demo_full_seam_supports() {
-    face_seam_supports(support_t = SEAM_SUPPORT_T, top_z = SEAM_Z, extend = -2.2,
-            include_boundary = false, include_foreign = true);
-}
-
-module model_2_f(faces_to_print = undef, clear_height = 0) {
-    place_on_faces(p, IR, indices = faces_to_print) {
-        face_plate_with_proxies(FACE_T, BASE_Z, INSET, EDGE_T, SEAM_SUPPORT_T,
-            seam_top_z = SEAM_Z, seam_clearance = SEAM_INSET, clear_height = clear_height);
-    }
-}
-
-module model_2(faces_to_print = undef) {
-    if (is_undef(F)) {
-        // Frame mode selected
-        difference() {
-            // edge framework
-            union() {
-                // normal full polyhedral edges
-                color("gray") place_on_edges(p, IR) {
-                    demo_edge();
-                }
-                // seam supports
-                place_on_faces(p, IR) {
-                    color("darkorange")
-                        demo_full_seam_supports();
-                    
-                    // mounting plate - the edge frame isn't quite substantial enough
-                    color("skyblue")
-                        face_mounting_plate(face_thk = FACE_T, base_z = BASE_Z,
-                                mount_thk = FACET_BASE_T, mount_width = FACET_BASE_W, boundary_inset = INSET, max_project = 10);
-                }
-            }
-            // faces to be subtracted from frame, with clearance space
-            model_2_f(clear_height = EDGE_T/2);
-        }
-    } else {
-        // Face mode selected
-        model_2_f(faces_to_print);
-    }
-}
-
-
-//F = [2];
-if (is_undef(F)) {
-    model_2();
-//    model_2_f(undef); // Shows body with faces too
-} else {
-    model_2(F);
-}
+frame_face_model(
+    p, IR, F,
+    edge_t = EDGE_T,
+    face_thk = FACE_T,
+    boundary_inset = INSET,
+    mount_thk = FACET_BASE_T,
+    mount_width = FACET_BASE_W,
+    base_z = BASE_Z,
+    seam_support_t = SEAM_SUPPORT_T,
+    seam_top_z = SEAM_Z,
+    seam_extend = -2.2,
+    seam_clearance = SEAM_INSET,
+    socket_clear_height = EDGE_T / 2,
+    max_project = 10
+);
