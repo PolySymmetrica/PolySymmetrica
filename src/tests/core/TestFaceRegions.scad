@@ -116,23 +116,35 @@ module test_ps_face_material_regions__cube_face_source_contour() {
     assert_int_eq(ps_face_material_region_exposure_sign(region), 1, "cube face region exposure sign");
     assert_int_eq(ps_face_material_region_cell_count(region), 1, "cube face source region cell count");
     contours = ps_face_material_region_contours(region);
+    assert(!is_undef(ps_face_material_region_idx(region)), "uncut region retains its source loop identity");
     assert_int_eq(len(contours), 1, "cube face should have one contour");
     assert(ps_face_material_contour_role(contours[0]) == "outer", "cube contour should be an outer boundary");
     assert_int_eq(len(ps_face_material_contour_edges(contours[0])), 4, "cube contour should retain four source edges");
     assert(min([for (edge = ps_face_material_contour_edges(contours[0]))
         ps_face_material_edge_kind(edge) == "source" ? 1 : 0]) == 1,
         "cube contour edges should retain source-boundary lineage");
-    shells = ps_face_material_region_shells(face_ctx, regions, -0.4, 0.6);
+    geometry = ps_face_render_geometry(-0.4, 0.6, face_ctx=face_ctx);
+    shells = geometry.shells;
     assert_int_eq(len(shells), 1, "cube material region should project to one shell");
     assert_int_eq(ps_loop_shell_exposure_sign(shells[0]), 1, "cube projected shell exposure sign");
     assert(_test_shell_points_are_finite(ps_loop_shell_points(shells[0])), "cube projected region shell points should be finite");
     assert(_test_shell_caps_are_simple(shells[0]), "cube projected region shell caps should be simple");
+    assert(shells == ps_face_region_loop_shells(face_ctx, -0.4, 0.6),
+        "cube render geometry reuses the established envelope");
+    exposed = _ps_fr_feature_caps(geometry, "exposed", 0.3);
+    material = _ps_fr_feature_caps(geometry, "material", 0.3);
+    assert_int_eq(len(exposed), 1, "cube face exposes one feature cap");
+    assert_int_eq(len(material), 1, "cube face has one inward mounting cap");
+    assert_near(exposed[0].z, 0.9, EPS, "exposed cap includes the caller's upper skin");
+    assert_near(material[0].z, -0.4, EPS, "mount cap starts at the lower structural plane");
+    assert(exposed[0].direction == 1 && material[0].direction == -1, "cube feature directions");
 }
 
 module test_ps_face_material_regions__retro_antiprism_side_regions_keep_cut_lineage() {
     place_on_faces(poly_antiprism(7, 4), inter_radius = 20, indices = [2, 9]) {
-        regions = ps_face_material_regions($ps_face_local_context, EPS, true);
-        shells = ps_face_material_region_shells($ps_face_local_context, regions, -0.5, 0.5, max_project = 20);
+        geometry = ps_face_render_geometry(-0.5, 0.5, max_project=20, eps=EPS);
+        regions = geometry.regions;
+        shells = geometry.shells;
         signs = [for (region = regions) ps_face_material_region_exposure_sign(region)];
         cut_edges = [
             for (region = regions)
@@ -151,14 +163,16 @@ module test_ps_face_material_regions__retro_antiprism_side_regions_keep_cut_line
         assert(len(shells) > 0, "retro-antiprism side regions project to shells");
         for (shell = shells)
             assert(_test_shell_points_are_finite(ps_loop_shell_points(shell)), "retro-antiprism region shell points should be finite");
+        assert(len(_ps_fr_feature_caps(geometry, "material", 0)) == len([for (s = signs) if (abs(s) == 1) s]),
+            "each directed region has a mount against the same envelope");
     }
 }
 
 module test_ps_face_material_regions__clips_before_projected_contour_convergence() {
     p = poly_rectify(dodecahedron());
     face_ctx = ps_face_site_face_local_context(ps_face_sites(p, inter_radius = 20)[13]);
-    regions = ps_face_material_regions(face_ctx);
-    shells = ps_face_material_region_shells(face_ctx, regions, -5, 4, boundary_inset = 3);
+    geometry = ps_face_render_geometry(-5, 4, boundary_inset=3, face_ctx=face_ctx);
+    shells = geometry.shells;
 
     assert_int_eq(len(shells), 1, "rectified dodecahedron material region should produce one shell");
     assert(ps_loop_shell_z0(shells[0]) > -5 + EPS,
@@ -166,6 +180,10 @@ module test_ps_face_material_regions__clips_before_projected_contour_convergence
     assert_near(ps_loop_shell_z1(shells[0]), 4, EPS, "material-region z1 should remain unchanged");
     assert(_test_shell_caps_are_simple(shells[0], 1e-6),
         "material-region clipped caps should remain simple");
+    assert(len(_ps_fr_feature_caps(geometry, "material", 0)) == 0,
+        "a cap that stops inside the requested bounds gets no attached mount");
+    assert(len(_ps_fr_feature_caps(geometry, "exposed", 0)) == 1,
+        "upper feature still reaches its requested cap");
 }
 
 module test_ps_loop_shell_describe_str__summary() {
@@ -500,6 +518,16 @@ module test_ps_face_region_loop_shells__anti_tet_winding_splits_exposure() {
         "anti-tet connected regions retain one positive exposure");
     assert_int_eq(ps_sum([for (sign = region_signs) sign < 0 ? 1 : 0]), 3,
         "anti-tet connected regions retain three negative exposures");
+
+    place_on_faces(p, indices=4) {
+        geometry = ps_face_render_geometry(-0.35, 0.75, boundary_inset=0.4);
+        mounts = _ps_fr_feature_caps(geometry, "material", 0.3);
+        assert(geometry.material_side_sign == -1 && len(mounts) == 1,
+            "the reversed anti-tet end still has a single mounting region");
+        assert(mounts[0].direction == 1 && mounts[0].region.exposure_sign == -1,
+            "the mount grows toward placement +Z, opposite the material exposure");
+        assert_near(mounts[0].z, 0.35, EPS, "mount meets the mirrored lower cap");
+    }
 }
 
 module test_ps_face_region_loop_shells__anti_tet_past_zero_area_keeps_atom_regions() {

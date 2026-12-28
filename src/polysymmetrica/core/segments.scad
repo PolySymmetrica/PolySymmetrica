@@ -1500,7 +1500,7 @@ function _ps_seg_subsegments_from_src(src_segs, src_ts, nodes, eps=1e-9) =
                     [u, v, si, s[2], s[3], t0, t1]
     ];
 
-function _ps_seg_split_simple_loop(poly2d, cut_segs2d, eps=1e-8) =
+function _ps_seg_split_simple_loop(poly2d, cut_segs2d, eps=1e-8, bounded_cycle_sign=undef) =
     (len(poly2d) < 3) ? [] :
     let(
         src = _ps_seg_source_segments2d(poly2d, cut_segs2d),
@@ -1515,7 +1515,12 @@ function _ps_seg_split_simple_loop(poly2d, cut_segs2d, eps=1e-8) =
         input_area = _ps_seg_poly_area2(poly2d),
         input_sign = (input_area >= 0) ? 1 : -1,
         cycles = _ps_seg_extract_cycles(nodes, hedges, input_sign, 0, undef, [], eps),
-        cycles_u = _ps_seg_dedupe_cycles(cycles),
+        // An isolated contour traces in both directions. Keep its bounded
+        // cycle before deduplication when building a containment hierarchy.
+        cycles_u = _ps_seg_dedupe_cycles(is_undef(bounded_cycle_sign) ? cycles : concat(
+            [for (c = cycles) if (_ps_seg_poly_area2(c[0]) * bounded_cycle_sign > 0) c],
+            [for (c = cycles) if (_ps_seg_poly_area2(c[0]) * bounded_cycle_sign <= 0) c]
+        )),
         filtered = [
             for (c = cycles_u)
                 let(
@@ -1524,9 +1529,16 @@ function _ps_seg_split_simple_loop(poly2d, cut_segs2d, eps=1e-8) =
                     edge_ids = c[2],
                     kinds = c[3],
                     probe = _ps_seg_cycle_probe_point(pts2d, eps),
-                    inside = _ps_seg_point_in_poly_evenodd(probe, poly2d, eps)
+                    inside = _ps_seg_point_in_poly_evenodd(probe, poly2d, eps),
+                    // A foreign closed cycle can surround the whole face and
+                    // have its interior probe inside the face by coincidence.
+                    within_face = is_undef(bounded_cycle_sign) || len([
+                        for (p = pts2d)
+                            if (!_ps_seg_point_on_poly_boundary(p, poly2d, eps)
+                                && !_ps_seg_point_in_poly_evenodd(p, poly2d, eps)) 1
+                    ]) == 0
                 )
-                if (inside) [pts2d, pts3d, edge_ids, kinds]
+                if (inside && within_face) [pts2d, pts3d, edge_ids, kinds]
         ]
     )
     (len(filtered) == 0) ? [[poly2d, [for (p = poly2d) [p[0], p[1], 0]], [for (i = [0:1:len(poly2d)-1]) i], [for (_i = [0:1:len(poly2d)-1]) "parent"]]] : filtered;
@@ -2052,13 +2064,13 @@ function ps_face_visible_segments(face_pts2d, face_idx, poly_faces_idx, poly_ver
                 if (!hidden) _ps_seg_orient_cell(cell, target_sign, eps)
     ];
 
-function _ps_face_cut_split_cells_from_cuts(face_pts2d, cut_segs, eps=1e-8) =
+function _ps_face_cut_split_cells_from_cuts(face_pts2d, cut_segs, eps=1e-8, bounded_cycle_sign=undef) =
     let(
         base_segs = ps_face_segments([for (p = face_pts2d) [p[0], p[1], 0]], eps)
     )
     [
         for (base = base_segs)
-            for (cell = _ps_seg_split_simple_loop(base[0], cut_segs, eps))
+            for (cell = _ps_seg_split_simple_loop(base[0], cut_segs, eps, bounded_cycle_sign))
                 // Parent IDs are relative to the filled loop. Cut IDs already
                 // index the cut list passed by the caller.
                 let(edge_ids = [
@@ -2075,35 +2087,27 @@ function _ps_face_cut_split_cells(face_pts2d, face_idx, poly_faces_idx, poly_ver
 function _ps_scl_cut_edge_count(cell) =
     len([for (kind = cell[3]) if (kind == "cut") 1]);
 
-function _ps_scl_record_exposures(candidate, candidates, partition, eps=1e-8) =
-    partition.has_material_rule
-        ? let(
-            direct_children = [
-                for (other = candidates)
-                    if (other.parent_idx == candidate.record.cell_idx) other.record
-            ],
-            gap_probes = [
-                for (child = direct_children)
-                    each _ps_seg_cycle_gap_probe_candidates(candidate.record.cell[0], child.cell[0], eps)
-            ],
-            probes = [
-                for (probe = concat(
-                    _ps_seg_cycle_probe_candidates(candidate.record.cell[0], eps),
-                    gap_probes
-                ))
-                    if (len([
-                        for (child = direct_children)
-                            if (_ps_seg_point_in_poly_evenodd(probe, child.cell[0], eps)) 1
-                    ]) == 0) probe
-            ]
-        )
-        _ps_seg_sort_uniq([
-            for (probe = probes)
+function _ps_seg_material_domain_exposures(outer, holes, ray_faces, face_idx, eps=1e-8) =
+    let(probes = concat(
+        _ps_seg_cycle_probe_candidates(outer, eps),
+        [for (hole = holes) each _ps_seg_cycle_gap_probe_candidates(outer, hole, eps)]
+    ))
+    _ps_seg_sort_uniq([
+        for (probe = probes)
+            if (len([for (hole = holes) if (_ps_seg_point_in_poly_evenodd(probe, hole, eps)) 1]) == 0)
                 let(exposure = _ps_seg_cut_cell_exposure(
-                    _ps_seg_material_windings_at(probe, partition.ray_faces, partition.face_idx, eps)
+                    _ps_seg_material_windings_at(probe, ray_faces, face_idx, eps)
                 ))
                 if (!is_undef(exposure)) exposure
-        ], eps)
+    ], eps);
+
+function _ps_scl_record_exposures(candidate, candidates, partition, eps=1e-8) =
+    partition.has_material_rule
+        ? _ps_seg_material_domain_exposures(
+            candidate.record.cell[0],
+            [for (other = candidates) if (other.parent_idx == candidate.record.cell_idx) other.record.cell[0]],
+            partition.ray_faces, partition.face_idx, eps
+        )
         : [];
 
 function _ps_scl_candidate_parent_idx(candidate, candidates, eps=1e-8) =
@@ -2233,7 +2237,9 @@ function _ps_seg_cut_cell_material(cells, target_sign, ray_faces, face_idx, eps,
                 object(cell_idx=ci, cell=cell, windings=w, exposure_sign=_ps_seg_cut_cell_exposure(w))
     ];
 
-function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_override=undef, material_policy="single_shell") =
+function _ps_face_cut_material_partition(
+    face_ctx, eps, filter_parent, enriched_override=undef, material_policy="single_shell", bounded_cycles=false
+) =
     let(
         pts = ps_face_local_context_pts2d(face_ctx),
         fi = ps_face_local_context_idx(face_ctx),
@@ -2246,7 +2252,9 @@ function _ps_face_cut_material_partition(face_ctx, eps, filter_parent, enriched_
             : _ps_enriched_poly_edge_component_facts(enriched),
         cuts = ps_face_geom_cut_entries(pts, fi, faces, verts, eps, filter_parent, enriched),
         target_sign = _ps_seg_fill_target_sign_for_face_pts(pts, eps),
-        cells = len(cuts) == 0 ? [] : _ps_face_cut_split_cells_from_cuts(pts, [for (entry = cuts) entry[0]], eps),
+        cells = len(cuts) == 0 ? [] : _ps_face_cut_split_cells_from_cuts(
+            pts, [for (entry = cuts) entry[0]], eps, bounded_cycles ? -target_sign : undef
+        ),
         // Signed-shell winding is the one policy whose source orientation is
         // semantic. Prepared cycles remain the placement/frame view used by
         // the cut geometry and by the default single-shell policy.

@@ -66,33 +66,46 @@ the face plane and the region is exposed toward local `+Z`; `-1` means the
 reverse. `0` means material occupies both sides (buried region), and `undef`
 means the selected material policy could not classify the region.
 
+### Rendering a face and its features
+
+Prepare the face once for the shell and its attached features:
+
 ```scad
-regions = ps_face_material_regions($ps_face_local_context, eps = 1e-4);
-shells = ps_face_material_region_shells(
-    $ps_face_local_context,
-    regions,
-    -1,
-    1,
-    max_project = 20
-);
+place_on_faces(poly, inter_radius=20) {
+    geometry = ps_face_render_geometry(-1, 0, boundary_inset=0.5);
+    ps_face_envelope(geometry);
+
+    place_on_face_regions(geometry, side="material")
+        linear_extrude(height=0.8)
+            difference() {
+                ps_face_region_footprint();
+                offset(delta=-1.2) ps_face_region_footprint();
+            }
+}
 ```
 
-The shell builder projects each outer contour and its holes using the adjacent
-face associated with each source or crossing edge. `ps_face_material_region_volume(...)`
-is the `place_on_faces(...)` convenience module that emits these shells. The
-original `ps_face_region_loop_shells(...)` remains the boundary-only primitive
-for callers that need the face's own filled outline without foreign-cut
-partitioning. Like the boundary-only builder, material-region shells clip
-requested bounds inward when a projected outer or hole contour would collapse,
-reverse, or self-intersect; read the effective bounds from the shell record.
+`ps_face_envelope(...)` emits the union of the structural shells. It uses
+the same source boundary projection as `ps_face_region_loop_shells(...)`,
+including side insets, vertex fan clips and clipping at converging bounds.
+Set `classify_regions=false` in `ps_face_render_geometry(...)` when only
+the envelope is needed, for example when replaying a structural cutter.
 
-The semantic and projected records are separate so callers can classify once,
-then reuse the same region records for plates, mounts, or other derived CAD.
-The shell projection currently uses the recorded region exposure to select its
-face-plane ray; it does not change the source poly or its topology.
-Projected hole loops remain available through
-`ps_loop_shell_bottom_hole_loops2d(...)` and
-`ps_loop_shell_top_hole_loops2d(...)` for 2D skins and mounting rings.
+`place_on_face_regions(...)` places the child at the requested envelope cap.
+Child +Z points away from that cap. Choose `side="exposed"` for a face detail
+or `side="material"` for a feature on the opposite side, such as the mount
+above. If the caller adds a skin beyond the upper envelope cap, pass its
+thickness as `upper_extension`. Bounds and the upper extension are measured
+in the source material frame. The library handles the change of frame.
+
+`ps_face_region_footprint()` emits the planar intersection of the connected
+region with the structural cap at that side. It preserves inner contours.
+Regions with zero or unknown exposure and shells whose bounds clip before the
+requested cap yield no attachment there. The intersection can be empty where
+the cap no longer overlaps that region.
+
+A cut between material regions can change the placement of details while the
+shell's walls still follow the source boundary projection. Foreign proxy
+replay remains available for cutting with actual caller-supplied geometry.
 
 ### `ps_face_region_loop_shells(...)`
 

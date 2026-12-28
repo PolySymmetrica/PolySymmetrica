@@ -644,13 +644,13 @@ module test_material_regions__classify_uncut_nested_shell_face() {
     inner_face_idx = len(poly_faces(outer)) + _test_cube_positive_x_face_idx(outer);
 
     place_on_faces(nested, indices = inner_face_idx) {
-        regions = ps_face_material_regions($ps_face_local_context, material_policy = "signed_shell");
-        shells = ps_face_material_region_shells($ps_face_local_context, regions, -0.1, 0.1);
+        geometry = ps_face_render_geometry(-0.1, 0.1, material_policy="signed_shell");
+        regions = geometry.regions;
 
         assert(len(regions) == 1, "uncut inner cube face has one region");
         assert(ps_face_material_region_exposure_sign(regions[0]) == 0,
             "same-oriented nested shells bury the inner face");
-        assert(len(shells) == 0, "buried uncut face emits no material-side shell");
+        assert(len(_ps_fr_feature_caps(geometry, "exposed", 0)) == 0, "buried uncut face emits no exposed feature");
     }
 }
 
@@ -672,20 +672,42 @@ module test_material_regions__nested_cavity_cycles() {
     );
 
     place_on_faces(compound, indices = 4) {
-        regions = ps_face_material_regions($ps_face_local_context, material_policy = "signed_shell");
+        geometry = ps_face_render_geometry(-0.01, 0.01, material_policy="signed_shell");
+        regions = geometry.regions;
         buried = [for (region = regions) if (ps_face_material_region_exposure_sign(region) == 0) region];
         exposed = [for (region = regions) if (ps_face_material_region_exposure_sign(region) == 1) region];
-        shells = ps_face_material_region_shells($ps_face_local_context, regions, -0.01, 0.01);
+        features = _ps_fr_feature_caps(geometry, "exposed", 0);
 
-        assert(len(regions) == 2, "nested cut cycles resolve to two material regions");
+        assert(len(regions) == 3, "nested cut cycles retain the enclosing face region");
         assert(len(buried) == 1, "nested cavity ring is classified as buried");
         assert(len(ps_face_material_region_contours(buried[0])) == 2,
             "buried nested ring keeps its inner boundary as a hole");
-        assert(len(exposed) == 1, "nested island remains an exposed material region");
-        assert(len(ps_face_material_region_contours(exposed[0])) == 1,
-            "nested island keeps a single outer contour");
-        assert(len(shells) == 1 && ps_loop_shell_exposure_sign(shells[0]) == 1,
-            "only the exposed nested island emits a material shell");
+        assert(len(exposed) == 2, "the enclosing region and nested island remain exposed");
+        assert(len([for (r = exposed) if (len(r.contours) == 1) 1]) == 1,
+            "the nested island keeps a single outer contour");
+        assert(len([for (r = exposed) if (len(r.contours) == 2) 1]) == 1,
+            "the exposed enclosing region has one hole");
+        assert(len(features) == 2 && [for (cap = features) cap.region.region_idx] == [for (r = exposed) r.region_idx],
+            "only the exposed regions emit feature caps, with their region identities");
+    }
+}
+
+module test_material_regions__feature_around_buried_island() {
+    cube = _test_unit_cube();
+    small = _ps_poly_object([for (v = cube.verts) v * 0.4], cube.faces, cube.e_over_ir);
+    compound = _test_material_shell_pair(cube, small, [1, 0, 0]);
+
+    place_on_faces(compound, indices=_test_cube_positive_x_face_idx(cube)) {
+        geometry = ps_face_render_geometry(-0.1, 0.1, material_policy="signed_shell");
+        features = _ps_fr_feature_caps(geometry, "exposed", 0);
+        assert(len(geometry.regions) == 2 && len(features) == 1,
+            "penetrating cube buries an island and leaves one exposed feature region");
+        assert([for (contour = features[0].region.contours) contour.role] == ["outer", "hole"],
+            "exposed region retains the hole bounded by the crossing");
+
+        place_on_face_regions(geometry)
+            linear_extrude(height=0.1)
+                ps_face_region_footprint();
     }
 }
 
@@ -1457,6 +1479,7 @@ module run_TestEnrichedPoly() {
     test_material_exposure_policy__public_seams_preserve_source_shell_signs();
     test_material_regions__classify_uncut_nested_shell_face();
     test_material_regions__nested_cavity_cycles();
+    test_material_regions__feature_around_buried_island();
     test_material_exposure_policy__crossing_loop_keeps_exposed_support_spans();
     test_material_exposure_policy__signed_shell_preserves_nested_cavity_clearance();
     test_material_exposure_policy__signed_shell_supports_multiple_holes();

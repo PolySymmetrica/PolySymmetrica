@@ -13,6 +13,7 @@
 use <funcs.scad>
 use <enriched_poly.scad>
 use <loop_shells.scad>
+use <placement.scad>
 use <segments.scad>
 use <vertex.scad>
 
@@ -1175,12 +1176,9 @@ function _ps_fr_source_boundary_regions(
             let(
                 loop_sites = _ps_fr_sites_for_loop(sites, loop_idx),
                 points2d=[for (site = loop_sites) ps_boundary_span_site_segment2d_local(site)[0]],
-                windings = is_undef(material_ray_faces)
-                    ? undef
-                    : _ps_seg_material_windings_for_cell(points2d, material_ray_faces, face_idx, eps),
                 exposure_sign = is_undef(material_ray_faces)
-                    ? _ps_fr_loop_exposure_sign(loop_sites, input_sign, cell_winding_signs)
-                    : _ps_seg_cut_cell_exposure(windings)
+                    ? projection_side_sign * _ps_fr_loop_exposure_sign(loop_sites, input_sign, cell_winding_signs)
+                    : undef
             )
             object(
                 source_loop_idx=loop_idx,
@@ -1207,6 +1205,7 @@ function _ps_fr_source_boundary_regions(
         for (ci = [0:1:len(raw_contours)-1])
             let(raw = raw_contours[ci])
             object(
+                source_loop_idx=raw.source_loop_idx,
                 points2d=raw.points2d,
                 edges=raw.edges,
                 signed_area=raw.signed_area,
@@ -1223,26 +1222,34 @@ function _ps_fr_source_boundary_regions(
                     holes = [
                         for (hole_idx = [0:1:len(contours)-1])
                             if (contours[hole_idx].role == "hole"
-                                && contours[hole_idx].exposure_sign == outer.exposure_sign
                                 && _ps_fr_contour_parent_idx(hole_idx, contours, eps) == outer_idx)
                                 contours[hole_idx]
                     ],
-                    region_contours = concat([outer], holes)
+                    exposures = is_undef(material_ray_faces) ? [outer.exposure_sign]
+                        : len(holes) == 0
+                            ? [_ps_seg_cut_cell_exposure(
+                                _ps_seg_material_windings_for_cell(outer.points2d, material_ray_faces, face_idx, eps)
+                            )]
+                            : _ps_seg_material_domain_exposures(
+                                outer.points2d, [for (hole = holes) hole.points2d],
+                                material_ray_faces, face_idx, eps
+                            ),
+                    exposure = len(exposures) == 1 ? exposures[0] : undef
                 )
                 object(
                     record_kind="face_material_region",
                     region_idx=outer.source_loop_idx,
-                    exposure_sign=outer.exposure_sign,
+                    exposure_sign=exposure,
                     filled_side_sign=outer.filled_side_sign,
                     cell_count=1,
                     source_cell_idxs=[],
-                    contours=region_contours
+                    contours=concat([outer], holes)
                 )
     ];
 
 // Function: ps_face_material_regions()
 // Usage:
-//   regions = ps_face_material_regions(face_ctx, eps, filter_parent, material_policy);
+//   regions = ps_face_material_regions(face_ctx, eps, filter_parent, material_policy, projection_side_sign);
 // Description:
 //   Classify connected material-side regions in one face-local arrangement.
 //   .
@@ -1254,7 +1261,7 @@ function _ps_fr_source_boundary_regions(
 //   eps = arrangement and material-classification tolerance
 //   filter_parent = foreign cut controls
 //   material_policy = material winding policy
-//   projection_side_sign = `+1` for the current face-local frame; `-1` for mirrored material-side geometry
+//   projection_side_sign = orientation of the source material frame relative to placement
 function ps_face_material_regions(
     face_ctx,
     eps=1e-8,
@@ -1274,7 +1281,10 @@ function ps_face_material_regions(
             ps_face_local_context_target_local_poly_context(face_ctx)
         ),
         material_faces_idx = is_undef(enriched) ? undef : _ps_enriched_poly_faces_material(enriched),
-        partition = _ps_face_cut_material_partition(face_ctx, eps, filter_parent, undef, material_policy),
+        partition = _ps_face_cut_material_partition(
+            face_ctx, eps, filter_parent, material_policy=material_policy,
+            bounded_cycles=material_policy == "signed_shell"
+        ),
         material_ray_faces = len(partition.cells) == 0 && material_policy == "signed_shell"
             ? _ps_fr_material_ray_faces(face_ctx, enriched, material_policy, eps)
             : partition.ray_faces,
@@ -1360,389 +1370,6 @@ function ps_face_material_edge_source_t0(edge) = edge.source_t0;
 // Usage: t = ps_face_material_edge_source_t1(edge);
 // Description: Return the end parameter on the source face edge, or `undef`.
 function ps_face_material_edge_source_t1(edge) = edge.source_t1;
-
-function _ps_fr_material_edge_adj_normal(face_ctx, edge, material_faces_idx) =
-    let(
-        faces = ps_face_local_context_poly_faces_idx(face_ctx),
-        verts = ps_face_local_context_poly_verts_local(face_ctx),
-        neighbors = ps_face_local_context_neighbors_idx(face_ctx),
-        adj_face_idx = edge.edge_kind == "cut"
-            ? edge.foreign_face_idx
-            : (is_undef(edge.source_edge_idx) ? undef : neighbors[edge.source_edge_idx]),
-        normal_faces = is_undef(material_faces_idx) ? faces : material_faces_idx
-    )
-    is_undef(adj_face_idx) ? undef
-        : _ps_seg_boundary_span_adj_face_normal_local(adj_face_idx, faces, verts, normal_faces);
-
-function _ps_fr_material_edge_direction(edge, face_ctx, region, material_faces_idx, projection_side_sign, eps=1e-8) =
-    let(
-        delta = edge.p1 - edge.p0,
-        len_delta = norm(delta),
-        _edge_len = assert(len_delta > eps, "ps_face_material_region_shells: contour edge length must be positive"),
-        ex = [delta[0] / len_delta, delta[1] / len_delta, 0],
-        ey = [-ex[1], ex[0], 0],
-        ez = [0, 0, 1],
-        source_ex = edge.edge_kind == "source" && !is_undef(edge.source_edge_idx)
-            ? let(
-                face_pts = ps_face_local_context_pts3d_local(face_ctx),
-                a = face_pts[edge.source_edge_idx],
-                b = face_pts[(edge.source_edge_idx + 1) % len(face_pts)],
-                projected = _ps_seg_project_to_plane(b - a, ez)
-            )
-                (norm(projected) > eps ? v_norm(projected) : ex)
-            : ex,
-        adj_normal = _ps_fr_material_edge_adj_normal(face_ctx, edge, material_faces_idx),
-        adj_span0 = _ps_seg_boundary_span_adj_face_dir_span_local(
-            source_ex, ex, ey, ez, adj_normal, projection_side_sign, eps
-        ),
-        adj_span = is_undef(adj_span0) || norm(adj_span0) <= eps ? undef : v_norm(adj_span0),
-        filled_ray = [0, region.filled_side_sign, 0],
-        face_ray = region.exposure_sign > 0 ? -filled_ray : filled_ray,
-        raw = is_undef(adj_span) ? [0, 0, 1] : face_ray + adj_span,
-        dir_span = norm(raw) <= eps ? [0, 0, 1] : v_norm(raw)
-    )
-    ex * dir_span[0] + ey * dir_span[1] + ez * dir_span[2];
-
-function _ps_fr_material_edge_line(
-    edge,
-    region,
-    face_ctx,
-    z,
-    max_project,
-    boundary_inset,
-    boundary_inset_mode,
-    material_faces_idx,
-    projection_side_sign,
-    eps=1e-8
-) =
-    let(
-        dir = _ps_fr_material_edge_direction(edge, face_ctx, region, material_faces_idx, projection_side_sign, eps),
-        mid = [(edge.p0[0] + edge.p1[0]) / 2, (edge.p0[1] + edge.p1[1]) / 2, 0],
-        offset = _ps_fr_project_offset(z - mid[2], dir[2], max_project, eps),
-        p = mid + dir * offset,
-        edge_delta = edge.p1 - edge.p0,
-        line_dir = v_norm(edge_delta),
-        filled_dir = [-line_dir[1], line_dir[0]] * region.filled_side_sign,
-        side_normal_raw = v_cross([line_dir[0], line_dir[1], 0], dir),
-        side_normal = norm(side_normal_raw) <= eps ? undef : v_norm(side_normal_raw),
-        denom = is_undef(side_normal) ? 0 : abs(v_dot(side_normal, [filled_dir[0], filled_dir[1], 0])),
-        _mode = assert(boundary_inset_mode == "side" || boundary_inset_mode == "face",
-            "ps_face_material_region_shells: boundary_inset_mode must be \"side\" or \"face\""),
-        inset = boundary_inset <= eps ? 0
-            : boundary_inset_mode == "face" || denom <= eps ? boundary_inset
-            : boundary_inset / denom,
-        line_point = [p[0], p[1]] + filled_dir * inset
-    )
-    [line_point, line_dir, _ps_fr_project_was_capped(z - mid[2], dir[2], max_project, eps)];
-
-function _ps_fr_material_contour_lines(
-    contour,
-    region,
-    face_ctx,
-    z,
-    max_project,
-    boundary_inset,
-    boundary_inset_mode,
-    material_faces_idx,
-    projection_side_sign,
-    eps=1e-8
-) =
-    let(contour_region = object(
-        exposure_sign=region.exposure_sign,
-        filled_side_sign=is_undef(contour.filled_side_sign)
-            ? region.filled_side_sign
-            : contour.filled_side_sign
-    ))
-    [
-        for (edge = contour.edges)
-            _ps_fr_material_edge_line(
-                edge,
-                contour_region,
-                face_ctx,
-                z,
-                max_project,
-                boundary_inset,
-                boundary_inset_mode,
-                material_faces_idx,
-                projection_side_sign,
-                eps
-            )
-    ];
-
-function _ps_fr_material_contours_lines(
-    contours,
-    region,
-    face_ctx,
-    z,
-    max_project,
-    boundary_inset,
-    boundary_inset_mode,
-    material_faces_idx,
-    projection_side_sign,
-    eps=1e-8
-) = [
-    for (contour = contours)
-        _ps_fr_material_contour_lines(
-            contour, region, face_ctx, z, max_project, boundary_inset,
-            boundary_inset_mode, material_faces_idx, projection_side_sign, eps
-        )
-];
-
-function _ps_fr_material_loop_pair_hits(a, b, eps=1e-8) =
-    len([
-        for (i = [0:1:len(a)-1])
-            for (j = [0:1:len(b)-1])
-                if (_ps_fr_segment_proper_intersects(
-                    a[i], a[(i + 1) % len(a)], b[j], b[(j + 1) % len(b)], eps
-                )) 1
-    ]) > 0;
-
-function _ps_fr_material_projected_contours_valid(contours, line_sets, ref_loops, ref_signs, eps=1e-8) =
-    let(
-        loops = [for (lines = line_sets) _ps_fr_projected_loop_from_lines(lines, eps)],
-        outer_idx = [for (i = [0:1:len(contours)-1]) if (contours[i].role == "outer") i][0],
-        outer = loops[outer_idx],
-        holes = [for (i = [0:1:len(contours)-1]) if (contours[i].role == "hole") loops[i]]
-    )
-    len([
-        for (i = [0:1:len(loops)-1])
-            if (!_ps_fr_loop_valid_against_ref(loops[i], ref_loops[i], ref_signs[i], eps)) 1
-    ]) == 0
-        && len([
-            for (hole = holes)
-                if (!_ps_seg_point_in_poly_evenodd(_ps_seg_cycle_probe_point(hole, eps), outer, eps)
-                    || _ps_fr_material_loop_pair_hits(outer, hole, eps)) 1
-        ]) == 0
-        && len([
-            for (i = [0:1:len(holes)-1])
-                for (j = [i+1:1:len(holes)-1])
-                    if (_ps_fr_material_loop_pair_hits(holes[i], holes[j], eps)
-                        || _ps_seg_point_in_poly_evenodd(_ps_seg_cycle_probe_point(holes[i], eps), holes[j], eps)
-                        || _ps_seg_point_in_poly_evenodd(_ps_seg_cycle_probe_point(holes[j], eps), holes[i], eps)) 1
-        ]) == 0;
-
-function _ps_fr_material_bound_record(z, lines) = [z, lines];
-function _ps_fr_material_bound_z(record) = record[0];
-function _ps_fr_material_bound_lines(record) = record[1];
-
-function _ps_fr_material_clipped_bound_search(
-    contours, region, face_ctx, z_good, lines_good, z_bad,
-    ref_loops, ref_signs, max_project, boundary_inset,
-    boundary_inset_mode, material_faces_idx, projection_side_sign,
-    eps=1e-8, iter=36
-) =
-    (iter <= 0 || abs(z_bad - z_good) <= eps)
-        ? _ps_fr_material_bound_record(z_good, lines_good)
-        : let(
-            z_mid = (z_good + z_bad) / 2,
-            lines_mid = _ps_fr_material_contours_lines(
-                contours, region, face_ctx, z_mid, max_project, boundary_inset,
-                boundary_inset_mode, material_faces_idx, projection_side_sign, eps
-            ),
-            valid = _ps_fr_material_projected_contours_valid(contours, lines_mid, ref_loops, ref_signs, eps)
-        )
-        valid
-            ? _ps_fr_material_clipped_bound_search(
-                contours, region, face_ctx, z_mid, lines_mid, z_bad,
-                ref_loops, ref_signs, max_project, boundary_inset,
-                boundary_inset_mode, material_faces_idx, projection_side_sign,
-                eps, iter - 1
-            )
-            : _ps_fr_material_clipped_bound_search(
-                contours, region, face_ctx, z_good, lines_good, z_mid,
-                ref_loops, ref_signs, max_project, boundary_inset,
-                boundary_inset_mode, material_faces_idx, projection_side_sign,
-                eps, iter - 1
-            );
-
-function _ps_fr_material_clipped_bound(
-    contours, region, face_ctx, z, ref_lines, ref_loops, ref_signs,
-    max_project, boundary_inset, boundary_inset_mode,
-    material_faces_idx, projection_side_sign, eps=1e-8
-) =
-    let(
-        lines = _ps_fr_material_contours_lines(
-            contours, region, face_ctx, z, max_project, boundary_inset,
-            boundary_inset_mode, material_faces_idx, projection_side_sign, eps
-        ),
-        valid = _ps_fr_material_projected_contours_valid(contours, lines, ref_loops, ref_signs, eps)
-    )
-    valid
-        ? _ps_fr_material_bound_record(z, lines)
-        : _ps_fr_material_clipped_bound_search(
-            contours, region, face_ctx, 0, ref_lines, z,
-            ref_loops, ref_signs, max_project, boundary_inset,
-            boundary_inset_mode, material_faces_idx, projection_side_sign,
-            eps
-        );
-
-function _ps_fr_material_region_shells(
-    face_ctx,
-    region,
-    region_idx,
-    z0,
-    z1,
-    max_project,
-    boundary_inset,
-    boundary_inset_mode,
-    material_faces_idx,
-    projection_side_sign,
-    eps
-) =
-    let(
-        contours = region.contours,
-        outer_idxs = [
-            for (ci = [0:1:len(contours)-1])
-                if (contours[ci].role == "outer") ci
-        ]
-    )
-    [
-        for (outer_idx = outer_idxs)
-            let(
-                outer = contours[outer_idx],
-                holes = [
-                    for (ci = [0:1:len(contours)-1])
-                        if (contours[ci].role == "hole"
-                            && _ps_seg_point_in_poly_evenodd(
-                                _ps_seg_cycle_probe_point(contours[ci].points2d, eps),
-                                outer.points2d,
-                                eps
-                            )) contours[ci]
-                ],
-                shell_contours = concat([outer], holes),
-                ref_lines = _ps_fr_material_contours_lines(
-                    shell_contours, region, face_ctx, 0, max_project,
-                    boundary_inset, boundary_inset_mode, material_faces_idx,
-                    projection_side_sign, eps
-                ),
-                ref_loops = [for (lines = ref_lines) _ps_fr_projected_loop_from_lines(lines, eps)],
-                ref_signs = [for (loop = ref_loops) _ps_seg_poly_area2(loop) >= 0 ? 1 : -1],
-                bound0 = _ps_fr_material_clipped_bound(
-                    shell_contours, region, face_ctx, z0, ref_lines, ref_loops,
-                    ref_signs, max_project, boundary_inset, boundary_inset_mode,
-                    material_faces_idx, projection_side_sign, eps
-                ),
-                bound1 = _ps_fr_material_clipped_bound(
-                    shell_contours, region, face_ctx, z1, ref_lines, ref_loops,
-                    ref_signs, max_project, boundary_inset, boundary_inset_mode,
-                    material_faces_idx, projection_side_sign, eps
-                ),
-                z0c = _ps_fr_material_bound_z(bound0),
-                z1c = _ps_fr_material_bound_z(bound1),
-                lines0 = _ps_fr_material_bound_lines(bound0),
-                lines1 = _ps_fr_material_bound_lines(bound1),
-                shell = ps_loop_shell_from_projected_lines_with_holes(
-                    lines0[0],
-                    lines1[0],
-                    [for (hi = [1:1:len(lines0)-1]) lines0[hi]],
-                    [for (hi = [1:1:len(lines1)-1]) lines1[hi]],
-                    z0c,
-                    z1c,
-                    "face_material_region",
-                    region_idx,
-                    concat([region_idx], [for (edge = outer.edges) edge.foreign_face_idx]),
-                    region.exposure_sign,
-                    eps
-                )
-            )
-            if (abs(z1c - z0c) > eps
-                && len(ps_loop_shell_points(shell)) >= 6
-                && len(ps_loop_shell_faces(shell)) >= 4) shell
-    ];
-
-// Function: ps_face_material_region_shells()
-// Usage:
-//   shells = ps_face_material_region_shells(face_ctx, regions, z0, z1, max_project, boundary_inset, boundary_inset_mode, projection_side_sign, eps);
-// Description:
-//   Project connected material-side region contours into anti-interference shells.
-//   .
-//   - Returns: one `ps_loop_shell` record per projected outer contour
-//   - Gotchas: regions with exposure `0` or `undef` have no single outward side
-// Arguments:
-//   face_ctx = source face-local context used to build the region records
-//   regions = output of `ps_face_material_regions(...)`
-//   z0 = requested lower face-local plane
-//   z1 = requested upper face-local plane
-//   max_project = optional projection-distance cap
-//   boundary_inset = positive shift toward the filled region
-//   boundary_inset_mode = `"side"` or `"face"`
-//   projection_side_sign = local material-side orientation
-//   eps = geometric tolerance
-function ps_face_material_region_shells(
-    face_ctx,
-    regions,
-    z0,
-    z1,
-    max_project=undef,
-    boundary_inset=0,
-    boundary_inset_mode="side",
-    projection_side_sign=1,
-    eps=1e-8
-) =
-    let(
-        _ctx = assert(!is_undef(face_ctx), "ps_face_material_region_shells: face_ctx must be defined"),
-        _regions = assert(!is_undef(regions), "ps_face_material_region_shells: regions must be defined"),
-        _bounds = assert(!is_undef(z0) && !is_undef(z1), "ps_face_material_region_shells: z0 and z1 must be defined"),
-        _inset = assert(boundary_inset >= 0, "ps_face_material_region_shells: boundary_inset must be >= 0"),
-        _side = assert(projection_side_sign == 1 || projection_side_sign == -1,
-            "ps_face_material_region_shells: projection_side_sign must be +1 or -1"),
-        enriched = ps_target_local_poly_context_enriched_poly(
-            ps_face_local_context_target_local_poly_context(face_ctx)
-        ),
-        material_faces_idx = is_undef(enriched) ? undef : _ps_enriched_poly_faces_material(enriched)
-    )
-    [
-        for (region_idx = [0:1:len(regions)-1])
-            if (regions[region_idx].exposure_sign == 1 || regions[region_idx].exposure_sign == -1)
-                each _ps_fr_material_region_shells(
-                    face_ctx, regions[region_idx], region_idx, z0, z1,
-                    max_project, boundary_inset, boundary_inset_mode,
-                    material_faces_idx, projection_side_sign, eps
-                )
-    ];
-
-// Module: ps_face_material_region_volume()
-// Usage:
-//   ps_face_material_region_volume(z0, z1, max_project, eps, convexity, boundary_inset, boundary_inset_mode);
-// Description:
-//   Emit anti-interference volumes for the current face's connected material-side regions.
-//   .
-//   - Returns: none; intended for use inside `place_on_faces(...)`, usually inside `intersection()`
-// Arguments:
-//   z0 = requested lower face-local plane
-//   z1 = requested upper face-local plane
-//   max_project = optional projection-distance cap
-//   eps = arrangement and projection tolerance
-//   convexity = OpenSCAD polyhedron convexity hint
-//   boundary_inset = positive shift toward each filled region
-//   boundary_inset_mode = `"side"` or `"face"`
-module ps_face_material_region_volume(
-    z0,
-    z1,
-    max_project=undef,
-    eps=1e-8,
-    convexity=6,
-    boundary_inset=0,
-    boundary_inset_mode="side"
-) {
-    assert(!is_undef($ps_face_local_context),
-        "ps_face_material_region_volume: requires place_on_faces context ($ps_face_local_context)");
-    regions = ps_face_material_regions($ps_face_local_context, eps);
-    shells = ps_face_material_region_shells(
-        $ps_face_local_context,
-        regions,
-        z0,
-        z1,
-        max_project,
-        boundary_inset,
-        boundary_inset_mode,
-        ps_face_local_context_material_side_sign($ps_face_local_context),
-        eps
-    );
-    union()
-        for (shell = shells)
-            ps_loop_shell(shell, convexity);
-}
 
 // Function: _ps_face_region_loop_shells_from_fields()
 // Usage:
@@ -1859,6 +1486,128 @@ function ps_face_region_loop_shells(
         boundary_inset_mode,
         projection_side_sign
     );
+
+// Function: ps_face_render_geometry()
+// Usage:
+//   geometry = ps_face_render_geometry(z0, z1, boundary_inset=0.5);
+// Description:
+//   Prepare the structural envelope and connected feature regions for reuse in one placed face.
+//   - Returns: an object consumed by ps_face_envelope() and place_on_face_regions()
+// Arguments:
+//   z0, z1 = lower and upper envelope bounds in the source material frame
+//   boundary_inset, boundary_inset_mode, max_project = structural shell projection controls
+//   eps = rendering tolerance
+//   material_policy = region occupancy rule, as in ps_face_material_regions()
+//   classify_regions = false when only the envelope is needed
+//   face_ctx = face context, defaults to the current placement
+function ps_face_render_geometry(
+    z0, z1, boundary_inset=0, boundary_inset_mode="side", max_project=undef,
+    eps=1e-8, material_policy="single_shell", classify_regions=true, face_ctx=$ps_face_local_context
+) =
+    assert(!is_undef(face_ctx), "ps_face_render_geometry: requires a placed face or face_ctx")
+    assert(is_num(z0) && is_num(z1) && z0 < z1, "ps_face_render_geometry: requires z0 < z1")
+    let(material_side_sign = ps_face_local_context_material_side_sign(face_ctx))
+    object(
+        z0=z0, z1=z1, eps=eps, material_side_sign=material_side_sign,
+        shells=ps_face_region_loop_shells(
+            face_ctx, z0, z1, max_project, eps, boundary_inset, boundary_inset_mode,
+            projection_side_sign=material_side_sign
+        ),
+        regions=classify_regions
+            ? ps_face_material_regions(
+                face_ctx, eps, material_policy=material_policy, projection_side_sign=material_side_sign
+            )
+            : undef
+    );
+
+// Module: ps_face_envelope()
+// Usage:
+//   ps_face_envelope(geometry);
+// Description:
+//   Emit the union of the prepared structural shells in the original placement frame.
+// Arguments:
+//   geometry = result of ps_face_render_geometry()
+//   convexity = OpenSCAD preview hint
+module ps_face_envelope(geometry, convexity=6) {
+    scale([1, 1, geometry.material_side_sign])
+        union()
+            for (shell = geometry.shells)
+                ps_loop_shell(shell, convexity);
+}
+
+function _ps_fr_feature_caps(geometry, side, upper_extension) =
+    assert(!is_undef(geometry.regions), "place_on_face_regions: geometry requires classified regions")
+    assert(side == "exposed" || side == "material", "place_on_face_regions: side must be exposed or material")
+    [
+        for (upper = [false, true])
+            let(
+                cap_z = upper ? geometry.z1 : geometry.z0,
+                direction = (upper ? 1 : -1) * geometry.material_side_sign,
+                exposure = side == "exposed" ? direction : -direction,
+                caps = [
+                    for (shell = geometry.shells)
+                        let(shell_z = upper ? shell.z1 : shell.z0)
+                        if (abs(shell_z - cap_z) <= geometry.eps)
+                            upper
+                                ? concat([shell.top_loop2d], shell.top_hole_loops2d)
+                                : concat([shell.bottom_loop2d], shell.bottom_hole_loops2d)
+                ]
+            )
+            if (len(caps) > 0)
+                for (region = geometry.regions)
+                    if (region.exposure_sign == exposure)
+                        object(
+                            region=region, loops=caps, direction=direction,
+                            z=(cap_z + (upper ? upper_extension : 0)) * geometry.material_side_sign
+                        )
+    ];
+
+// Module: place_on_face_regions()
+// Usage:
+//   place_on_face_regions(geometry, side="material") children();
+// Description:
+//   Place children at the requested cap of each classified region. Child +Z points away from the shell.
+//   Use ps_face_region_footprint() to constrain child CAD to the region.
+// Arguments:
+//   geometry = result of ps_face_render_geometry() with classification enabled
+//   side = "exposed" for the region's exposed side or "material" for the opposite side
+//   upper_extension = caller's added skin thickness beyond the upper envelope cap, in the source material frame
+//   - Limitations/Gotchas: skips buried and unknown regions and caps that do not reach the requested plane.
+//     The emitted footprint can be empty where a projected cap misses the region.
+module place_on_face_regions(geometry, side="exposed", upper_extension=0) {
+    for (cap = _ps_fr_feature_caps(geometry, side, upper_extension))
+        let($ps_face_render_region = cap.region, $_ps_face_render_cap = cap)
+            translate([0, 0, cap.z])
+                scale([1, 1, cap.direction])
+                    children();
+}
+
+module _ps_fr_loop_polygon(loops) {
+    offsets = _ps_prefix_offsets([for (loop = loops) len(loop)], [0]);
+    polygon(
+        points = [for (loop = loops) each loop],
+        paths = [
+            for (i = [0:1:len(loops)-1])
+                [for (j = [0:1:len(loops[i])-1]) offsets[i] + j]
+        ]
+    );
+}
+
+// Module: ps_face_region_footprint()
+// Usage:
+//   place_on_face_regions(geometry) ps_face_region_footprint();
+// Description:
+//   Emit the current region's 2D footprint clipped to the matching structural cap.
+//   Outer contours and holes are preserved in the clip.
+module ps_face_region_footprint() {
+    assert(!is_undef($_ps_face_render_cap), "ps_face_region_footprint: requires place_on_face_regions");
+    intersection() {
+        _ps_fr_loop_polygon([for (contour = $ps_face_render_region.contours) contour.points2d]);
+        union()
+            for (loops = $_ps_face_render_cap.loops)
+                _ps_fr_loop_polygon(loops);
+    }
+}
 
 // Module: ps_face_region_loop_volume()
 // Usage:
