@@ -266,6 +266,11 @@ stored face-local context is the next-level shared object for nested
 face helpers; the face-local geometry/topology accessors are derived from that
 context rather than duplicated in the outer site record.
 
+`place_on_face_regions(...)` places feature CAD at an oriented structural cap
+within the current face. Its children receive `$ps_face_render_region`, the
+connected material-region record. Use `ps_face_region_footprint()` there for
+the clipped 2D outline. See [face rendering](../design/face_regions.md#rendering-a-face-and-its-features).
+
 Describe example:
 
 ```scad

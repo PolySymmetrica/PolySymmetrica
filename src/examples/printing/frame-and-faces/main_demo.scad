@@ -181,7 +181,7 @@ module model_2(faces_to_print = undef) {
                     // mounting plate - the edge frame isn't quite substantial enough
                     color("skyblue")
                         face_mounting_plate(face_thk = FACE_T, base_z = BASE_Z,
-                                mount_thk = FACET_BASE_T, mount_width = FACET_BASE_W, max_project = 10);
+                                mount_thk = FACET_BASE_T, mount_width = FACET_BASE_W, boundary_inset = INSET, max_project = 10);
                 }
             }
             // faces to be subtracted from frame, with clearance space

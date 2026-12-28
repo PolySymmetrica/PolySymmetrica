@@ -1841,6 +1841,24 @@ module test_boundary_crossings__closed_validation_rejects_tiny_star_caps() {
     assert(!poly_valid(tiny, "closed"), "small star caps still have proper boundary crossings");
 }
 
+module test_face_cut_split_cells__preserve_source_edge_ids() {
+    pts = [for (i = [0:4]) [cos(i * 144), sin(i * 144)]];
+    cuts = [[[-2, 0.2], [2, 0.2]]];
+    cells = _ps_face_cut_split_cells_from_cuts(pts, cuts, EPS);
+    kinds = [for (cell = cells) each cell[3]];
+    assert(len([for (kind = kinds) if (kind == "parent") 1]) > 0
+        && len([for (kind = kinds) if (kind == "cut") 1]) > 0,
+        "split pentagram has both original boundary and foreign cut spans");
+
+    for (cell = cells, i = [0:1:len(cell[0])-1]) {
+        id = cell[2][i];
+        source = cell[3][i] == "parent" ? [pts[id], pts[(id + 1) % len(pts)]] : cuts[id];
+        for (pt = [cell[0][i], cell[0][(i + 1) % len(cell[0])]])
+            assert(!is_undef(_ps_seg_point_param_on_segment(pt, source[0], source[1], EPS)),
+                str("split span endpoint must lie on its recorded ", cell[3][i], " edge ", id));
+    }
+}
+
 module run_TestSelfCrossing() {
     test_boundary_crossings__scale_rotation_and_cycle();
     test_boundary_crossings__ignore_contacts_and_near_parallel_edges();
@@ -1852,6 +1870,7 @@ module run_TestSelfCrossing() {
     test_ps_face_filled_boundary_source_edges__7_3_15_star_groups_surviving_spans();
     test_ps_face_geom_cut_entries__7_3_15_triangle_records_foreign_cutters();
     test_ps_face_geom_cut_entries__7_3_prism_merges_foreign_quad_fragments();
+    test_face_cut_split_cells__preserve_source_edge_ids();
     test_ps_face_foreign_intrusion_records__7_3_15_triangle_wraps_exact_face_cuts();
     test_ps_intrusion_describe_str__summary();
     test_ps_face_foreign_intrusion_records__preserves_coincident_foreign_face_provenance();

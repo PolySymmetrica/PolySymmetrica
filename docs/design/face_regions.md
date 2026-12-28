@@ -39,6 +39,74 @@ use <polysymmetrica/core/face_regions.scad>
 use <polysymmetrica/core/loop_shells.scad>
 ```
 
+### Connected material-side regions
+
+`ps_face_material_regions(face_ctx, eps, filter_parent, material_policy,
+projection_side_sign)` makes
+one material classification for the current face arrangement, then joins
+edge-adjacent arrangement cells that have the same exposure sign. Point
+contact alone does not join regions. The returned `face_material_region`
+records expose ordered contour records, including holes, and preserve each
+boundary edge's source-face or foreign-face lineage. Arrangement cells and
+their internal edges remain implementation details; `cell_count` is diagnostic
+metadata.
+
+Use `ps_face_material_region_exposure_sign(...)` and
+`ps_face_material_region_contours(...)` to inspect a region. Contours expose
+their ordered points, `"outer"`/`"hole"` role, and edge records through
+`ps_face_material_contour_points2d(...)`,
+`ps_face_material_contour_role(...)`, and
+`ps_face_material_contour_edges(...)`. Edge lineage is available through
+`ps_face_material_edge_kind(...)`,
+`ps_face_material_edge_source_idx(...)`, and
+`ps_face_material_edge_foreign_face_idx(...)`.
+
+Exposure signs are face-local. `+1` means material is on the negative side of
+the face plane and the region is exposed toward local `+Z`; `-1` means the
+reverse. `0` means material occupies both sides (buried region), and `undef`
+means the selected material policy could not classify the region.
+
+### Rendering a face and its features
+
+Prepare the face once for the shell and its attached features:
+
+```scad
+place_on_faces(poly, inter_radius=20) {
+    geometry = ps_face_render_geometry(-1, 0, boundary_inset=0.5);
+    ps_face_envelope(geometry);
+
+    place_on_face_regions(geometry, side="material")
+        linear_extrude(height=0.8)
+            difference() {
+                ps_face_region_footprint();
+                offset(delta=-1.2) ps_face_region_footprint();
+            }
+}
+```
+
+`ps_face_envelope(...)` emits the union of the structural shells. It uses
+the same source boundary projection as `ps_face_region_loop_shells(...)`,
+including side insets, vertex fan clips and clipping at converging bounds.
+Set `classify_regions=false` in `ps_face_render_geometry(...)` when only
+the envelope is needed, for example when replaying a structural cutter.
+
+`place_on_face_regions(...)` places the child at the requested envelope cap.
+Child +Z points away from that cap. Choose `side="exposed"` for a face detail
+or `side="material"` for a feature on the opposite side, such as the mount
+above. If the caller adds a skin beyond the upper envelope cap, pass its
+thickness as `upper_extension`. Bounds and the upper extension are measured
+in the source material frame. The library handles the change of frame.
+
+`ps_face_region_footprint()` emits the planar intersection of the connected
+region with the structural cap at that side. It preserves inner contours.
+Regions with zero or unknown exposure and shells whose bounds clip before the
+requested cap yield no attachment there. The intersection can be empty where
+the cap no longer overlaps that region.
+
+A cut between material regions can change the placement of details while the
+shell's walls still follow the source boundary projection. Foreign proxy
+replay remains available for cutting with actual caller-supplied geometry.
+
 ### `ps_face_region_loop_shells(...)`
 
 Function: Build mesh data for the face's positive anti-interference volume.
@@ -64,6 +132,8 @@ Accessor helpers:
 - `ps_loop_shell_z1(shell)`
 - `ps_loop_shell_bottom_loop2d(shell)`
 - `ps_loop_shell_top_loop2d(shell)`
+- `ps_loop_shell_bottom_hole_loops2d(shell)`
+- `ps_loop_shell_top_hole_loops2d(shell)`
 - `ps_loop_shell_exposure_sign(shell)`
 
 `face_ctx` is a `ps_face_local_context(...)` record. In `place_on_faces(...)`
