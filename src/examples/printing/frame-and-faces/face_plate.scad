@@ -8,8 +8,6 @@ use <../../../polysymmetrica/core/funcs.scad>
 use <../../../polysymmetrica/core/face_regions.scad>
 use <../../../polysymmetrica/core/loop_shells.scad>
 use <../../../polysymmetrica/core/placement.scad>
-use <../../../polysymmetrica/core/segments.scad>
-use <edge_seg.scad>
 
 // Minimum face radius before adding the pillow (mm).
 FACE_PLATE_PILLOW_MIN_RAD = 5;
@@ -24,8 +22,6 @@ FACE_PLATE_TOP_THK = 0.3;
 
 // Clearance height for face sockets (mm) - make larger if face is far inset into a face.
 FACE_PLATE_CLEAR_HEIGHT = 10;
-// Diameter for generated seam support bars (mm).
-FACE_PLATE_SEAM_SUPPORT_T = 2.2;
 
 // Module: _face_plate_pillow_loop()
 // Usage:
@@ -67,114 +63,6 @@ function _face_plate_shell_lower_clipped(shell, requested_z, eps) =
 
 function _face_plate_shell_upper_clipped(shell, requested_z, eps) =
     abs(ps_loop_shell_z1(shell) - requested_z) > eps;
-
-// Function: _face_plate_seam_support_offset()
-// Usage:
-//   result = _face_plate_seam_support_offset(current_n_seam_local, top_z, support_t, exposure_sign, eps);
-// Description:
-//   Compute a seam-frame support centerline offset tangent to the current face underside.
-//   .
-//   - Returns: 3D offset in seam element coords
-// Arguments:
-//   current_n_seam_local = current face normal in seam element coords
-//   top_z = current underside plane
-//   support_t = bar diameter
-//   exposure_sign = side of the face plane containing the material
-//   eps = degeneracy tolerance
-function _face_plate_seam_support_offset(current_n_seam_local, top_z, support_t, exposure_sign=1, eps=1e-8) =
-    let(
-        q = top_z - support_t / 2,
-        n0 = is_undef(current_n_seam_local) || norm(current_n_seam_local) <= eps
-            ? [0, 0, 1]
-            : v_norm(current_n_seam_local),
-        n = n0 * (exposure_sign < 0 ? -1 : 1)
-    )
-    abs(n[2]) > eps ? [0, 0, q / n[2]] : n * q;
-
-// Module: _face_plate_seam_support_bar()
-// Usage:
-//   _face_plate_seam_support_bar(support_t, top_z, extend, eps);
-// Description:
-//   Emit one rounded support bar in the current seam element frame.
-//   .
-//   - Returns: none
-// Arguments:
-//   support_t = bar diameter
-//   top_z = current underside plane
-//   extend = extra length at each end
-//   eps = tolerance
-module _face_plate_seam_support_bar(support_t, top_z, extend, eps) {
-    exposure_sign = is_undef($ps_seam_material_exposure_sign) ? 1 : $ps_seam_material_exposure_sign;
-    off = _face_plate_seam_support_offset(
-        $ps_seam_current_normal_seam_local,
-        top_z,
-        support_t,
-        exposure_sign,
-        eps
-    );
-
-    hull() {
-        translate($ps_edge_pts_local[0] - [extend, 0, 0] + off)
-            sphere(d = support_t, $fn = 20);
-        translate($ps_edge_pts_local[1] + [extend, 0, 0] + off)
-            sphere(d = support_t, $fn = 20);
-    }
-}
-
-// Module: face_seam_supports()
-// Usage:
-//   face_seam_supports(support_t, top_z, extend, mode, eps, boundary_kind, include_boundary, include_foreign, filter_parent, foreign_indices, support_only, include_crossings);
-// Description:
-//   Emit printable support bars on classified face seam candidates.
-//   .
-//   - Returns: none
-//   .
-//   - Limitations/Gotchas: example helper for `place_on_faces(...)`; real candidate semantics come from `place_on_face_seam_segments(...)`
-// Arguments:
-//   support_t = bar diameter
-//   top_z = current face underside plane
-//   extend = extra length at each seam end
-//   eps = seam analysis controls
-//   boundary_kind = seam candidate controls
-//   include_boundary = seam candidate controls
-//   include_foreign = seam candidate controls
-//   filter_parent = seam candidate controls
-//   foreign_indices = seam candidate controls
-//   support_only = seam candidate controls
-//   include_crossings = include cross-component geometric seams
-module face_seam_supports(
-    support_t = FACE_PLATE_SEAM_SUPPORT_T,
-    top_z = undef,
-    extend = 0,
-    eps = 1e-4,
-    boundary_kind = "generated_cut",
-    include_boundary = true,
-    include_foreign = true,
-    filter_parent = true,
-    foreign_indices = undef,
-    support_only = true,
-    include_crossings = true
-) {
-    assert(support_t > 0, "face_seam_supports: support_t must be > 0");
-//    assert(extend >= 0, "face_seam_supports: extend must be >= 0");
-
-    top_z_eff = is_undef(top_z) ? 0 : top_z;
-
-    place_on_face_seam_segments(
-        eps = eps,
-        coords = "element",
-        boundary_kind = boundary_kind,
-        include_boundary = include_boundary,
-        include_foreign = include_foreign,
-        filter_parent = filter_parent,
-        foreign_indices = foreign_indices,
-        support_only = support_only,
-        include_crossings = include_crossings
-    ) {
-        if ($ps_seam_len > eps)
-            _face_plate_seam_support_bar(support_t, top_z_eff, extend, eps);
-    }
-}
 
 // Module: face_plate()
 // Usage:
@@ -274,53 +162,6 @@ module face_plate(face_thk,
                         }
                     }
                 }
-}
-
-// Module: face_plate_with_proxies()
-// Usage:
-//   face_plate_with_proxies(face_thk, base_z, boundary_inset, edge_t, seam_support_t,
-//       seam_top_z, seam_extend, seam_clearance, clear_height, max_project);
-// Description:
-//   Build a printable face plate or its socket cutter in a `place_on_faces` context.
-//   Clears hidden seam cells and subtracts replayed face, support and edge geometry.
-// Arguments:
-//   face_thk = structural plate thickness
-//   base_z = structural plate base plane
-//   boundary_inset = inset from the projected source boundary
-//   edge_t = frame edge diameter
-//   seam_support_t = seam support diameter
-//   seam_top_z = seam support top plane
-//   seam_extend = extension at each end of a seam support
-//   seam_clearance = extra outward offset for hidden seam cells
-//   clear_height = socket clearance height, or zero for a printable plate
-//   max_project = cap on boundary projection distance
-module face_plate_with_proxies(
-    face_thk, base_z, boundary_inset, edge_t, seam_support_t,
-    seam_top_z = 1, seam_extend = -2.2, seam_clearance = 0,
-    clear_height = 0, max_project = 10
-) {
-    module plate(clear = 0) {
-        difference() {
-            face_plate(face_thk = face_thk, base_z = base_z, boundary_inset = boundary_inset,
-                clear_space = clear > 0, clear_height = clear, max_project = max_project);
-            ps_face_seam_clearance_volume(base_z - 0.5, base_z + face_thk + 0.5, clearance = seam_clearance, eps = 1e-4);
-        }
-    }
-
-    difference() {
-        plate(clear_height);
-
-        place_on_face_foreign_proxy_sites() {
-            union() {
-                plate();
-                // The target's own shared seam must not cut its plate during replay.
-                support_faces = [for (i = [0:len($ps_poly_faces_idx) - 1]) if (i != $ps_proxy_target_face_idx) i];
-                face_seam_supports(support_t = seam_support_t, top_z = seam_top_z, extend = seam_extend,
-                    include_boundary = false, foreign_indices = support_faces);
-            }
-            edge_seg($ps_edge_pts_local, $ps_poly_center_local, edge_t = edge_t, fin_t = 0);
-        }
-    }
 }
 
 // Module: face_mounting_plate()

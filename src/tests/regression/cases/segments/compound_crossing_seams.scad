@@ -10,7 +10,7 @@ use <../../../../polysymmetrica/core/funcs.scad>
 use <../../../../polysymmetrica/core/placement.scad>
 use <../../../../polysymmetrica/core/prisms.scad>
 use <../../../../polysymmetrica/core/render.scad>
-use <../../../../examples/printing/frame-and-faces/face_plate.scad>
+use <../../../../examples/printing/frame-and-faces/frame_face_model.scad>
 
 // Keep this view close enough to expose the star cap and side seams without
 // letting the near frame hide the rest of the prism.

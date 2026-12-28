@@ -9,7 +9,7 @@ include <../../common/regression_common.scad>
 use <../../../../polysymmetrica/core/funcs.scad>
 use <../../../../polysymmetrica/core/placement.scad>
 use <../../../../polysymmetrica/core/prisms.scad>
-use <../../../../examples/printing/frame-and-faces/face_plate.scad>
+use <../../../../examples/printing/frame-and-faces/frame_face_model.scad>
 
 IR = 15;
 EDGE_T = 3;
