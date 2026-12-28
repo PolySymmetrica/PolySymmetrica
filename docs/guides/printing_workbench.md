@@ -4,7 +4,8 @@ Open `src/examples/printing/frame-and-faces/workbench.scad` to experiment with
 the frame-and-faces print model. Its Customizer parameters select a prism or
 antiprism, a dual, the size, an output, selected face indices, and the plate,
 mount, seam, and socket dimensions. Dimensions are in millimetres before the
-`WB_SCALE` multiplier.
+`WB_SCALE` multiplier, which scales the complete assembly including the face
+plate's internal skin, pillow, and clearance dimensions.
 
 The checked-in `workbench.json` contains three named presets for the dual of a
 `{7/3}` prism. `dual_prism_7_3_frame` emits the frame and its sockets.

@@ -42,41 +42,44 @@ function _workbench_poly(model, n, step) =
     assert(false, str("Unknown WB_MODEL: ", model));
 
 poly = _workbench_poly(WB_MODEL, WB_N, WB_STEP);
+assert(WB_SCALE > 0, "WB_SCALE must be > 0");
 assert(WB_OUTPUT == "frame" || WB_OUTPUT == "selected_faces" || WB_OUTPUT == "assembly",
     str("Unknown WB_OUTPUT: ", WB_OUTPUT));
 
 module _workbench_emit(face_indices) {
     frame_face_model(
-        poly, WB_INTER_RADIUS * WB_SCALE, face_indices,
-        edge_t = WB_EDGE_T * WB_SCALE,
-        face_thk = WB_FACE_T * WB_SCALE,
-        boundary_inset = WB_BOUNDARY_INSET * WB_SCALE,
-        mount_thk = WB_MOUNT_T * WB_SCALE,
-        mount_width = WB_MOUNT_WIDTH * WB_SCALE,
-        base_z = WB_BASE_Z * WB_SCALE,
-        seam_support_t = WB_SEAM_SUPPORT_T * WB_SCALE,
-        seam_top_z = WB_SEAM_TOP_Z * WB_SCALE,
-        seam_extend = WB_SEAM_EXTEND * WB_SCALE,
-        seam_clearance = WB_SEAM_CLEARANCE * WB_SCALE,
-        socket_clear_height = WB_SOCKET_CLEAR_HEIGHT * WB_SCALE,
-        max_project = WB_MAX_PROJECT * WB_SCALE
+        poly, WB_INTER_RADIUS, face_indices,
+        edge_t = WB_EDGE_T,
+        face_thk = WB_FACE_T,
+        boundary_inset = WB_BOUNDARY_INSET,
+        mount_thk = WB_MOUNT_T,
+        mount_width = WB_MOUNT_WIDTH,
+        base_z = WB_BASE_Z,
+        seam_support_t = WB_SEAM_SUPPORT_T,
+        seam_top_z = WB_SEAM_TOP_Z,
+        seam_extend = WB_SEAM_EXTEND,
+        seam_clearance = WB_SEAM_CLEARANCE,
+        socket_clear_height = WB_SOCKET_CLEAR_HEIGHT,
+        max_project = WB_MAX_PROJECT
     );
 }
 
-if (WB_OUTPUT == "frame") {
-    _workbench_emit(undef);
-} else if (WB_OUTPUT == "selected_faces") {
-    _workbench_emit(WB_FACE_INDICES);
-} else {
-    union() {
+scale([WB_SCALE, WB_SCALE, WB_SCALE]) {
+    if (WB_OUTPUT == "frame") {
         _workbench_emit(undef);
-        _workbench_emit([for (i = [0:len(poly.faces) - 1]) i]);
+    } else if (WB_OUTPUT == "selected_faces") {
+        _workbench_emit(WB_FACE_INDICES);
+    } else {
+        union() {
+            _workbench_emit(undef);
+            _workbench_emit([for (i = [0:len(poly.faces) - 1]) i]);
+        }
     }
-}
 
-if ($preview && WB_DEBUG_SHOW_SOURCE)
-    color("gainsboro", 0.22)
-        poly_render(poly, WB_INTER_RADIUS * WB_SCALE, triangulate = "auto");
+    if ($preview && WB_DEBUG_SHOW_SOURCE)
+        color("gainsboro", 0.22)
+            poly_render(poly, WB_INTER_RADIUS, triangulate = "auto");
+}
 
 // Recipe notes from the printing workbench
 // - WB_MODEL, WB_N and WB_STEP select a prism, antiprism, or either dual.
