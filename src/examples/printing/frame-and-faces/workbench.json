@@ -1,13 +1,7 @@
 {
     "parameterSets": {
-        "dual_prism_7_3_frame": {
-            "WB_MODEL": "dual_prism",
-            "WB_N": "7",
-            "WB_STEP": "3",
-            "WB_SCALE": "1",
-            "WB_OUTPUT": "frame",
-            "WB_FACE_INDICES": "[0]",
-            "WB_DEBUG_SHOW_SOURCE": "false",
+        "compact": {
+            "WB_SCALE": "0.75",
             "WB_INTER_RADIUS": "7",
             "WB_EDGE_T": "3",
             "WB_FACE_T": "1.4",
@@ -22,14 +16,8 @@
             "WB_SOCKET_CLEAR_HEIGHT": "1.5",
             "WB_MAX_PROJECT": "10"
         },
-        "dual_prism_7_3_face_0": {
-            "WB_MODEL": "dual_prism",
-            "WB_N": "7",
-            "WB_STEP": "3",
+        "standard": {
             "WB_SCALE": "1",
-            "WB_OUTPUT": "selected_faces",
-            "WB_FACE_INDICES": "[0]",
-            "WB_DEBUG_SHOW_SOURCE": "false",
             "WB_INTER_RADIUS": "7",
             "WB_EDGE_T": "3",
             "WB_FACE_T": "1.4",
@@ -44,14 +32,8 @@
             "WB_SOCKET_CLEAR_HEIGHT": "1.5",
             "WB_MAX_PROJECT": "10"
         },
-        "dual_prism_7_3_assembly": {
-            "WB_MODEL": "dual_prism",
-            "WB_N": "7",
-            "WB_STEP": "3",
-            "WB_SCALE": "1",
-            "WB_OUTPUT": "assembly",
-            "WB_FACE_INDICES": "[0]",
-            "WB_DEBUG_SHOW_SOURCE": "false",
+        "large": {
+            "WB_SCALE": "1.25",
             "WB_INTER_RADIUS": "7",
             "WB_EDGE_T": "3",
             "WB_FACE_T": "1.4",

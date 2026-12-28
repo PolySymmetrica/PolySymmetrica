@@ -9,16 +9,17 @@ use <../../../polysymmetrica/core/prisms.scad>
 use <../../../polysymmetrica/core/render.scad>
 use <frame_face_model.scad>
 
-/* [Model] */
-WB_MODEL = "dual_prism"; // [prism, antiprism, dual_prism, dual_antiprism]
-WB_N = 7; // [3:1:12]
-WB_STEP = 3; // [1:1:6]
-WB_SCALE = 1;
+/* [Polyhedron] */
+// Keep the workbench specimen here; workbench.json stores size profiles only.
+poly = poly_dual(poly_prism(7, p = 3));
+
+/* [Output] */
 WB_OUTPUT = "frame"; // [frame, selected_faces, assembly]
 WB_FACE_INDICES = [0]; // [0:1:100]
 WB_DEBUG_SHOW_SOURCE = false; // [false:true]
 
 /* [Frame and plate dimensions (mm)] */
+WB_SCALE = 1;
 WB_INTER_RADIUS = 7;
 WB_EDGE_T = 3;
 WB_FACE_T = 1.4;
@@ -33,15 +34,6 @@ WB_SEAM_CLEARANCE = 0;
 WB_SOCKET_CLEAR_HEIGHT = 1.5;
 WB_MAX_PROJECT = 10;
 
-// Saved configurations should keep these selector values with their dimensions.
-function _workbench_poly(model, n, step) =
-    model == "prism" ? poly_prism(n, p = step) :
-    model == "antiprism" ? poly_antiprism(n, p = step) :
-    model == "dual_prism" ? poly_dual(poly_prism(n, p = step)) :
-    model == "dual_antiprism" ? poly_dual(poly_antiprism(n, p = step)) :
-    assert(false, str("Unknown WB_MODEL: ", model));
-
-poly = _workbench_poly(WB_MODEL, WB_N, WB_STEP);
 assert(WB_SCALE > 0, "WB_SCALE must be > 0");
 assert(WB_OUTPUT == "frame" || WB_OUTPUT == "selected_faces" || WB_OUTPUT == "assembly",
     str("Unknown WB_OUTPUT: ", WB_OUTPUT));
@@ -82,11 +74,7 @@ scale([WB_SCALE, WB_SCALE, WB_SCALE]) {
 }
 
 // Recipe notes from the printing workbench
-// - WB_MODEL, WB_N and WB_STEP select a prism, antiprism, or either dual.
-// - For a custom transform, add a branch to _workbench_poly and preserve its
-//   constructor and transform parameters in the named preset.
-// - Earlier experiments included truncation, attachment, cantellation, and
-//   dual constructions. Keep custom recipes with the saved preset JSON.
-// - The dual of a {7/3} prism was the active demo at IR 7. A {7/4} antiprism
+// - Edit the poly assignment above to change the workbench specimen.
+// - The dual of a {7/3} prism is the active demo at IR 7. A {7/4} antiprism
 //   preview previously took about 12 minutes, so use a smaller test first.
 // - WB_DEBUG_SHOW_SOURCE overlays the source polyhedron in preview only.
