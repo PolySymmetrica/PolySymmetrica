@@ -17,6 +17,9 @@ Start with:
 10. [Construction helpers](10_construction.md)
 
 More advanced frame/face workflows will build on these introductory tutorials.
+For a first frame-and-faces print, see the
+[printing quickstart](../guides/printing_quickstart.md) and its
+[reproducible workbench](../guides/printing_workbench.md).
 
 For the realization rules behind transform vertex figures, see the
 [vertex-figure guide](../guides/vertex_figures.md).
