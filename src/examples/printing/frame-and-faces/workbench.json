@@ -1,53 +1,50 @@
 {
+    "fileFormatVersion": "1",
     "parameterSets": {
         "compact": {
-            "WB_SCALE": "0.75",
-            "WB_INTER_RADIUS": "7",
+            "WB_BOUNDARY_INSET": "1",
             "WB_EDGE_T": "3",
             "WB_FACE_T": "1.4",
-            "WB_BOUNDARY_INSET": "1",
+            "WB_INTER_RADIUS": "7",
+            "WB_MAX_PROJECT": "10",
             "WB_MOUNT_T": "1",
             "WB_MOUNT_WIDTH": "2.2",
-            "WB_BASE_Z": "-0.35",
+            "WB_SCALE": "0.75",
+            "WB_SEAM_CLEARANCE": "0",
+            "WB_SEAM_EXTEND": "-2.2",
             "WB_SEAM_SUPPORT_T": "3",
             "WB_SEAM_TOP_Z": "1",
-            "WB_SEAM_EXTEND": "-2.2",
-            "WB_SEAM_CLEARANCE": "0",
-            "WB_SOCKET_CLEAR_HEIGHT": "1.5",
-            "WB_MAX_PROJECT": "10"
+            "WB_SOCKET_CLEAR_HEIGHT": "1.5"
         },
         "standard": {
-            "WB_SCALE": "1",
-            "WB_INTER_RADIUS": "7",
+            "WB_BOUNDARY_INSET": "1",
             "WB_EDGE_T": "3",
             "WB_FACE_T": "1.4",
-            "WB_BOUNDARY_INSET": "1",
+            "WB_INTER_RADIUS": "7",
+            "WB_MAX_PROJECT": "10",
             "WB_MOUNT_T": "1",
             "WB_MOUNT_WIDTH": "2.2",
-            "WB_BASE_Z": "-0.35",
+            "WB_SCALE": "1",
+            "WB_SEAM_CLEARANCE": "0",
+            "WB_SEAM_EXTEND": "-2.2",
             "WB_SEAM_SUPPORT_T": "3",
             "WB_SEAM_TOP_Z": "1",
-            "WB_SEAM_EXTEND": "-2.2",
-            "WB_SEAM_CLEARANCE": "0",
-            "WB_SOCKET_CLEAR_HEIGHT": "1.5",
-            "WB_MAX_PROJECT": "10"
+            "WB_SOCKET_CLEAR_HEIGHT": "1.5"
         },
         "large": {
-            "WB_SCALE": "1.25",
-            "WB_INTER_RADIUS": "7",
+            "WB_BOUNDARY_INSET": "1",
             "WB_EDGE_T": "3",
             "WB_FACE_T": "1.4",
-            "WB_BOUNDARY_INSET": "1",
+            "WB_INTER_RADIUS": "7",
+            "WB_MAX_PROJECT": "10",
             "WB_MOUNT_T": "1",
             "WB_MOUNT_WIDTH": "2.2",
-            "WB_BASE_Z": "-0.35",
+            "WB_SCALE": "1.25",
+            "WB_SEAM_CLEARANCE": "0",
+            "WB_SEAM_EXTEND": "-2.2",
             "WB_SEAM_SUPPORT_T": "3",
             "WB_SEAM_TOP_Z": "1",
-            "WB_SEAM_EXTEND": "-2.2",
-            "WB_SEAM_CLEARANCE": "0",
-            "WB_SOCKET_CLEAR_HEIGHT": "1.5",
-            "WB_MAX_PROJECT": "10"
+            "WB_SOCKET_CLEAR_HEIGHT": "1.5"
         }
-    },
-    "fileFormatVersion": "1"
+    }
 }

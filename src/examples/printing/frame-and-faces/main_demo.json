@@ -1,0 +1,20 @@
+{
+    "fileFormatVersion": "1",
+    "parameterSets": {
+        "New set 1": {
+            "QS_DUAL": "true",
+            "QS_FAMILY": "2",
+            "QS_OUTPUT": "frame",
+            "QS_SCALE": "0.69999999999999996",
+            "QS_TYPE": "1"
+        },
+        "New set 2": {
+            "QS_DUAL": "false",
+            "QS_FACE_INDEX": "0",
+            "QS_FAMILY": "2",
+            "QS_OUTPUT": "frame",
+            "QS_SCALE": "0.75",
+            "QS_TYPE": "6"
+        }
+    }
+}
