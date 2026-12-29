@@ -4,11 +4,15 @@ Open [`main_demo.scad`](../../src/examples/printing/frame-and-faces/main_demo.sc
 in OpenSCAD and use the Customizer to choose a polyhedron, output, and overall
 scale. The defaults are a cube frame at the standard size.
 
-- **Cube**, **Atut**, and **Dual of {7/3} prism** are the starter models.
+- **Cube** and **Dual of {7/3} prism** are the starter models.
 - **Frame with sockets** exports the edge frame, mounts, and plate sockets.
 - **Face plate 0** exports the matching plate for the current model and scale.
 - **Overall scale** is a multiplier on the complete assembly. The base
-  placement inter-radius is 7 mm.
+  placement inter-radius is 20 mm.
+
+The Atut is available from the printing workbench: set `WB_MODEL` to
+`"wb_atut"`. The workbench's `WB_OTHER_MODELS` list extends the shared
+catalogue with locally defined models.
 
 To print a matching set, export the frame and then export the face plate with
 the same model and scale. For custom face indices, detailed dimensions, or
