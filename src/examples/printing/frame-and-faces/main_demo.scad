@@ -4,39 +4,49 @@
  * SPDX-License-Identifier: MIT
  */
 
-use <../../../polysymmetrica/core/duals.scad>
-use <../../../polysymmetrica/core/prisms.scad>
 use <frame_face_model.scad>
+use <printing_model_catalog.scad>
 
-SC = 1;
-IR = 7 * SC;
-p = poly_dual(poly_prism(7, 3));
+/* [Choose a polyhedron] */
+QS_FAMILY = 0; // [0:Platonics, 1:Archimedians / Catalans, 2:Prisms, 3:Antiprisms]
+QS_TYPE = 1; // [0:27]
+QS_DUAL = false; // [false:Original, true:Dual]
 
-EDGE_T = 3.0 * SC;
-FACE_T = 1.4 * SC;
-INSET = 1.0 * SC;
-FACET_BASE_T = 1;
-FACET_BASE_W = 2.2;
-BASE_Z = -FACE_T / 4;
-SEAM_SUPPORT_T = EDGE_T;
-SEAM_Z = 1;
-SEAM_INSET = 0;
-SEAM_EXTEND = -2.2;
+// Type IDs follow each family list in printing_model_catalog.scad. In the
+// prism families, IDs advance through {5/1}, {5/2}, {6/1}, {6/2}, and onward.
 
-// Set F to a list of face indices to emit selected plates instead of the frame.
-F = undef;
+/* [Choose what to print] */
+QS_OUTPUT = "frame"; // [frame:Full frame, face:One face plate]
+QS_FACE_INDEX = 0; // [0:1:100]
 
-frame_face_model(
-    p, IR, F,
-    edge_t = EDGE_T,
-    face_thk = FACE_T,
-    boundary_inset = INSET,
-    mount_thk = FACET_BASE_T,
-    mount_width = FACET_BASE_W,
-    base_z = BASE_Z,
-    seam_support_t = SEAM_SUPPORT_T,
-    seam_top_z = SEAM_Z,
-    seam_extend = SEAM_EXTEND,
-    seam_clearance = SEAM_INSET,
-    socket_clear_height = EDGE_T / 2
-);
+/* [Print size] */
+QS_SCALE = 1; // [0.5:0.01:2]
+
+model_entry = ps_printing_model_family_entry(QS_FAMILY, QS_TYPE);
+
+assert(!is_undef(model_entry), str("Unknown model family/type: ", QS_FAMILY, "/", QS_TYPE));
+
+poly = ps_printing_model_from_entry(model_entry, QS_DUAL);
+assert(QS_OUTPUT == "frame" || QS_OUTPUT == "face",
+    str("Unknown QS_OUTPUT: ", QS_OUTPUT));
+assert(QS_SCALE > 0, "QS_SCALE must be > 0");
+assert(QS_OUTPUT != "face" || (QS_FACE_INDEX >= 0 && QS_FACE_INDEX < len(poly.faces)),
+    str("QS_FACE_INDEX is outside the selected poly's face range: ", QS_FACE_INDEX));
+
+scale([QS_SCALE * model_entry[5], QS_SCALE * model_entry[5], QS_SCALE * model_entry[5]])
+    frame_face_model(
+        poly,
+        inter_radius = 20,
+        face_indices = QS_OUTPUT == "frame" ? undef : [QS_FACE_INDEX],
+        edge_t = 3.6,
+        face_thk = 1.6,
+        boundary_inset = 1,
+        mount_thk = 1,
+        mount_width = 2.2,
+        base_z = -0.35,
+        seam_support_t = 3,
+        seam_top_z = 1,
+        seam_extend = -2.2,
+        seam_clearance = 0,
+        socket_clear_height = 1.5
+    );

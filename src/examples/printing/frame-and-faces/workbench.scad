@@ -4,14 +4,24 @@
  * SPDX-License-Identifier: MIT
  */
 
-use <../../../polysymmetrica/core/duals.scad>
-use <../../../polysymmetrica/core/prisms.scad>
 use <../../../polysymmetrica/core/render.scad>
+use <../../../polysymmetrica/core/truncation.scad>
+use <../../../polysymmetrica/models/tetrahedron.scad>
 use <frame_face_model.scad>
+use <printing_model_catalog.scad>
 
 /* [Polyhedron] */
-// Keep the workbench specimen here; workbench.json stores size profiles only.
-poly = poly_dual(poly_prism(7, p = 3));
+// Add custom entries here; workbench.json stores size profiles only.
+// Entry format is [selector_id, label, factory, feel_factor]. These append to
+// the shared catalogue as family 4 (Others), with type IDs assigned in order.
+WB_OTHER_MODELS = [
+    ["wb_atut", "Truncated tetrahedron (atut)", function() poly_truncate(tetrahedron(), t = -0.5), 1]
+];
+WB_CATALOG = ps_printing_model_catalog(WB_OTHER_MODELS);
+WB_MODEL = "f2_7_3";
+WB_DUAL = false;
+WB_MODEL_ENTRY = ps_printing_model_entry(WB_MODEL, catalog = WB_CATALOG);
+poly = ps_printing_model_from_entry(WB_MODEL_ENTRY, WB_DUAL);
 
 /* [Output] */
 WB_OUTPUT = "frame"; // [frame, selected_faces, assembly]
@@ -20,13 +30,13 @@ WB_DEBUG_SHOW_SOURCE = false; // [false:true]
 
 /* [Frame and plate dimensions (mm)] */
 WB_SCALE = 1;
-WB_INTER_RADIUS = 7;
-WB_EDGE_T = 3;
-WB_FACE_T = 1.4;
+WB_INTER_RADIUS = 20;
+WB_EDGE_T = 3.6;
+WB_FACE_T = 1.6;
 WB_BOUNDARY_INSET = 1;
 WB_MOUNT_T = 1;
 WB_MOUNT_WIDTH = 2.2;
-WB_BASE_Z = -0.35;
+WB_BASE_Z = -WB_FACE_T / 4;
 WB_SEAM_SUPPORT_T = 3;
 WB_SEAM_TOP_Z = 1;
 WB_SEAM_EXTEND = -2.2;
