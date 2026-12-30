@@ -206,7 +206,7 @@ module face_mounting_plate(
     top_z = base_z_eff + face_thk;
     top_skin_base_z = top_z - top_thk;
     geometry = ps_face_render_geometry(
-        base_z_eff, top_skin_base_z, boundary_inset, boundary_inset_mode, max_project,
+        base_z_eff, top_skin_base_z, 0, boundary_inset_mode, max_project,
         eps, face_ctx=face_ctx
     );
 
@@ -214,8 +214,9 @@ module face_mounting_plate(
         linear_extrude(height = mount_thk)
             difference() {
                 ps_face_region_footprint();
-                // If this inward offset collapses, the mount intentionally covers the full footprint.
-                offset(delta = -mount_width)
+                // Preserve mount_width under the inset plate, while reaching the frame rails.
+                // A collapsed core leaves the full footprint as the mount.
+                offset(delta = -(mount_width + boundary_inset))
                     ps_face_region_footprint();
             }
 }
