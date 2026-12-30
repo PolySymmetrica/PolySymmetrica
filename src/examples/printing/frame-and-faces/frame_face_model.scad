@@ -225,7 +225,8 @@ module frame_face_model(
                     place_on_faces(poly, inter_radius) {
                         face_mounting_plate(face_thk = face_thk, base_z = base_z_eff,
                             mount_thk = mount_thk, mount_width = mount_width,
-                            boundary_inset = boundary_inset, max_project = max_project);
+                            boundary_inset = boundary_inset,
+                            max_project = max_project);
                     }
             }
             place_on_faces(poly, inter_radius) {

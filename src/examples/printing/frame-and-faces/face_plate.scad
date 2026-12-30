@@ -175,7 +175,7 @@ module face_plate(face_thk,
 // Arguments:
 //   face_thk = matching structural face thickness
 //   mount_thk = shelf thickness
-//   mount_width = inset ring width
+//   mount_width = approximate inset ring width; tune with the boundary inset settings
 //   face_ctx = matching `face_plate` controls
 //   base_z = matching `face_plate` controls
 //   top_thk = matching `face_plate` controls
@@ -206,7 +206,7 @@ module face_mounting_plate(
     top_z = base_z_eff + face_thk;
     top_skin_base_z = top_z - top_thk;
     geometry = ps_face_render_geometry(
-        base_z_eff, top_skin_base_z, boundary_inset, boundary_inset_mode, max_project,
+        base_z_eff, top_skin_base_z, 0, boundary_inset_mode, max_project,
         eps, face_ctx=face_ctx
     );
 
@@ -214,7 +214,9 @@ module face_mounting_plate(
         linear_extrude(height = mount_thk)
             difference() {
                 ps_face_region_footprint();
-                offset(delta = -mount_width)
+                // Keep this support ring approximate; tune it with the demo's inset settings.
+                // A collapsed core leaves the full footprint as the mount.
+                offset(delta = -(mount_width + boundary_inset))
                     ps_face_region_footprint();
             }
 }
