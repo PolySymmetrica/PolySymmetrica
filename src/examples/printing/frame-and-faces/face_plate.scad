@@ -175,7 +175,7 @@ module face_plate(face_thk,
 // Arguments:
 //   face_thk = matching structural face thickness
 //   mount_thk = shelf thickness
-//   mount_width = inset ring width
+//   mount_width = approximate inset ring width; tune with the boundary inset settings
 //   face_ctx = matching `face_plate` controls
 //   base_z = matching `face_plate` controls
 //   top_thk = matching `face_plate` controls
@@ -214,7 +214,7 @@ module face_mounting_plate(
         linear_extrude(height = mount_thk)
             difference() {
                 ps_face_region_footprint();
-                // Preserve mount_width under the inset plate, while reaching the frame rails.
+                // Keep this support ring approximate; tune it with the demo's inset settings.
                 // A collapsed core leaves the full footprint as the mount.
                 offset(delta = -(mount_width + boundary_inset))
                     ps_face_region_footprint();
