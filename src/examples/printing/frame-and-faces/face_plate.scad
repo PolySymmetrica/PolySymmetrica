@@ -214,6 +214,7 @@ module face_mounting_plate(
         linear_extrude(height = mount_thk)
             difference() {
                 ps_face_region_footprint();
+                // If this inward offset collapses, the mount intentionally covers the full footprint.
                 offset(delta = -mount_width)
                     ps_face_region_footprint();
             }
