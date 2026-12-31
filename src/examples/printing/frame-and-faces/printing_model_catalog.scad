@@ -24,15 +24,23 @@ function _ps_printing_np_specs() = [
 
 function _ps_printing_np_entries(family_id, kind, specs) = [
     for (i = [0:len(specs) - 1])
-        let(n = specs[i][0], p = specs[i][1], symbol = str("{", n, "/", p, "}"))
+        let(
+            n = specs[i][0], p = specs[i][1], symbol = str("{", n, "/", p, "}"),
+            // At this threshold the directed half-step has no positive regular height.
+            extreme = kind == "antiprism" && 3 * p >= 2 * n
+        )
         [
             family_id,
             i,
             str("f", family_id, "_", n, "_", p),
-            str(symbol, " ", kind, (2 * p > n ? " (retrograde)" : "")),
+            str(
+                symbol, " ", kind,
+                (2 * p > n ? " (retrograde)" : ""),
+                (extreme ? " (extreme, height=edge)" : "")
+            ),
             kind == "prism"
                 ? function() poly_prism(n, p = p)
-                : function() poly_antiprism(n, p = p),
+                : function() poly_antiprism(n, p = p, edge = 1, height = extreme ? 1 : undef),
             1
         ]
 ];
