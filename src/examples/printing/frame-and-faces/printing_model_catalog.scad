@@ -18,7 +18,8 @@ function _ps_printing_named_entries(family_id, entries) = [
 ];
 
 function _ps_printing_np_specs() = [
-    for (n = [5:12], p = [1:floor((n - 1) / 2)]) [n, p]
+    // Odd n includes retrograde steps as well as the usual lower half-step range.
+    for (n = [5:12], p = [1:(n % 2 == 1 ? n - 1 : floor((n - 1) / 2))]) [n, p]
 ];
 
 function _ps_printing_np_entries(family_id, kind, specs) = [
@@ -28,7 +29,7 @@ function _ps_printing_np_entries(family_id, kind, specs) = [
             family_id,
             i,
             str("f", family_id, "_", n, "_", p),
-            str(symbol, " ", kind),
+            str(symbol, " ", kind, (2 * p > n ? " (retrograde)" : "")),
             kind == "prism"
                 ? function() poly_prism(n, p = p)
                 : function() poly_antiprism(n, p = p),
