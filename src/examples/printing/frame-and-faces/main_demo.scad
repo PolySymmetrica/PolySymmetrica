@@ -9,7 +9,7 @@ use <printing_model_catalog.scad>
 
 /* [Choose a polyhedron] */
 QS_FAMILY = 0; // [0:Platonics, 1:Archimedians / Catalans, 2:Prisms, 3:Antiprisms]
-QS_TYPE = 1; // [0:27]
+QS_TYPE = 1; // [0:41]
 QS_DUAL = false; // [false:Original, true:Dual]
 
 // Type IDs follow each family list in printing_model_catalog.scad. In the
