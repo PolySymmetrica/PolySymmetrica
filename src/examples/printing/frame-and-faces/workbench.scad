@@ -28,18 +28,18 @@ WB_DEBUG_SHOW_SOURCE = false; // [false:true]
 
 /* [Frame and plate dimensions (mm)] */
 WB_SCALE = 1; // [0.1:0.01:10]
-WB_INTER_RADIUS = 20;
-WB_EDGE_T = 3.6;
-WB_FACE_T = 1.6;
-WB_BOUNDARY_INSET = 1;
-WB_MOUNT_T = 1;
-WB_MOUNT_WIDTH = 2.2;
-WB_BASE_Z = -WB_FACE_T / 4;
-WB_SEAM_SUPPORT_T = 3;
-WB_SEAM_TOP_Z = 1;
-WB_SEAM_EXTEND = -2.2;
-WB_SEAM_CLEARANCE = 0;
-WB_SOCKET_CLEAR_HEIGHT = 1.5;
+WB_INTER_RADIUS = 20.0;  // [0.1:0.1:]
+WB_EDGE_T = 3.6; // [0.1:0.1:5]
+WB_FACE_T = 1.6; // [0.1:0.01:3]
+WB_BOUNDARY_INSET = 1.0; // [0.1:0.01:3]
+WB_MOUNT_T = 1.0; // [0.1:0.01:3]
+WB_MOUNT_WIDTH = 2.2; // [0.1:0.01:3]
+WB_BASE_Z = -WB_FACE_T / 4; // [0.1:0.01:3]
+WB_SEAM_SUPPORT_T = 3.0; // [0.1:0.1:5]
+WB_SEAM_TOP_Z = 1.0; // [0.1:0.01:3]
+WB_SEAM_EXTEND = -2.2; // [-3:0.01:3]
+WB_SEAM_CLEARANCE = 0.0; // [0:0.01:3]
+WB_SOCKET_CLEAR_HEIGHT = 1.5; // [0:0.1:3]
 WB_MAX_PROJECT = 10;
 
 WB_MODEL_VALID = !is_undef(WB_MODEL) && WB_MODEL != "";
